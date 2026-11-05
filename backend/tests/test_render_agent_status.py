@@ -12,15 +12,13 @@ from sqlalchemy import Connection
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session
-from app.config import Settings
 from app.main import create_app
 
 
 @pytest.fixture
-def status_client(conn: Connection, tmp_path) -> Iterator[TestClient]:
+def status_client(conn: Connection, test_settings, tmp_path) -> Iterator[TestClient]:
     app = create_app(
-        Settings(
-            storage_root=tmp_path / "storage",
+        test_settings(
             render_agent_state_path=tmp_path / "thermal-state.json",
             render_agent_events_path=tmp_path / "thermal-events.jsonl",
             render_agent_stale_seconds=180.0,

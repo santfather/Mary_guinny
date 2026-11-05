@@ -1,11 +1,10 @@
 from fastapi.testclient import TestClient
 
-from app.config import Settings
 from app.main import create_app
 
 
-def test_health_reports_database_ok() -> None:
-    app = create_app(Settings())
+def test_health_reports_database_ok(test_settings) -> None:
+    app = create_app(test_settings())
     with TestClient(app) as client:
         response = client.get("/health")
 
@@ -13,8 +12,8 @@ def test_health_reports_database_ok() -> None:
     assert response.json() == {"status": "ok", "database": "ok"}
 
 
-def test_api_health_alias() -> None:
-    app = create_app(Settings())
+def test_api_health_alias(test_settings) -> None:
+    app = create_app(test_settings())
     with TestClient(app) as client:
         response = client.get("/api/health")
 

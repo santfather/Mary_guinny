@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from app.config import Settings
 from app.main import create_app
 
 
@@ -23,9 +21,8 @@ def _upload(client: TestClient, payload: bytes, *, kind: str, digest: str | None
     )
 
 
-def test_upload_and_download_artifact(tmp_path: Path) -> None:
-    settings = Settings(storage_root=tmp_path / "storage")
-    app = create_app(settings)
+def test_upload_and_download_artifact(test_settings) -> None:
+    app = create_app(test_settings())
     payload = b"fake-png-bytes"
     digest = hashlib.sha256(payload).hexdigest()
 
@@ -67,8 +64,8 @@ def test_upload_and_download_artifact(tmp_path: Path) -> None:
         engine.dispose()
 
 
-def test_download_missing_artifact_returns_404(tmp_path: Path) -> None:
-    app = create_app(Settings(storage_root=tmp_path / "storage"))
+def test_download_missing_artifact_returns_404(test_settings) -> None:
+    app = create_app(test_settings())
     try:
         with TestClient(app) as client:
             response = client.get(f"/api/artifacts/{uuid.uuid4()}/content")
@@ -78,10 +75,10 @@ def test_download_missing_artifact_returns_404(tmp_path: Path) -> None:
 
 
 def test_upload_rejects_declared_size_over_limit(
-    tmp_path: Path, monkeypatch
+    test_settings, monkeypatch
 ) -> None:
     monkeypatch.setattr("app.api.artifacts.MAX_UPLOAD_BYTES", 16)
-    app = create_app(Settings(storage_root=tmp_path / "storage"))
+    app = create_app(test_settings())
     payload = b"x" * 32
     try:
         with TestClient(app) as client:
@@ -93,10 +90,10 @@ def test_upload_rejects_declared_size_over_limit(
 
 
 def test_upload_rejects_chunked_body_over_limit(
-    tmp_path: Path, monkeypatch
+    test_settings, monkeypatch
 ) -> None:
     monkeypatch.setattr("app.api.artifacts.MAX_UPLOAD_BYTES", 16)
-    app = create_app(Settings(storage_root=tmp_path / "storage"))
+    app = create_app(test_settings())
     try:
         with TestClient(app) as client:
             response = client.post(

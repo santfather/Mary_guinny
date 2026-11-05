@@ -10,9 +10,24 @@ from datetime import datetime, timezone
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image, PngImagePlugin
-from sqlalchemy import Connection, Engine, text
+from sqlalchemy import Connection, Engine, create_engine, text
+from sqlalchemy.engine import URL
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
+
+from db_isolation import (
+    adopt_test_database,
+    assert_connected_to_test_database,
+    ensure_database,
+    ensure_isolated,
+    guarded_build_engine,
+    guarded_create_engine,
+    production_database_url,
+    production_snapshot,
+    reset_test_database,
+    test_database_url,
+    upgrade_database,
+)
 
 from app.api.deps import get_session
 from app.config import Settings
@@ -22,10 +37,89 @@ from app.storage import BlobStore
 
 
 @pytest.fixture(scope="session")
-def engine() -> Iterator[Engine]:
-    engine = build_engine(Settings())
+def isolated_database() -> Iterator[URL]:
+    """Тестовая БД (`mary_studio_test`): создаётся, мигрируется, очищается.
+
+    На всё время прогона `build_engine`/`create_engine` подменяются guard'ом:
+    подключение к любой БД, кроме тестовой, падает с `TestIsolationError`.
+    """
+
+    production = production_database_url()
+    url = ensure_isolated(test_database_url(), production)
+    created = ensure_database(url)
+    expected = url.database or ""
+
+    engine = create_engine(url)
+    try:
+        assert_connected_to_test_database(engine, expected)
+        adopted = adopt_test_database(engine, expected, created=created)
+    finally:
+        engine.dispose()
+
+    revision = upgrade_database(url)
+
+    engine = create_engine(url)
+    try:
+        assert_connected_to_test_database(engine, expected)
+        reset_test_database(engine, expected)
+    finally:
+        engine.dispose()
+
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr("app.db.build_engine", guarded_build_engine(build_engine, expected))
+        patch.setattr(
+            "app.main.build_engine", guarded_build_engine(build_engine, expected)
+        )
+        patch.setattr(
+            "sqlalchemy.create_engine", guarded_create_engine(create_engine, expected)
+        )
+        print(
+            f"\n[tests] isolated database: {expected}"
+            f" (created={created}, adopted={adopted}, alembic head={revision})"
+        )
+        yield url
+
+
+@pytest.fixture(scope="session", autouse=True)
+def production_untouched() -> Iterator[None]:
+    """Regression guard: прогон тестов не меняет строки рабочей БД."""
+
+    before = production_snapshot()
+    yield
+    after = production_snapshot()
+    changed = {
+        name: {"before": before[name], "after": after.get(name)}
+        for name in before
+        if before[name] != after.get(name)
+    }
+    if changed:
+        raise AssertionError(
+            "рабочая БД изменилась во время прогона тестов: " + json.dumps(changed)
+        )
+
+
+@pytest.fixture(scope="session")
+def engine(isolated_database: URL) -> Iterator[Engine]:
+    url = isolated_database.render_as_string(hide_password=False)
+    engine = build_engine(Settings(database_url=url))
+    assert_connected_to_test_database(engine, isolated_database.database or "")
     yield engine
     engine.dispose()
+
+
+@pytest.fixture
+def test_settings(isolated_database: URL, tmp_path) -> Callable[..., Settings]:
+    """`Settings` приложения, всегда направленные в тестовую БД и tmp-storage."""
+
+    def _make(**overrides: object) -> Settings:
+        values: dict[str, object] = {
+            "database_url": isolated_database.render_as_string(hide_password=False),
+            "storage_root": tmp_path / "storage",
+        }
+        values.update(overrides)
+        return Settings(**values)
+
+    return _make
 
 
 @pytest.fixture
@@ -40,9 +134,9 @@ def conn(engine: Engine) -> Iterator[Connection]:
 
 
 @pytest.fixture
-def api_client(conn: Connection, tmp_path) -> Iterator[TestClient]:
-    """Клиент API на транзакции `conn`: изменения откатываются вместе с ней."""
-    app = create_app(Settings(storage_root=tmp_path / "storage"))
+def api_client(conn: Connection, test_settings) -> Iterator[TestClient]:
+    """Клиент API на транзакции `conn` тестовой БД: изменения откатываются вместе с ней."""
+    app = create_app(test_settings())
 
     def _session_override() -> Iterator[Session]:
         session = Session(
