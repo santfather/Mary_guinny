@@ -1,11 +1,10 @@
-import { useState } from "react";
 import type { ChangeEvent } from "react";
 
 import { api } from "./api/client";
-import type { Project } from "./api/types";
 import { StateView } from "./components/StateView";
 import { useAsync } from "./hooks/useAsync";
-import { useHashRoute, libraryKindOf } from "./hooks/useHashRoute";
+import { useHashRoute, libraryKindOf, navigate } from "./hooks/useHashRoute";
+import { useProjectSelection } from "./hooks/useProjectSelection";
 import { AttemptsPage } from "./pages/AttemptsPage";
 import { CharacterDetailPage } from "./pages/CharacterDetailPage";
 import { CharacterListPage } from "./pages/CharacterListPage";
@@ -16,23 +15,17 @@ import { SeriesRunPage } from "./pages/SeriesRunPage";
 import { ShotDetailPage } from "./pages/ShotDetailPage";
 import { ShotsPage } from "./pages/ShotsPage";
 
-function preferredProject(projects: Project[]): Project | null {
-  return projects.find((project) => project.title === "Mary Studio") ?? projects[0] ?? null;
-}
-
 export function App() {
   const route = useHashRoute();
   const projects = useAsync(() => api.projects(), []);
-  const [selectedId, setSelectedId] = useState("");
 
   const list = projects.state.status === "ready" ? projects.state.data : [];
-  const active = list.find((project) => project.id === selectedId) ?? preferredProject(list);
+  const { project: active, selectProject } = useProjectSelection(route, list);
   const inCharacters = route.name === "characters" || route.name === "character";
   const inShots = route.name === "shots" || route.name === "shot";
   const inAttempts = route.name === "attempts";
   const inExports = route.name === "exports";
   const inPlan = route.name === "plan";
-  const inSeries = route.name === "series";
   const libraryKind = libraryKindOf(route);
 
   function renderContent() {
@@ -94,7 +87,23 @@ export function App() {
     return <CharacterListPage projectId={active.id} />;
   }
 
-  const showProjectPicker = !inCharacters && !inShots && !inSeries;
+  const hasEntityId = "id" in route;
+
+  // На detail-маршруте проект задаётся сущностью из прямой ссылки, поэтому после
+  // явного выбора уводим на список страниц выбранного проекта.
+  function changeProject(projectId: string): void {
+    selectProject(projectId);
+    if (!hasEntityId) return;
+    if (route.name === "shot" || route.name === "series") {
+      navigate("#/shots");
+      return;
+    }
+    if (route.name === "location" || route.name === "prop") {
+      navigate(libraryKind === "prop" ? "#/props" : "#/locations");
+      return;
+    }
+    navigate("#/characters");
+  }
 
   return (
     <div className="app">
@@ -147,13 +156,13 @@ export function App() {
             План
           </a>
         </nav>
-        {showProjectPicker && list.length > 1 && active !== null && (
+        {list.length > 1 && active !== null && (
           <label className="field field--inline">
             <span>Проект</span>
             <select
               value={active.id}
               onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-                setSelectedId(event.target.value)
+                changeProject(event.target.value)
               }
             >
               {list.map((project) => (

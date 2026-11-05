@@ -490,10 +490,13 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
     <section className="panel">
       <div className="panel__head">
         <h2>Озвучка: Talking Preview</h2>
+        <span className="badge badge--warn">EXPERIMENTAL / LEGACY</span>
         <span className="badge">{engine}</span>
       </div>
       <p className="muted">
-        Готовая запись + approved-изображение → MP4, локально и без GPU. Legacy
+        Экспериментальный локальный прототип, не production lip sync: это не
+        синтез речи и не lip sync из `app/lipsync.py` (движок не выбран). Готовая
+        запись + approved-изображение → MP4, локально и без GPU. Legacy
         `mouth_animation_mvp` считает раскрытие рта по громкости; новый
         `viseme_frame_blend_v1` собирает кадры из пяти согласованных изображений
         морды и не рисует маску поверх кадра.
