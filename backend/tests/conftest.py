@@ -16,18 +16,27 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
 from db_isolation import (
+    TestIsolationError,
     adopt_test_database,
     assert_connected_to_test_database,
     ensure_database,
     ensure_isolated,
-    guarded_build_engine,
-    guarded_create_engine,
+    install_test_guard,
     production_database_url,
     production_snapshot,
     reset_test_database,
     test_database_url,
     upgrade_database,
 )
+
+# Fail-closed на самом раннем этапе: импорт conftest происходит до сбора тестов,
+# до создания приложений, engines и fixtures (WP-STABILIZE-02A).
+try:
+    EXPECTED_TEST_DATABASE = install_test_guard()
+except TestIsolationError as error:
+    raise pytest.UsageError(
+        f"WP-STABILIZE-02A: тесты остановлены до первого подключения: {error}"
+    ) from error
 
 from app.api.deps import get_session
 from app.config import Settings
@@ -40,14 +49,19 @@ from app.storage import BlobStore
 def isolated_database() -> Iterator[URL]:
     """Тестовая БД (`mary_studio_test`): создаётся, мигрируется, очищается.
 
-    На всё время прогона `build_engine`/`create_engine` подменяются guard'ом:
-    подключение к любой БД, кроме тестовой, падает с `TestIsolationError`.
+    Guard на `build_engine`/`create_engine`/`engine_from_config` уже стоит на
+    импорте conftest (см. `install_test_guard`): подключение к любой БД, кроме
+    тестовой, падает с `TestIsolationError` ещё до fixture.
     """
 
     production = production_database_url()
     url = ensure_isolated(test_database_url(), production)
-    created = ensure_database(url)
     expected = url.database or ""
+    if expected != EXPECTED_TEST_DATABASE:
+        raise TestIsolationError(
+            f"fixture и guard видят разные БД: {expected!r} != {EXPECTED_TEST_DATABASE!r}"
+        )
+    created = ensure_database(url)
 
     engine = create_engine(url)
     try:
@@ -65,19 +79,11 @@ def isolated_database() -> Iterator[URL]:
     finally:
         engine.dispose()
 
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("app.db.build_engine", guarded_build_engine(build_engine, expected))
-        patch.setattr(
-            "app.main.build_engine", guarded_build_engine(build_engine, expected)
-        )
-        patch.setattr(
-            "sqlalchemy.create_engine", guarded_create_engine(create_engine, expected)
-        )
-        print(
-            f"\n[tests] isolated database: {expected}"
-            f" (created={created}, adopted={adopted}, alembic head={revision})"
-        )
-        yield url
+    print(
+        f"\n[tests] isolated database: {expected}"
+        f" (created={created}, adopted={adopted}, alembic head={revision})"
+    )
+    yield url
 
 
 @pytest.fixture(scope="session", autouse=True)

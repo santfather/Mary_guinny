@@ -1,12 +1,14 @@
 """Изоляция тестовой БД: тесты физически не должны писать в рабочую PostgreSQL.
 
-WP-STABILIZE-02. Рабочая БД (`mary_studio`) используется приложением и
-операционными скриптами; тестовый набор работает только с отдельной базой
-`<name>_test`, которую создаёт и мигрирует этот модуль.
+WP-STABILIZE-02 / WP-STABILIZE-02A. Рабочая БД (`mary_studio`) используется
+приложением и операционными скриптами; тестовый набор работает только с
+отдельной базой `<name>_test`, которую создаёт и мигрирует этот модуль.
 
 Правила (fail-closed):
 - имя тестовой БД обязано соответствовать `<name>_test`;
 - имя тестовой БД не может совпадать с именем рабочей;
+- guard ставится на импорте `tests/conftest.py` (`install_test_guard`), до
+  создания приложений, engines и fixtures;
 - после подключения проверяется `current_database()`;
 - при любом расхождении выбрасывается `TestIsolationError` и тесты не идут.
 """
@@ -23,7 +25,7 @@ import psycopg
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
-from sqlalchemy.engine import URL, Engine, make_url
+from sqlalchemy.engine import URL, Connection, Engine, make_url
 
 TEST_DATABASE_ENV = "MARY_TEST_DATABASE_URL"
 TEST_DATABASE_SUFFIX = "_test"
@@ -36,6 +38,10 @@ MARKER_TABLE = "test_isolation_marker"
 CRITICAL_TABLES = ("artifacts", "jobs", "render_attempts", "events", "reference_assets")
 
 _SAFE_TEST_NAME = re.compile(r"^[a-z][a-z0-9_]*_test$")
+
+# БД, к которой разрешено подключаться тестовому процессу; заполняется guard'ом.
+GUARD_TARGET: str | None = None
+_GUARD_INSTALLED = False
 
 
 class TestIsolationError(RuntimeError):
@@ -75,6 +81,49 @@ def ensure_isolated(url: URL, production: str | URL) -> URL:
             f"тестовая БД совпадает с рабочей ({name!r}); запуск тестов запрещён"
         )
     return url
+
+
+def expected_test_database() -> str:
+    """Единственная БД, к которой может подключиться тестовый процесс."""
+
+    url = ensure_isolated(test_database_url(), production_database_url())
+    return url.database or ""
+
+
+def install_test_guard() -> str:
+    """Ставит fail-closed guard на весь процесс pytest (WP-STABILIZE-02A).
+
+    Вызывается на импорте `tests/conftest.py`, то есть до создания приложений,
+    engines и fixtures. Подменяет публичные точки создания engine, поэтому
+    `create_app(Settings())`, `app.db.build_engine(...)`, прямой
+    `sqlalchemy.create_engine(...)` и `engine_from_config(...)` отклоняются
+    ещё до подключения к БД. Обычный запуск приложения не затрагивается:
+    патчи живут только в тестовом процессе.
+    """
+
+    global GUARD_TARGET, _GUARD_INSTALLED
+
+    expected = expected_test_database()
+    if _GUARD_INSTALLED:
+        return expected
+
+    import sqlalchemy
+    import sqlalchemy.engine.create as sqlalchemy_create
+    from app import db as app_db
+    from app import main as app_main
+
+    sqlalchemy.create_engine = guarded_create_engine(sqlalchemy.create_engine, expected)
+    sqlalchemy_create.create_engine = guarded_create_engine(
+        sqlalchemy_create.create_engine, expected
+    )
+    sqlalchemy.engine_from_config = guarded_engine_from_config(
+        sqlalchemy.engine_from_config, expected
+    )
+    app_db.build_engine = guarded_build_engine(app_db.build_engine, expected)
+    app_main.build_engine = guarded_build_engine(app_main.build_engine, expected)
+    GUARD_TARGET = expected
+    _GUARD_INSTALLED = True
+    return expected
 
 
 def database_exists(url: URL) -> bool:
@@ -156,6 +205,16 @@ def check_foreign_tables(tables: set[str] | frozenset[str], expected: str) -> No
         )
 
 
+def _marker_exists(connection: Connection) -> bool:
+    """Есть ли в БД маркер «эту базу создал тестовый набор»."""
+
+    return bool(
+        connection.execute(
+            text("SELECT to_regclass('public.test_isolation_marker') IS NOT NULL")
+        ).scalar()
+    )
+
+
 def adopt_test_database(engine: Engine, expected: str, *, created: bool) -> bool:
     """Помечает БД маркером «эту базу используют тесты».
 
@@ -166,9 +225,7 @@ def adopt_test_database(engine: Engine, expected: str, *, created: bool) -> bool
 
     assert_connected_to_test_database(engine, expected)
     with engine.begin() as connection:
-        marker_exists = connection.execute(
-            text("SELECT to_regclass('public.test_isolation_marker') IS NOT NULL")
-        ).scalar()
+        marker_exists = _marker_exists(connection)
         if created or marker_exists:
             connection.execute(
                 text(
@@ -207,10 +264,7 @@ def reset_test_database(engine: Engine, expected: str) -> int:
 
     assert_connected_to_test_database(engine, expected)
     with engine.begin() as connection:
-        marker_exists = connection.execute(
-            text("SELECT to_regclass('public.test_isolation_marker') IS NOT NULL")
-        ).scalar()
-        if not marker_exists:
+        if not _marker_exists(connection):
             raise TestIsolationError(
                 f"в БД {expected!r} нет маркера {MARKER_TABLE}; очистка запрещена"
             )
@@ -269,6 +323,21 @@ def guarded_create_engine(
         return build(url, *args, **kwargs)
 
     return _create
+
+
+def guarded_engine_from_config(
+    build: Callable[..., Engine], expected: str
+) -> Callable[..., Engine]:
+    """Обёртка над `engine_from_config` (путь Alembic) с проверкой URL."""
+
+    def _build(configuration: dict[str, Any], *args: Any, **kwargs: Any) -> Engine:
+        prefix = kwargs.get("prefix", "sqlalchemy.")
+        url = configuration.get(f"{prefix}url")
+        if url is not None:
+            guard_database_target(url, expected)
+        return build(configuration, *args, **kwargs)
+
+    return _build
 
 
 def _production_connection() -> psycopg.Connection:
