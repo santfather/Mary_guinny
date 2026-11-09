@@ -1028,6 +1028,78 @@ WP-VOICE-06 Revised. Миграций нет: набор хранится в с�
 
 ---
 
+### 4.23. Продолжение из видео: исходник, кадр и диагностика стыка (WP-VIDEO-CONTINUATION-02)
+
+Основание: аудит `docs/REPORTS/WP_VIDEO_CONTINUATION_01_REPORT.md`, бриф
+WP-VIDEO-CONTINUATION-02. Режим — MVP без GPU-рендеров. **Миграций нет:** используются
+существующие `artifacts` (`source='upload'`, `metadata` JSONB) и `reference_assets`
+(`role='continuation_frame'`, `metadata` JSONB) + `shot_references(purpose='other')`.
+Инварианты S1, S12, S15 и правило «стартовый кадр назначает только `promote-keyframe`»
+не ослаблены.
+
+1. **Импорт видео к шоту.** `POST /api/shots/{id}/continuation-source` (сырое тело MP4):
+   проверка шота/проекта, `Content-Type` ∈ `video/mp4|application/mp4` (иначе 422
+   `unsupported_video_type`), лимит `continuation_video_max_bytes` (256 МиБ, 413 от
+   общего `read_body_with_limit`),
+   необязательный `X-Content-SHA256` сверяется с посчитанным (422 `sha256_mismatch`),
+   структурная проверка `probe_mp4`, ffprobe-метаданные (длительность, стороны, fps,
+   кодек, аудио, кадры) и лимиты `video_too_short` (< 0.5 с) / `video_too_long`
+   (> `continuation_max_duration_s` = 600 с). Оригинал пишется в content-addressed
+   storage байт-в-байт; `storage_key` относительный, путь от клиента не принимается.
+2. **Дедупликация исходника.** Тот же файл для того же шота возвращает **200** и
+   существующий артефакт (повторный запрос идемпотентен). Тот же файл для другого шота
+   создаёт отдельный артефакт со своим `metadata.project_id/shot_id`, переиспользуя
+   один blob: файл не дублируется, а чужой шот не блокируется ошибкой. Артефакт
+   видео не имеет `project_id` в схеме — область видимости хранится в
+   `artifacts.metadata` (`project_id`, `shot_id`, `probe`, `warnings`, `original_name`).
+3. **Извлечение кадра.** `POST /api/artifacts/{id}/frames` с телом
+   `{"position": "first"|"last"|"time_s", "time_s": float|null}`: только `video/mp4`
+   (409), область шота/проекта берётся **из БД** (`metadata.shot_id` либо
+   `attempt → shot`) — при отсутствии 409 `artifact_has_no_shot`, произвольный путь
+   невозможен; `storage_key` проверяется `validate_storage_key`, sha256 файла сверяется
+   с артефактом (409). `position='time_s'` требует `0 ≤ time_s < duration` (422
+   `invalid_frame_time`). FFmpeg ограничен `continuation_ffmpeg_timeout_s` (120 с,
+   `ffmpeg_timeout`); последний кадр берётся через `-sseof -1.0` + `-update 1`
+   (корректно для VFR и коротких роликов), первый/по времени — `-ss` + `-frames:v 1`.
+   Выход проверяется `probe_image_bytes` (422 `invalid_frame`) и лимитом
+   `continuation_frame_max_pixels` (413). Исходный MP4 не изменяется.
+4. **Кадр как референс.** Результат — `reference_assets(kind='uploaded',
+   role='continuation_frame', status='draft')` с `metadata.source='video_frame'`,
+   `shot_id`, `source_artifact_id`, `source_sha256`, `position`, `time_s`,
+   `source_duration_s`; привязка к шоту — `shot_references(purpose='other')`.
+   Повторный запрос того же кадра того же источника возвращает существующий референс
+   (200) и не создаёт дубль. Approved-референсы и стартовые кадры не перезаписываются.
+5. **Интеграция со штатным путём.** Утверждение кадра — существующий
+   `POST /api/reference-assets/{id}/approve` (только человек). `POST
+   /api/shots/{id}/keyframe` с `reference_asset_id` создаёт keyframe-attempt:
+   `input_artifact_ids = [source_artifact_id]`, `parameters.source='continuation_frame'`,
+   `parameters.continuation` (source artifact/sha256, frame reference/sha256, position,
+   time_s, source_shot_id, `prompt_revision_id/version` последней motion-ревизии).
+   Стартовый кадр по-прежнему назначает только `promote-keyframe`. `queue_render`
+   переносит `parameters.continuation` в `jobs.payload.continuation`; воркер получает
+   `inputs.continuation` и пишет его в `render_attempts.parameters.continuation` +
+   `input_artifact_ids`. Подделанная связь «кадр → чужой исходник» даёт 409.
+6. **Диагностика стыка.** `GET /api/shots/{id}/continuity` (необязательный
+   `attempt_id`): сравнивает последний кадр исходника с первым кадром готовой
+   видео-попытки и с внутриклиповым фоном (`continuation_baseline_samples` = 12
+   кадров). Метрики — SSIM, средняя абсолютная разница, относительное изменение
+   яркости, доля резко изменённых пикселей, `jump_ratio` (стык / фон) на копии 96×96
+   в градациях серого (Pillow, без numpy/новых зависимостей). Без готового ролика
+   ответ — `status='awaiting_render'` **без чисел**. Метрики **диагностические**:
+   автоматически не утверждают качество и не заменяют приёмку человеком.
+7. **Инвентарь и UI.** `GET /api/shots/{id}/continuation` отдаёт исходники и кадры
+   шота (связь «исходник ↔ продолжение»). На `#/shots/{id}` — панель «Продолжить из
+   видео»: загрузка MP4, параметры и warnings, плеер, выбор кадра (последний/первый/
+   по времени), список кадров с approve/reject, «Создать keyframe», «Сделать
+   стартовым», «Подготовить рендер продолжения», блок диагностики. Обычный I2V и
+   навигация не меняются.
+8. **Ограничения.** `extend_compatible=false` (стороны не кратны 64 px или < 25
+   кадров) и `fps_unknown` — предупреждения, не блокировки: реальный I2V всё равно
+   использует один стартовый кадр. GPU-рендеры, LTX/ComfyUI inference и production
+   approvals в этом WP не запускались.
+
+---
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1076,6 +1148,10 @@ WP-VOICE-06 Revised. Миграций нет: набор хранится в с�
 | `reference_assets` | `role='shot_audio'` и `metadata.envelope`/`work_storage_key` без миграции (WP-VOICE-02) | Существующие CHECK и S15 не меняются; рабочая PCM-копия — отдельный blob в том же storage |
 | `jobs.kind` | Новое значение `mouth_animation` без миграции (WP-VOICE-02) | CHECK у колонки нет; GPU-воркер по-прежнему выбирает только перечисленные `kinds` |
 | API | A: `POST/GET /api/shots/{id}/audio`, `…/audio/{asset_id}/waveform`, `POST/GET /api/shots/{id}/mouth-calibrations`, `…/preview`, `POST /api/shots/{id}/mouth-animation` (WP-VOICE-02) | Новые эндпоинты; существующий lip sync API (`SELECTED_ENGINE=None`) и его ответы не меняются |
+| `artifacts` / `reference_assets` | `role='continuation_frame'`, `metadata.shot_id/source_artifact_id` без миграции (WP-VIDEO-CONTINUATION-02) | Видео-исходник — `source='upload'`; кадр — `reference_assets(kind='uploaded')`; CHECK S12 и триггер S15 не меняются |
+| API | A: `POST /api/shots/{id}/continuation-source`, `GET …/continuation`, `POST /api/artifacts/{id}/frames`, `GET …/continuity` (WP-VIDEO-CONTINUATION-02) | Новые эндпоинты; `keyframe` получает необязательный `reference_asset_id` (уже поддерживался), `promote-keyframe` и `render` не меняются |
+| `render_attempts.parameters` / `jobs.payload` | Новый ключ `continuation` (WP-VIDEO-CONTINUATION-02) | JSONB без миграции; старые попытки и job читаются как раньше |
+| Worker API | A: необязательный `inputs.continuation` в `POST /api/worker/claim` (WP-VIDEO-CONTINUATION-02) | Воркеры, которые его не читают, работают как раньше; промпт и start image не меняются |
 
 **Правило:** baseline v1.3 не редактируется. Любое расхождение фиксируется здесь и в
 `docs/ROADMAP_MARY_STUDIO.md`.
@@ -1126,3 +1202,4 @@ WP-VOICE-06 Revised. Миграций нет: набор хранится в с�
 | 2026-11-04 | §4.19: импорт и подготовка готового аудио шота (WP-VOICE-02) — `reference_assets(role='shot_audio')` + `shot_references(purpose='other')`, `POST/GET /api/shots/{id}/audio` и waveform, лимиты 32 МиБ/120 с, ffprobe, оригинал без изменений + рабочая PCM 48 кГц mono, огибающая 50 Гц и речевые участки; новых таблиц и storage нет |
 | 2026-11-04 | §4.20: движок рта v2 (WP-VOICE-04) — `engine='pillow_mouth_v2'`, `workflow_version='mouth_animation_mvp_v2'`, принудительное закрытие после 0.08 с тишины, ускоренный release, раскрытие вниз от линии рта, feather-край, `apad`/`-t` вместо `-shortest`, `frames` из ffprobe; upsert калибровки без миграций |
 | 2026-11-05 | §4.22: заморозка анимации рта и статус lip sync (WP-STABILIZE-01) — сборка B (`viseme_frame_blend_v1`) отклонена как производственный результат без переписывания БД, все три движка рта переведены в experimental, Rhubarb — только диагностический источник таймингов, lip sync остаётся unavailable (`SELECTED_ENGINE = None`), аудиоинфраструктура остаётся production; зафиксировано отсутствие эндпоинта отмены отдельной job |
+| 2026-11-09 | §4.23: продолжение из видео (WP-VIDEO-CONTINUATION-02) — импорт MP4 к шоту (`artifacts.source='upload'`, immutable, дедуп по sha256 с переиспользованием blob), извлечение первого/последнего/по-времени кадра (`reference_assets(role='continuation_frame')`, scope из БД, таймаут FFmpeg, VFR), провенанс `continuation` в keyframe-attempt → `jobs.payload` → `inputs.continuation` → `render_attempts.parameters`, read-only диагностика стыка (`awaiting_render` без чисел), UI-панель «Продолжить из видео»; миграций нет, GPU-рендеры не запускались |

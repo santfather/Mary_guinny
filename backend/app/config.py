@@ -53,6 +53,12 @@ class Settings(BaseSettings):
     worker_lease_seconds: int = 60
     worker_retry_backoff_s: int = 5
     worker_max_artifact_bytes: int = 256 * 1024 * 1024
+    # WP-VIDEO-CONTINUATION-02: исходное видео шота и извлечённые кадры.
+    continuation_video_max_bytes: int = 256 * 1024 * 1024
+    continuation_max_duration_s: float = 600.0
+    continuation_ffmpeg_timeout_s: float = 120.0
+    continuation_frame_max_pixels: int = 64 * 1024 * 1024
+    continuation_baseline_samples: int = 12
     # WP-THERMAL-02 (Q-29): read-only статус render-agent читает файлы воркера.
     render_agent_state_path: Path = Path.home() / ".mary-studio" / "thermal-state.json"
     render_agent_events_path: Path = Path.home() / ".mary-studio" / "thermal-events.jsonl"

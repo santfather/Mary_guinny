@@ -31,6 +31,7 @@ from app.models import (
     Artifact,
     Episode,
     Job,
+    PromptRevision,
     RenderAttempt,
     Scene,
     Shot,
@@ -531,6 +532,54 @@ def _existing_reference_keyframe(
     return None
 
 
+def _continuation_provenance(
+    session: Session, shot: Shot, asset: ReferenceAsset
+) -> dict[str, object] | None:
+    """Провенанс кадра, извлечённого из видео (WP-VIDEO-CONTINUATION-02).
+
+    Связь берётся из metadata кадра и перепроверяется по БД: исходный ролик
+    должен существовать и принадлежать тому же шоту.
+    """
+
+    metadata = asset.metadata_json or {}
+    raw_source = metadata.get("source_artifact_id")
+    if not isinstance(raw_source, str) or not raw_source:
+        return None
+    try:
+        source_id = uuid.UUID(raw_source)
+    except ValueError:
+        return None
+    source = session.get(Artifact, source_id)
+    if source is None or source.mime_type != "video/mp4":
+        return None
+    source_metadata = source.metadata_json or {}
+    if source_metadata.get("shot_id") != str(shot.id):
+        raise HTTPException(
+            status_code=409, detail="continuation source belongs to another shot"
+        )
+    revision = session.scalar(
+        select(PromptRevision)
+        .where(
+            PromptRevision.shot_id == shot.id,
+            PromptRevision.prompt_type == "motion",
+        )
+        .order_by(PromptRevision.version.desc())
+        .limit(1)
+    )
+    return {
+        "source_artifact_id": str(source.id),
+        "source_sha256": source.sha256,
+        "frame_reference_id": str(asset.id),
+        "frame_sha256": asset.sha256,
+        "position": metadata.get("position"),
+        "time_s": metadata.get("time_s"),
+        "source_shot_id": str(shot.id),
+        "source_duration_s": metadata.get("source_duration_s"),
+        "prompt_revision_id": str(revision.id) if revision is not None else None,
+        "prompt_revision_version": revision.version if revision is not None else None,
+    }
+
+
 def _keyframe_from_reference(
     session: Session, shot: Shot, asset_id: uuid.UUID, store: BlobStore
 ) -> KeyframeOut:
@@ -559,6 +608,8 @@ def _keyframe_from_reference(
             status_code=409, detail="reference asset file sha256 mismatch"
         )
 
+    continuation = _continuation_provenance(session, shot, asset)
+
     existing = _existing_reference_keyframe(session, shot.id, asset.id)
     if existing is not None:
         return KeyframeOut(
@@ -573,13 +624,18 @@ def _keyframe_from_reference(
         shot_id=shot.id,
         kind="keyframe",
         status="completed",
-        input_artifact_ids=[],
+        input_artifact_ids=(
+            [continuation["source_artifact_id"]] if continuation is not None else []
+        ),
         workflow_version=REFERENCE_KEYFRAME_WORKFLOW,
         parameters={
             "reference_asset_id": str(asset.id),
             "reference_sha256": asset.sha256,
             "reference_original_name": (asset.metadata_json or {}).get("original_name"),
-            "source": "approved_reference",
+            "source": (
+                "continuation_frame" if continuation is not None else "approved_reference"
+            ),
+            **({"continuation": continuation} if continuation is not None else {}),
         },
     )
     session.add(attempt)
@@ -726,6 +782,16 @@ def promote_keyframe(
     return ShotSummary.from_shot(shot, project_id)
 
 
+def _continuation_payload(session: Session, shot: Shot) -> dict[str, object] | None:
+    """Провенанс продолжения из утверждённого стартового кадра."""
+
+    if shot.start_keyframe_attempt_id is None:
+        return None
+    attempt = session.get(RenderAttempt, shot.start_keyframe_attempt_id)
+    continuation = (attempt.parameters or {}).get("continuation") if attempt else None
+    return continuation if isinstance(continuation, dict) else None
+
+
 def _queued_out(job: Job, shot: Shot) -> RenderQueuedOut:
     payload = job.payload or {}
     raw = payload.get("start_keyframe_artifact_id")
@@ -797,6 +863,9 @@ def queue_render(
     if preview:
         job_payload["preview"] = True
         job_payload["frames"] = PREVIEW_FRAMES
+    continuation = _continuation_payload(session, shot)
+    if continuation is not None:
+        job_payload["continuation"] = continuation
     job = Job(
         kind="render_video",
         shot_id=shot.id,

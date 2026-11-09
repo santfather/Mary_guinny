@@ -1053,6 +1053,22 @@ h3 {
   gap: 8px;
 }
 
+/* WP-VIDEO-CONTINUATION-02: блоки панели «Продолжить из видео». */
+.continuation-block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.continuation-block h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .mouth-audio {
   display: flex;
   flex-direction: column;

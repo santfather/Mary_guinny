@@ -11,6 +11,7 @@ import type {
 } from "../api/types";
 import { CompositionEditor } from "../components/CompositionEditor";
 import { CompositionPreview } from "../components/CompositionPreview";
+import { ContinuationPanel } from "../components/ContinuationPanel";
 import { JobProgress } from "../components/JobProgress";
 import { MouthAnimationPanel } from "../components/MouthAnimationPanel";
 import { ReferencePicker } from "../components/ReferencePicker";
@@ -261,6 +262,8 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
           </div>
         </div>
       </section>
+
+      <ContinuationPanel shot={shot} onChanged={onReload} />
 
       {latestJobId !== null && (
         <JobProgress jobId={latestJobId} onSettled={onReload} />

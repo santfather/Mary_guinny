@@ -9,8 +9,13 @@ import type {
   CompositionLayerInput,
   CompositionRender,
   CompositionSummary,
+  ContinuationFrame,
+  ContinuationInventory,
+  ContinuationSource,
+  Continuity,
   ExportCreate,
   ExportResult,
+  FramePosition,
   JobDetail,
   JobEvent,
   KeyframeResult,
@@ -118,6 +123,20 @@ const DETAIL_MESSAGES: Record<string, string> = {
   rhubarb_sha256_mismatch: "SHA-256 бинарника Rhubarb не совпал с закреплённым",
   rhubarb_output_invalid: "Rhubarb вернул неожиданный JSON",
   rhubarb_failed: "Rhubarb не смог разобрать запись",
+  // WP-VIDEO-CONTINUATION-02: исходное видео и извлечение кадра.
+  unsupported_video_type: "Неподдерживаемый формат: нужен MP4",
+  invalid_mp4: "Файл не является корректным MP4",
+  invalid_video: "Файл не является корректной видеозаписью",
+  video_too_short: "Видео короче минимально допустимой длительности",
+  video_too_long: "Видео длиннее допустимого предела",
+  video_stream_missing: "В файле нет видеодорожки",
+  invalid_frame_time: "Время кадра вне длительности видео",
+  invalid_frame: "Кадр не декодируется как PNG",
+  frame_too_large: "Кадр больше допустимого размера",
+  artifact_has_no_shot: "Видео не привязано ни к одному шоту",
+  continuation_source_missing: "У шота нет исходного видео продолжения",
+  ffmpeg_timeout: "FFmpeg не успел обработать видео",
+  artifact_not_video: "Артефакт не является MP4-видео",
 };
 
 function describeDetail(detail: unknown): string {
@@ -380,6 +399,55 @@ function uploadViseme(
   }).then(parse<VisemeVariant>);
 }
 
+/**
+ * WP-VIDEO-CONTINUATION-02: исходное видео шота.
+ * Оригинал сохраняется на сервере байт-в-байт, sha256 сверяется заголовком.
+ */
+async function uploadContinuationSource(
+  shotId: string,
+  file: File,
+): Promise<ContinuationSource> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": file.type || "video/mp4",
+    "X-Content-SHA256": await sha256Hex(file),
+  };
+  // HTTP-заголовки не переносят не-ASCII: имя с кириллицей просто не передаём.
+  if (/^[\x20-\x7e]+$/.test(file.name)) headers["X-Original-Name"] = file.name;
+  return parse<ContinuationSource>(
+    await fetch(`/api/shots/${shotId}/continuation-source`, {
+      method: "POST",
+      headers,
+      body: file,
+    }),
+  );
+}
+
+/** Кадр из видео-артефакта: клиент передаёт только UUID, а не путь к файлу. */
+function extractFrame(
+  artifactId: string,
+  position: FramePosition,
+  timeS?: number,
+): Promise<ContinuationFrame> {
+  return send<ContinuationFrame>(
+    `/api/artifacts/${artifactId}/frames`,
+    "POST",
+    timeS === undefined ? { position } : { position, time_s: timeS },
+  );
+}
+
+/** Исходники и извлечённые кадры шота (связь «исходник ↔ продолжение»). */
+function continuation(shotId: string): Promise<ContinuationInventory> {
+  return request<ContinuationInventory>(`/api/shots/${shotId}/continuation`);
+}
+
+/** Диагностика стыка; без готового рендера сервер отвечает awaiting_render. */
+function continuity(shotId: string, attemptId?: string): Promise<Continuity> {
+  const suffix =
+    attemptId === undefined ? "" : `?attempt_id=${encodeURIComponent(attemptId)}`;
+  return request<Continuity>(`/api/shots/${shotId}/continuity${suffix}`);
+}
+
 export interface LibraryApi {
   list: (projectId: string) => Promise<LibraryEntity[]>;
   get: (id: string) => Promise<LibraryEntityDetail>;
@@ -499,6 +567,15 @@ export const api = {
       body,
     ),
 
+  // WP-VIDEO-CONTINUATION-02: видео-исходник, кадр и диагностика стыка.
+  uploadContinuationSource,
+
+  extractFrame,
+
+  continuation,
+
+  continuity,
+
   attempts: (shotId: string) => request<Attempt[]>(`/api/shots/${shotId}/attempts`),
 
   projectAttempts: (projectId: string, filters: AttemptFilters = {}) =>
@@ -540,9 +617,14 @@ export const api = {
       method: "POST",
     }),
 
-  keyframe: (shotId: string, compositionRevision: number | null) =>
+  keyframe: (
+    shotId: string,
+    compositionRevision: number | null,
+    referenceAssetId?: string,
+  ) =>
     send<KeyframeResult>(`/api/shots/${shotId}/keyframe`, "POST", {
       composition_revision: compositionRevision,
+      ...(referenceAssetId === undefined ? {} : { reference_asset_id: referenceAssetId }),
     }),
 
   exportLayout: (shotId: string, revision: number, size: number, mode: string) =>

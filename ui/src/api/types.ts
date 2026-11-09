@@ -231,7 +231,8 @@ export interface KeyframeResult {
   attempt_id: string;
   artifact_id: string;
   artifact_content_url: string;
-  composition_revision: number;
+  /** null — кадр создан из референса, а не из ревизии композиции. */
+  composition_revision: number | null;
   status: string;
 }
 
@@ -662,4 +663,79 @@ export interface MouthAnimationResult {
   calibration_id: string;
   mode: string;
   limitation: string;
+}
+
+/** WP-VIDEO-CONTINUATION-02: исходное видео шота (`artifacts.source='upload'`). */
+export interface ContinuationSource {
+  artifact_id: string;
+  project_id: string;
+  shot_id: string;
+  sha256: string;
+  mime_type: string;
+  bytes: number;
+  duration_s: number;
+  width: number;
+  height: number;
+  fps: number | null;
+  codec: string | null;
+  format_name: string | null;
+  has_audio: boolean;
+  frame_count: number | null;
+  extend_compatible: boolean;
+  warnings: string[];
+  original_name: string | null;
+  content_url: string;
+  created_at: string;
+}
+
+export type FramePosition = "first" | "last" | "time_s";
+
+/** Кадр, извлечённый из видео: `reference_assets(role='continuation_frame')`. */
+export interface ContinuationFrame {
+  reference_asset_id: string;
+  shot_id: string;
+  status: string;
+  role: string;
+  position: FramePosition | null;
+  time_s: number | null;
+  source_artifact_id: string | null;
+  source_sha256: string | null;
+  sha256: string;
+  width: number | null;
+  height: number | null;
+  mime_type: string | null;
+  content_url: string;
+  approved_at: string | null;
+  created_at: string;
+}
+
+export interface ContinuationInventory {
+  sources: ContinuationSource[];
+  frames: ContinuationFrame[];
+}
+
+export interface SeamMetrics {
+  ssim: number;
+  mean_abs_diff: number;
+  luma_delta_ratio: number;
+  changed_ratio: number;
+}
+
+export interface BaselineMetrics {
+  samples: number;
+  ssim_mean: number;
+  ssim_min: number;
+  mean_abs_diff_mean: number;
+}
+
+/** Диагностика стыка; не подтверждает качество персонажа автоматически. */
+export interface Continuity {
+  status: string;
+  diagnostic: boolean;
+  source_artifact_id: string | null;
+  attempt_id: string | null;
+  seam: SeamMetrics | null;
+  baseline: BaselineMetrics | null;
+  jump_ratio: number | null;
+  notes: string[];
 }

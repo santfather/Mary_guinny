@@ -254,6 +254,23 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
             "sha256": artifact.sha256,
             "content_url": f"/api/artifacts/{artifact.id}/content",
         }
+    # WP-VIDEO-CONTINUATION-02: связь «исходный ролик → кадр → продолжение».
+    continuation = payload.get("continuation")
+    if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
+        inputs["continuation"] = {
+            key: continuation.get(key)
+            for key in (
+                "source_artifact_id",
+                "source_sha256",
+                "frame_reference_id",
+                "frame_sha256",
+                "position",
+                "time_s",
+                "source_shot_id",
+                "prompt_revision_id",
+                "prompt_revision_version",
+            )
+        }
     return inputs
 
 
@@ -386,17 +403,21 @@ def claim(
         # Preview фиксируется уже на claim: статус попытки не должен зависеть от
         # того, что воркер пришлёт в `complete`.
         attempt_parameters["preview"] = True
+    input_ids: list[str] = []
+    if job.payload:
+        if job.payload.get("start_keyframe_artifact_id"):
+            input_ids.append(str(job.payload["start_keyframe_artifact_id"]))
+        continuation = job.payload.get("continuation")
+        if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
+            input_ids.append(str(continuation["source_artifact_id"]))
+            attempt_parameters["continuation"] = continuation
     attempt = RenderAttempt(
         shot_id=job.shot_id,
         job_id=job.id,
         kind=_ATTEMPT_KIND.get(job.kind, "video"),
         status="running",
         worker_id=worker.id,
-        input_artifact_ids=(
-            [str(job.payload["start_keyframe_artifact_id"])]
-            if job.payload and job.payload.get("start_keyframe_artifact_id")
-            else None
-        ),
+        input_artifact_ids=input_ids or None,
         parameters=attempt_parameters,
     )
     session.add(attempt)
