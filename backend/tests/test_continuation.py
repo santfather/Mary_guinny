@@ -583,6 +583,14 @@ def test_continuation_keyframe_and_render_provenance(
     )
     assert promoted.status_code == 200
 
+    # UI различает видео-keyframe по `render_parameters.source` (WP-02A).
+    detail = api_client.get(f"/api/shots/{shot_id}").json()
+    keyframe_attempt = next(
+        item for item in detail["attempts"] if item["id"] == keyframe_payload["attempt_id"]
+    )
+    assert keyframe_attempt["kind"] == "keyframe"
+    assert keyframe_attempt["render_parameters"]["source"] == "continuation_frame"
+
     queued = api_client.post(f"/api/shots/{shot_id}/render")
     assert queued.status_code == 202
     job_id = queued.json()["job_id"]

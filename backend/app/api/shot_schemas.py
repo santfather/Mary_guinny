@@ -289,6 +289,9 @@ RENDER_PARAMETER_KEYS = (
     "frames",
     "audio_asset_id",
     "calibration_id",
+    # WP-VIDEO-CONTINUATION-02A: UI различает keyframe из видео-кадра
+    # (`source=continuation_frame`) и обычный стартовый кадр.
+    "source",
 )
 
 
