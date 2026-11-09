@@ -11,6 +11,12 @@ export const PARAMETER_KEYS = [
   "aspect_ratio",
   "long_side",
   "shot_key",
+  // WPC-03: провенанс продолжения и фактическая ревизия промпта.
+  "origin_shot_id",
+  "target_shot_id",
+  "prompt_revision_id",
+  "prompt_revision_version",
+  "prompt_sha256",
 ];
 
 // WP-THERMAL-03 (T-07): preview-попытка — не финальный ролик.

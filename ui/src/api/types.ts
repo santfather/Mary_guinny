@@ -243,6 +243,12 @@ export interface RenderQueued {
   start_keyframe_artifact_id: string;
   /** WP-THERMAL-03 (T-07): облегчённая preview-попытка. */
   preview: boolean;
+  /** WPC-03: зафиксированный seed и ревизия промпта из job. */
+  seed: number | null;
+  prompt_revision_id: string | null;
+  prompt_revision_version: number | null;
+  origin_shot_id: string | null;
+  target_shot_id: string;
 }
 
 export interface ShotDetail extends ShotSummary {
@@ -670,6 +676,8 @@ export interface ContinuationSource {
   artifact_id: string;
   project_id: string;
   shot_id: string;
+  /** WPC-03: шот-источник; null — исторические загрузки 02A. */
+  origin_shot_id: string | null;
   sha256: string;
   mime_type: string;
   bytes: number;

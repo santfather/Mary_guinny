@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -532,13 +533,72 @@ def _existing_reference_keyframe(
     return None
 
 
+def _latest_motion_revision(session: Session, shot_id: uuid.UUID) -> PromptRevision | None:
+    """Актуальная motion-ревизия шота: единственный источник prompt для job."""
+
+    return session.scalar(
+        select(PromptRevision)
+        .where(
+            PromptRevision.shot_id == shot_id,
+            PromptRevision.prompt_type == "motion",
+        )
+        .order_by(PromptRevision.version.desc())
+        .limit(1)
+    )
+
+
+def completed_video_shas(session: Session, shot_id: uuid.UUID) -> set[str]:
+    """sha256 готовых видео-артефактов шота: чем может быть «origin» продолжения."""
+
+    return set(
+        session.scalars(
+            select(Artifact.sha256)
+            .join(RenderAttempt, Artifact.attempt_id == RenderAttempt.id)
+            .where(
+                RenderAttempt.shot_id == shot_id,
+                RenderAttempt.status == "completed",
+                Artifact.mime_type == "video/mp4",
+            )
+        )
+    )
+
+
+def _provenance_mismatch(reason: str) -> HTTPException:
+    return HTTPException(
+        status_code=409,
+        detail={"error": "continuation_provenance_mismatch", "reason": reason},
+    )
+
+
+def _origin_shot_id(
+    session: Session, shot: Shot, metadata: dict, project_id: uuid.UUID
+) -> uuid.UUID:
+    """Origin продолжения: шот, чьё готовое видео стало исходником.
+
+    По умолчанию (исторические данные WP-VIDEO-CONTINUATION-02A) origin — сам
+    целевой шот. Явный origin обязан принадлежать тому же проекту.
+    """
+
+    raw = metadata.get("origin_shot_id")
+    if not isinstance(raw, str) or not raw:
+        return shot.id
+    try:
+        origin_id = uuid.UUID(raw)
+    except ValueError as error:
+        raise _provenance_mismatch("origin_shot_id") from error
+    origin = session.get(Shot, origin_id)
+    if origin is None or shot_project_id(session, origin) != project_id:
+        raise _provenance_mismatch("origin_shot_id")
+    return origin_id
+
+
 def _continuation_provenance(
     session: Session, shot: Shot, asset: ReferenceAsset
 ) -> dict[str, object] | None:
-    """Провенанс кадра, извлечённого из видео (WP-VIDEO-CONTINUATION-02).
+    """Провенанс кадра, извлечённого из видео (WP-VIDEO-CONTINUATION-03).
 
-    Связь берётся из metadata кадра и перепроверяется по БД: исходный ролик
-    должен существовать и принадлежать тому же шоту.
+    Связь берётся из metadata кадра и перепроверяется по БД: целевой шот
+    (куда загружен исходник), origin-шот и sha256 исходного ролика.
     """
 
     metadata = asset.metadata_json or {}
@@ -554,30 +614,80 @@ def _continuation_provenance(
         return None
     source_metadata = source.metadata_json or {}
     if source_metadata.get("shot_id") != str(shot.id):
-        raise HTTPException(
-            status_code=409, detail="continuation source belongs to another shot"
-        )
-    revision = session.scalar(
-        select(PromptRevision)
-        .where(
-            PromptRevision.shot_id == shot.id,
-            PromptRevision.prompt_type == "motion",
-        )
-        .order_by(PromptRevision.version.desc())
-        .limit(1)
-    )
+        raise _provenance_mismatch("source_artifact_shot")
+    project_id = shot_project_id(session, shot)
+    origin_id = _origin_shot_id(session, shot, metadata, project_id)
+    if origin_id != shot.id and source.sha256 not in completed_video_shas(
+        session, origin_id
+    ):
+        raise _provenance_mismatch("origin_source_sha256")
+    revision = _latest_motion_revision(session, shot.id)
     return {
+        "origin_shot_id": str(origin_id),
+        "target_shot_id": str(shot.id),
+        # Устаревший ключ WP-VIDEO-CONTINUATION-02: равен target_shot_id.
+        "source_shot_id": str(shot.id),
         "source_artifact_id": str(source.id),
         "source_sha256": source.sha256,
         "frame_reference_id": str(asset.id),
         "frame_sha256": asset.sha256,
         "position": metadata.get("position"),
         "time_s": metadata.get("time_s"),
-        "source_shot_id": str(shot.id),
         "source_duration_s": metadata.get("source_duration_s"),
         "prompt_revision_id": str(revision.id) if revision is not None else None,
         "prompt_revision_version": revision.version if revision is not None else None,
     }
+
+
+def _verify_continuation_payload(
+    session: Session, shot: Shot, continuation: object
+) -> None:
+    """Перепроверка провенанса перед постановкой рендера (WPC-03).
+
+    Job собирается сервером, но ссылки могли устареть или быть подменены в БД:
+    исходник, кадр и origin сверяются по sha256 до создания job.
+    """
+
+    if not isinstance(continuation, dict):
+        return
+    project_id = shot_project_id(session, shot)
+
+    raw_source = continuation.get("source_artifact_id")
+    try:
+        source_id = uuid.UUID(str(raw_source)) if raw_source else None
+    except ValueError as error:
+        raise _provenance_mismatch("source_artifact_id") from error
+    source = session.get(Artifact, source_id) if source_id is not None else None
+    if source is None or source.mime_type != "video/mp4":
+        raise _provenance_mismatch("source_artifact_missing")
+    if (source.metadata_json or {}).get("shot_id") != str(shot.id):
+        raise _provenance_mismatch("source_artifact_shot")
+    if continuation.get("source_sha256") != source.sha256:
+        raise _provenance_mismatch("source_sha256")
+
+    raw_frame = continuation.get("frame_reference_id")
+    try:
+        frame_id = uuid.UUID(str(raw_frame)) if raw_frame else None
+    except ValueError as error:
+        raise _provenance_mismatch("frame_reference_id") from error
+    frame = session.get(ReferenceAsset, frame_id) if frame_id is not None else None
+    if frame is None or frame.project_id != project_id:
+        raise _provenance_mismatch("frame_reference_missing")
+    if continuation.get("frame_sha256") != frame.sha256:
+        raise _provenance_mismatch("frame_sha256")
+
+    raw_origin = continuation.get("origin_shot_id") or str(shot.id)
+    try:
+        origin_id = uuid.UUID(str(raw_origin))
+    except ValueError as error:
+        raise _provenance_mismatch("origin_shot_id") from error
+    origin = session.get(Shot, origin_id)
+    if origin is None or shot_project_id(session, origin) != project_id:
+        raise _provenance_mismatch("origin_shot_id")
+    if origin_id != shot.id and source.sha256 not in completed_video_shas(
+        session, origin_id
+    ):
+        raise _provenance_mismatch("origin_source_sha256")
 
 
 def _keyframe_from_reference(
@@ -796,12 +906,31 @@ def _queued_out(job: Job, shot: Shot) -> RenderQueuedOut:
     payload = job.payload or {}
     raw = payload.get("start_keyframe_artifact_id")
     artifact_id = uuid.UUID(str(raw)) if raw else shot.start_keyframe_artifact_id
+    continuation = payload.get("continuation")
+    origin_shot_id: uuid.UUID | None = None
+    if isinstance(continuation, dict):
+        raw_origin = continuation.get("origin_shot_id")
+        if isinstance(raw_origin, str) and raw_origin:
+            try:
+                origin_shot_id = uuid.UUID(raw_origin)
+            except ValueError:
+                origin_shot_id = None
+    raw_version = payload.get("prompt_revision_version")
     return RenderQueuedOut(
         job_id=job.id,
         status=job.status,
         shot_id=shot.id,
         start_keyframe_artifact_id=artifact_id,
         preview=bool(payload.get("preview")),
+        seed=payload.get("seed"),
+        prompt_revision_id=(
+            uuid.UUID(str(payload["prompt_revision_id"]))
+            if payload.get("prompt_revision_id")
+            else None
+        ),
+        prompt_revision_version=raw_version if isinstance(raw_version, int) else None,
+        origin_shot_id=origin_shot_id,
+        target_shot_id=shot.id,
     )
 
 
@@ -826,6 +955,7 @@ def queue_render(
     if shot.start_keyframe_artifact_id is None:
         raise HTTPException(status_code=409, detail="start keyframe is not approved")
     preview = bool(body.preview) if body is not None else False
+    seed = body.seed if body is not None else None
 
     key: str | None = None
     if idempotency_key is not None:
@@ -863,8 +993,31 @@ def queue_render(
     if preview:
         job_payload["preview"] = True
         job_payload["frames"] = PREVIEW_FRAMES
+    if seed is not None:
+        # WPC-03: фиксированный seed воспроизводим и виден в job/attempt.
+        job_payload["seed"] = seed
+    # WPC-03: неизменяемый снапшот промпта. Без него claim брал «последнюю»
+    # ревизию, и между queue и claim промпт мог измениться.
+    revision = _latest_motion_revision(session, shot.id)
+    if revision is not None:
+        job_payload["prompt"] = revision.prompt
+        job_payload["prompt_revision_id"] = str(revision.id)
+        job_payload["prompt_revision_version"] = revision.version
+        job_payload["prompt_sha256"] = hashlib.sha256(
+            revision.prompt.encode("utf-8")
+        ).hexdigest()
+        shot_key = (revision.parameters_json or {}).get("shot_key")
+        if isinstance(shot_key, str) and shot_key:
+            job_payload["shot_key"] = shot_key
     continuation = _continuation_payload(session, shot)
     if continuation is not None:
+        _verify_continuation_payload(session, shot, continuation)
+        if revision is not None:
+            # Провенанс называет ревизию, которая действительно уйдёт в job.
+            continuation = dict(continuation)
+            continuation["prompt_revision_id"] = str(revision.id)
+            continuation["prompt_revision_version"] = revision.version
+            continuation["prompt_sha256"] = job_payload["prompt_sha256"]
         job_payload["continuation"] = continuation
     job = Job(
         kind="render_video",

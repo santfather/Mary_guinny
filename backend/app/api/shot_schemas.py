@@ -292,6 +292,12 @@ RENDER_PARAMETER_KEYS = (
     # WP-VIDEO-CONTINUATION-02A: UI различает keyframe из видео-кадра
     # (`source=continuation_frame`) и обычный стартовый кадр.
     "source",
+    # WPC-03: провенанс продолжения и фактическая ревизия промпта.
+    "origin_shot_id",
+    "target_shot_id",
+    "prompt_revision_id",
+    "prompt_revision_version",
+    "prompt_sha256",
 )
 
 
@@ -346,13 +352,15 @@ class AttemptPage(BaseModel):
 
 
 class ShotRenderRequest(BaseModel):
-    """Тело `POST /api/shots/{id}/render` (WP-THERMAL-03).
+    """Тело `POST /api/shots/{id}/render` (WP-THERMAL-03, WPC-03).
 
     `preview=true` ставит облегчённую попытку: меньше кадров при том же
     разрешении, seed и workflow. Production-параметры шота не меняются.
+    `seed` — опциональный фиксированный seed для воспроизводимого рендера.
     """
 
     preview: bool = False
+    seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
 
 
 class RenderQueuedOut(BaseModel):
@@ -361,3 +369,8 @@ class RenderQueuedOut(BaseModel):
     shot_id: uuid.UUID
     start_keyframe_artifact_id: uuid.UUID
     preview: bool = False
+    seed: int | None = None
+    prompt_revision_id: uuid.UUID | None = None
+    prompt_revision_version: int | None = None
+    origin_shot_id: uuid.UUID | None = None
+    target_shot_id: uuid.UUID

@@ -223,7 +223,12 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
     if payload.get("preview"):
         inputs["preview"] = True
     if payload.get("prompt") is not None:
+        # WPC-03: снапшот промпта из момента постановки job. Fallback ниже —
+        # только для исторических job, созданных до снапшота.
         inputs["prompt"] = payload["prompt"]
+        shot_key = payload.get("shot_key")
+        if isinstance(shot_key, str) and shot_key:
+            inputs["shot_key"] = shot_key
     elif job.shot_id is not None:
         # ARCHITECTURE §5.2: prompt входит в inputs. Shot-промпт хранится
         # ревизиями, актуальна последняя revision с типом `motion`.
@@ -266,9 +271,12 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
                 "frame_sha256",
                 "position",
                 "time_s",
+                "origin_shot_id",
+                "target_shot_id",
                 "source_shot_id",
                 "prompt_revision_id",
                 "prompt_revision_version",
+                "prompt_sha256",
             )
         }
     return inputs
@@ -395,28 +403,56 @@ def claim(
             status_code=409, detail="only shot jobs are supported by the worker API"
         )
 
+    job_payload = job.payload or {}
     attempt_parameters: dict[str, object] = {
         "worker_name": payload.worker_name,
         "job_attempt": job.attempts,
     }
-    if (job.payload or {}).get("preview"):
+    if job_payload.get("preview"):
         # Preview фиксируется уже на claim: статус попытки не должен зависеть от
         # того, что воркер пришлёт в `complete`.
         attempt_parameters["preview"] = True
+    # WPC-03: фактическая ревизия промпта и seed фиксируются на попытке, а не
+    # восстанавливаются из «последней» ревизии после рендера.
+    prompt_revision_id: uuid.UUID | None = None
+    if job_payload.get("prompt_revision_id"):
+        try:
+            prompt_revision_id = uuid.UUID(str(job_payload["prompt_revision_id"]))
+        except ValueError:
+            prompt_revision_id = None
+    if prompt_revision_id is not None:
+        attempt_parameters["prompt_revision_id"] = str(prompt_revision_id)
+        raw_version = job_payload.get("prompt_revision_version")
+        if isinstance(raw_version, int):
+            attempt_parameters["prompt_revision_version"] = raw_version
+        raw_sha = job_payload.get("prompt_sha256")
+        if isinstance(raw_sha, str) and raw_sha:
+            attempt_parameters["prompt_sha256"] = raw_sha
+    seed = job_payload.get("seed")
+    if not isinstance(seed, int):
+        seed = None
     input_ids: list[str] = []
-    if job.payload:
-        if job.payload.get("start_keyframe_artifact_id"):
-            input_ids.append(str(job.payload["start_keyframe_artifact_id"]))
-        continuation = job.payload.get("continuation")
+    if job_payload:
+        if job_payload.get("start_keyframe_artifact_id"):
+            input_ids.append(str(job_payload["start_keyframe_artifact_id"]))
+        continuation = job_payload.get("continuation")
         if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
             input_ids.append(str(continuation["source_artifact_id"]))
             attempt_parameters["continuation"] = continuation
+            # Плоские ключи для UI: `render_parameters` показывает только
+            # верхний уровень, вложенный continuation там не виден.
+            for key in ("origin_shot_id", "target_shot_id"):
+                value = continuation.get(key)
+                if isinstance(value, str) and value:
+                    attempt_parameters[key] = value
     attempt = RenderAttempt(
         shot_id=job.shot_id,
         job_id=job.id,
         kind=_ATTEMPT_KIND.get(job.kind, "video"),
         status="running",
         worker_id=worker.id,
+        prompt_revision_id=prompt_revision_id,
+        seed=seed,
         input_artifact_ids=input_ids or None,
         parameters=attempt_parameters,
     )
@@ -649,7 +685,10 @@ def complete(
     attempt.status = "completed"
     attempt.workflow_version = payload.workflow_version
     attempt.model_hash = payload.model_hash
-    attempt.seed = payload.seed
+    # WPC-03: при фиксированном seed из job он не должен теряться, если воркер
+    # не прислал свой (пустой отчёт не перетирает зафиксированное значение).
+    if payload.seed is not None:
+        attempt.seed = payload.seed
     attempt.native_fps = (
         Decimal(str(payload.native_fps)) if payload.native_fps is not None else None
     )

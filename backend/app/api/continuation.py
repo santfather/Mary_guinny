@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 
 from app.api.artifacts import read_body_with_limit
 from app.api.deps import get_session, get_settings, get_store
-from app.api.shots import require_shot, shot_project_id
+from app.api.shots import completed_video_shas, require_shot, shot_project_id
 from app.config import Settings
 from app.continuation import (
     CONTINUATION_FRAME_ROLE,
@@ -62,6 +62,9 @@ class ContinuationSourceOut(BaseModel):
     artifact_id: uuid.UUID
     project_id: uuid.UUID
     shot_id: uuid.UUID
+    # WPC-03: шот, чьё готовое видео стало исходником (None — исторические
+    # загрузки WP-VIDEO-CONTINUATION-02A, origin совпадает с shot_id).
+    origin_shot_id: uuid.UUID | None = None
     sha256: str
     mime_type: str
     bytes: int
@@ -157,10 +160,18 @@ def _source_warnings(details: VideoDetails) -> list[str]:
 def _source_out(artifact: Artifact) -> ContinuationSourceOut:
     metadata = artifact.metadata_json or {}
     probe = metadata.get("probe") if isinstance(metadata.get("probe"), dict) else {}
+    raw_origin = metadata.get("origin_shot_id")
+    origin_shot_id: uuid.UUID | None = None
+    if isinstance(raw_origin, str) and raw_origin:
+        try:
+            origin_shot_id = uuid.UUID(raw_origin)
+        except ValueError:
+            origin_shot_id = None
     return ContinuationSourceOut(
         artifact_id=artifact.id,
         project_id=uuid.UUID(str(metadata.get("project_id"))),
         shot_id=uuid.UUID(str(metadata.get("shot_id"))),
+        origin_shot_id=origin_shot_id,
         sha256=artifact.sha256,
         mime_type=artifact.mime_type,
         bytes=artifact.bytes,
@@ -233,11 +244,17 @@ async def upload_continuation_source(
     shot_id: uuid.UUID,
     request: Request,
     response: Response,
+    origin_shot_id: uuid.UUID | None = Query(default=None),
     session: Session = Depends(get_session),
     settings: Settings = Depends(get_settings),
     store: BlobStore = Depends(get_store),
 ) -> ContinuationSourceOut:
-    """Импорт MP4 как исходника продолжения; оригинал сохраняется без изменений."""
+    """Импорт MP4 как исходника продолжения; оригинал сохраняется без изменений.
+
+    `origin_shot_id` (WPC-03) — шот, чьё готовое видео продолжается: сервер
+    принимает его только если sha256 загруженного файла совпадает с видео
+    завершённой попытки этого шота. Без параметра origin = сам шот (02A).
+    """
 
     shot = require_shot(session, shot_id)
     project_id = shot_project_id(session, shot)
@@ -302,6 +319,24 @@ async def upload_continuation_source(
             },
         )
 
+    origin_id: uuid.UUID | None = None
+    if origin_shot_id is not None and origin_shot_id != shot.id:
+        origin = session.get(Shot, origin_shot_id)
+        if origin is None or shot_project_id(session, origin) != project_id:
+            raise HTTPException(status_code=404, detail="shot not found")
+        if digest not in completed_video_shas(session, origin_shot_id):
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": "origin_shot_mismatch",
+                    "message": (
+                        "sha256 файла не совпадает ни с одним готовым видео "
+                        "указанного origin-шота"
+                    ),
+                },
+            )
+        origin_id = origin_shot_id
+
     candidates = list(
         session.scalars(
             select(Artifact)
@@ -313,6 +348,7 @@ async def upload_continuation_source(
             .order_by(Artifact.created_at)
         )
     )
+    requested_origin = str(origin_id) if origin_id is not None else None
     reuse: Artifact | None = None
     for candidate in candidates:
         metadata = candidate.metadata_json or {}
@@ -320,8 +356,11 @@ async def upload_continuation_source(
             metadata.get("project_id") == str(project_id)
             and metadata.get("shot_id") == str(shot.id)
         ):
-            response.status_code = status.HTTP_200_OK
-            return _source_out(candidate)
+            # Идемпотентность — только при том же провенансе origin.
+            if (metadata.get("origin_shot_id") or None) == requested_origin:
+                response.status_code = status.HTTP_200_OK
+                return _source_out(candidate)
+            continue
         if reuse is None:
             # Другой шот: blob уже в storage, новый артефакт только со своей
             # областью видимости — файл повторно не пишется.
@@ -344,6 +383,7 @@ async def upload_continuation_source(
             "project_id": str(project_id),
             "shot_id": str(shot.id),
             "role": CONTINUATION_SOURCE_KIND,
+            "origin_shot_id": requested_origin,
             "original_name": _original_name(request),
             "probe": {
                 "duration_s": details.duration_s,
@@ -619,6 +659,9 @@ def extract_artifact_frame(
             "shot_id": str(shot_id),
             "source_artifact_id": str(artifact.id),
             "source_sha256": artifact.sha256,
+            # WPC-03: origin-шот наследуется от исходного ролика, иначе
+            # провенанс продолжения терял связь между шотами.
+            "origin_shot_id": metadata.get("origin_shot_id"),
             "position": payload.position,
             "time_s": time_s,
             "source_duration_s": duration_s,

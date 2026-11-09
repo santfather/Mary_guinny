@@ -1106,6 +1106,52 @@ WP-VIDEO-CONTINUATION-02. Режим — MVP без GPU-рендеров. **Ми
 
 ---
 
+### 4.24. Продолжение из видео: снапшот промпта, seed и провенанс origin/target (WP-VIDEO-CONTINUATION-03)
+
+Основание: бриф WP-VIDEO-CONTINUATION-03, отчёт
+`docs/REPORTS/WP_VIDEO_CONTINUATION_02C_REPORT.md` §7 (план из 5 шагов).
+**Миграций и backfill нет:** используются существующие колонки
+`jobs.payload` (JSONB), `render_attempts.seed`, `render_attempts.prompt_revision_id`,
+`render_attempts.parameters` (JSONB), `artifacts.metadata` и `reference_assets.metadata`.
+Исторические записи не переписываются. Инварианты S12/S15 и правило «стартовый кадр
+назначает только `promote-keyframe`» не ослаблены.
+
+1. **Снапшот промпта.** `POST /api/shots/{id}/render` фиксирует в `jobs.payload`
+   `prompt`, `prompt_revision_id`, `prompt_revision_version`, `prompt_sha256` и `shot_key`
+   последней motion-ревизии на момент постановки job. `claim` отдаёт `inputs.prompt`
+   из payload; выборка «последней ревизии» остаётся только fallback для исторических
+   job без снапшота. Поэтому изменение промпта между queue и claim не влияет на job.
+2. **Ревизия в попытке.** `claim` пишет `render_attempts.prompt_revision_id` из payload
+   и дублирует `prompt_revision_version`/`prompt_sha256` в
+   `render_attempts.parameters`. Для старых попыток поле остаётся `null`.
+3. **Фиксированный seed.** Необязательное поле `seed` (целое `0…2**31-1`, иначе 422)
+   в теле `POST /api/shots/{id}/render`; значение попадает в `jobs.payload.seed`,
+   `inputs.seed`, `render_attempts.seed` и возвращается в ответе (`RenderQueuedOut.seed`).
+   `complete` не перетирает зафиксированный seed, если воркер его не прислал.
+   Идемпотентность не меняется: повтор с тем же `Idempotency-Key` возвращает исходный
+   job и его seed.
+4. **Origin/target провенанс.** `POST /api/shots/{id}/continuation-source` принимает
+   необязательный `?origin_shot_id=`; сервер проверяет, что шот в том же проекте, а
+   sha256 загруженного файла совпадает с готовым видео этого шота (иначе 422
+   `origin_shot_mismatch`). Без параметра origin = сам шот (поведение 02A). Извлечённый
+   кадр наследует `origin_shot_id` в `reference_assets.metadata`; `continuation`
+   содержит `origin_shot_id`, `target_shot_id`, `source_artifact_id`, `source_sha256`,
+   `frame_reference_id`, `frame_sha256` и фактическую `prompt_revision_id/version/sha256`.
+   Ключ `source_shot_id` сохранён как устаревший синоним `target_shot_id`.
+5. **Серверная перепроверка.** Перед созданием job `POST /render` сверяет исходник
+   (существование, `video/mp4`, `metadata.shot_id == target`, sha256), кадр (проект,
+   sha256) и origin (проект, sha256 ∈ готовые видео origin-шота). Любое расхождение —
+   409 `continuation_provenance_mismatch` с `reason`; job не создаётся.
+6. **Аддитивный контракт чтения.** `ContinuationSourceOut.origin_shot_id`
+   (`null` у исторических загрузок) и новые поля `RenderQueuedOut`:
+   `seed`, `prompt_revision_id`, `prompt_revision_version`, `origin_shot_id`,
+   `target_shot_id`. Существующие поля и семантика ответов не изменены.
+7. **UI.** На `#/shots/{id}` — необязательное поле «Seed» (клиентская валидация
+   `0…2147483647`, пусто = авто) и отображение seed/версии промпта в уведомлении о
+   постановке; в панели «Продолжить из видео» — ссылка на origin-шот, если он известен.
+
+---
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1158,6 +1204,9 @@ WP-VIDEO-CONTINUATION-02. Режим — MVP без GPU-рендеров. **Ми
 | API | A: `POST /api/shots/{id}/continuation-source`, `GET …/continuation`, `POST /api/artifacts/{id}/frames`, `GET …/continuity` (WP-VIDEO-CONTINUATION-02) | Новые эндпоинты; `keyframe` получает необязательный `reference_asset_id` (уже поддерживался), `promote-keyframe` и `render` не меняются |
 | `render_attempts.parameters` / `jobs.payload` | Новый ключ `continuation` (WP-VIDEO-CONTINUATION-02) | JSONB без миграции; старые попытки и job читаются как раньше |
 | Worker API | A: необязательный `inputs.continuation` в `POST /api/worker/claim` (WP-VIDEO-CONTINUATION-02) | Воркеры, которые его не читают, работают как раньше; промпт и start image не меняются |
+| API | A: необязательный `seed` и новые поля `seed`/`prompt_revision_*`/`origin_shot_id`/`target_shot_id` в `POST /api/shots/{id}/render`; `?origin_shot_id=` у `continuation-source`; `origin_shot_id` в `ContinuationSourceOut` (WP-VIDEO-CONTINUATION-03) | Вызовы без seed работают как раньше; исторические исходники читаются с `origin_shot_id=null`; 422/409 добавлены только для новых проверок |
+| `jobs.payload` / `render_attempts.parameters` | Новые ключи `prompt`/`prompt_revision_id`/`prompt_revision_version`/`prompt_sha256`/`shot_key`, `seed`, `origin_shot_id`/`target_shot_id` (WP-VIDEO-CONTINUATION-03) | JSONB без миграции; старые job и попытки не переписываются |
+| `artifacts.metadata` / `reference_assets.metadata` | Новый ключ `origin_shot_id` (WP-VIDEO-CONTINUATION-03) | Только для новых загрузок и извлечённых кадров; backfill нет |
 
 **Правило:** baseline v1.3 не редактируется. Любое расхождение фиксируется здесь и в
 `docs/ROADMAP_MARY_STUDIO.md`.
@@ -1209,3 +1258,4 @@ WP-VIDEO-CONTINUATION-02. Режим — MVP без GPU-рендеров. **Ми
 | 2026-11-04 | §4.20: движок рта v2 (WP-VOICE-04) — `engine='pillow_mouth_v2'`, `workflow_version='mouth_animation_mvp_v2'`, принудительное закрытие после 0.08 с тишины, ускоренный release, раскрытие вниз от линии рта, feather-край, `apad`/`-t` вместо `-shortest`, `frames` из ffprobe; upsert калибровки без миграций |
 | 2026-11-05 | §4.22: заморозка анимации рта и статус lip sync (WP-STABILIZE-01) — сборка B (`viseme_frame_blend_v1`) отклонена как производственный результат без переписывания БД, все три движка рта переведены в experimental, Rhubarb — только диагностический источник таймингов, lip sync остаётся unavailable (`SELECTED_ENGINE = None`), аудиоинфраструктура остаётся production; зафиксировано отсутствие эндпоинта отмены отдельной job |
 | 2026-11-09 | §4.23: продолжение из видео (WP-VIDEO-CONTINUATION-02) — импорт MP4 к шоту (`artifacts.source='upload'`, immutable, дедуп по sha256 с переиспользованием blob), извлечение первого/последнего/по-времени кадра (`reference_assets(role='continuation_frame')`, scope из БД, таймаут FFmpeg, VFR), провенанс `continuation` в keyframe-attempt → `jobs.payload` → `inputs.continuation` → `render_attempts.parameters`, read-only диагностика стыка (`awaiting_render` без чисел), UI-панель «Продолжить из видео»; миграций нет, GPU-рендеры не запускались |
+| 2026-11-09 | §4.24: стабилизация MVP продолжения (WP-VIDEO-CONTINUATION-03) — снапшот промпта в `jobs.payload` и `render_attempts.prompt_revision_id`, необязательный `seed` в API/payload/attempt/UI, origin/target провенанс с серверной сверкой sha256 (`origin_shot_mismatch` 422, `continuation_provenance_mismatch` 409), наследование `origin_shot_id` из исходника в кадр; миграций и backfill нет, GPU-preview не запускался (этап D остановлен по питанию/LPM) |

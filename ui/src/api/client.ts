@@ -135,6 +135,10 @@ const DETAIL_MESSAGES: Record<string, string> = {
   frame_too_large: "Кадр больше допустимого размера",
   artifact_has_no_shot: "Видео не привязано ни к одному шоту",
   continuation_source_missing: "У шота нет исходного видео продолжения",
+  // WPC-03: провенанс продолжения.
+  continuation_provenance_mismatch:
+    "Провенанс продолжения не совпадает: проверьте исходник, кадр и origin-шот",
+  origin_shot_mismatch: "Видео не совпадает с готовым рендером origin-шота",
   ffmpeg_timeout: "FFmpeg не успел обработать видео",
   artifact_not_video: "Артефакт не является MP4-видео",
 };
@@ -402,10 +406,12 @@ function uploadViseme(
 /**
  * WP-VIDEO-CONTINUATION-02: исходное видео шота.
  * Оригинал сохраняется на сервере байт-в-байт, sha256 сверяется заголовком.
+ * WPC-03: `originShotId` — шот, чьё готовое видео продолжается.
  */
 async function uploadContinuationSource(
   shotId: string,
   file: File,
+  originShotId?: string,
 ): Promise<ContinuationSource> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -414,8 +420,10 @@ async function uploadContinuationSource(
   };
   // HTTP-заголовки не переносят не-ASCII: имя с кириллицей просто не передаём.
   if (/^[\x20-\x7e]+$/.test(file.name)) headers["X-Original-Name"] = file.name;
+  const query =
+    originShotId === undefined ? "" : `?origin_shot_id=${encodeURIComponent(originShotId)}`;
   return parse<ContinuationSource>(
-    await fetch(`/api/shots/${shotId}/continuation-source`, {
+    await fetch(`/api/shots/${shotId}/continuation-source${query}`, {
       method: "POST",
       headers,
       body: file,
@@ -689,8 +697,12 @@ export const api = {
   jobEvents: (jobId: string) =>
     request<JobEvent[]>(`/api/jobs/${jobId}/events`),
 
-  renderShot: (shotId: string, preview = false) =>
-    send<RenderQueued>(`/api/shots/${shotId}/render`, "POST", { preview }),
+  renderShot: (shotId: string, preview = false, seed: number | null = null) =>
+    send<RenderQueued>(
+      `/api/shots/${shotId}/render`,
+      "POST",
+      seed === null ? { preview } : { preview, seed },
+    ),
 
   seriesRuns: (projectId: string) =>
     request<SeriesRunSummary[]>(`/api/projects/${projectId}/series/runs`),

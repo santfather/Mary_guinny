@@ -7,6 +7,7 @@ import type {
   CompositionRender,
   LayoutExport,
   ReferenceAsset,
+  RenderQueued,
   ShotDetail,
 } from "../api/types";
 import { CompositionEditor } from "../components/CompositionEditor";
@@ -78,6 +79,8 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
   const [notice, setNotice] = useState<string | null>(null);
   // Job последнего запуска рендера: из ответа очереди либо из свежей попытки.
   const [queuedJobId, setQueuedJobId] = useState<string | null>(null);
+  // WPC-03: необязательный фиксированный seed; пусто — детерминированный воркером.
+  const [seedText, setSeedText] = useState("");
   const latestJobId =
     queuedJobId ?? shot.attempts.find((attempt) => attempt.job_id !== null)?.job_id ?? null;
 
@@ -149,15 +152,33 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
     );
   }
 
+  function parseSeed(): number | null | "invalid" {
+    const value = seedText.trim();
+    if (value === "") return null;
+    if (!/^\d+$/.test(value)) return "invalid";
+    const parsed = Number(value);
+    return parsed <= 2 ** 31 - 1 ? parsed : "invalid";
+  }
+
   function queueRender(preview = false): void {
-    void run("queue", () => api.renderShot(shot.id, preview), (result) => {
-      const queued = result as { job_id: string };
+    const seed = parseSeed();
+    if (seed === "invalid") {
+      setError("Seed должен быть целым числом 0…2147483647 или пустым (авто).");
+      return;
+    }
+    void run("queue", () => api.renderShot(shot.id, preview, seed), (result) => {
+      const queued = result as RenderQueued;
       setQueuedJobId(queued.job_id);
-      setNotice(
+      const parts = [
         preview
           ? `Preview поставлен в очередь: job ${queued.job_id} (73 кадра)`
           : `Рендер поставлен в очередь: job ${queued.job_id}`,
-      );
+      ];
+      if (typeof queued.seed === "number") parts.push(`seed ${queued.seed}`);
+      if (typeof queued.prompt_revision_version === "number") {
+        parts.push(`prompt v${queued.prompt_revision_version}`);
+      }
+      setNotice(parts.join(" · "));
     });
   }
 
@@ -227,6 +248,16 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
                 закрывает фон. Это не финальный keyframe — нужен отдельный matting.
               </p>
             )}
+            <label className="field">
+              <span>Seed (необязательно)</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                placeholder="авто"
+                value={seedText}
+                onChange={(event) => setSeedText(event.target.value)}
+              />
+            </label>
             <div className="reference__actions">
               <button
                 type="button"

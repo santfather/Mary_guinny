@@ -330,6 +330,11 @@ export function ContinuationPanel({ shot, onChanged }: ContinuationPanelProps) {
               {(source.bytes / (1024 * 1024)).toFixed(1)} МиБ
             </span>
             <span className="muted mono">sha256 {source.sha256.slice(0, 16)}</span>
+            {typeof source.origin_shot_id === "string" && source.origin_shot_id !== "" && (
+              <a href={`#/shots/${source.origin_shot_id}`} className="muted mono">
+                origin shot {source.origin_shot_id.slice(0, 8)}
+              </a>
+            )}
             <a href={source.content_url} target="_blank" rel="noreferrer">
               Открыть исходное видео в новой вкладке
             </a>
