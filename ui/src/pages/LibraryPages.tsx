@@ -252,7 +252,7 @@ export function LibraryDetailPage({
   }
 
   async function handleMultiView(asset: ReferenceAsset, value: boolean): Promise<void> {
-    const updated = await api.relabel(asset.id, { multi_view: value });
+    const updated = await api.relabel(asset.id, { multi_view: value }, asset.project_id);
     setPreview((current) => (current !== null && current.id === updated.id ? updated : current));
     detail.reload();
   }
@@ -419,7 +419,7 @@ export function LibraryDetailPage({
                         onSelect: (item) =>
                           void run(
                             `primary-${item.id}`,
-                            () => api.relabel(item.id, { role: "primary" }),
+                            () => api.relabel(item.id, { role: "primary" }, item.project_id),
                             "Референс выбран основным.",
                           ),
                       }

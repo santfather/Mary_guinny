@@ -111,3 +111,17 @@
 | 2026-11-04 | WP-THERMAL-02: Q-27…Q-35 закрыты и перенесены в §4; открытыми остались только измеряемые Q-36…Q-40 (GPU-тесты не запускались) |
 | 2026-11-04 | WP-THERMAL-03: preview-first (Q-34) реализован, Low Power Mode читается, ожидание допуска ограничено, панель проверена без GPU; добавлен Q-41 — разрешение на один Eco GPU acceptance test (NLB-25) |
 | 2026-11-04 | Q-41 закрыт: Eco-рендер NLB-25 и тест Thermal Pause выполнены, перенесены в §4; открытыми остаются измеряемые Q-36…Q-40 |
+| 2026-11-09 | Stage 3: добавлены открытые вопросы continuation architecture, Playwright, per-shot preset, project audio scope, mixed source FPS, lint/coverage/CI |
+
+---
+
+## 6. Stage 3 — открытые вопросы
+
+| Вопрос | Статус / что нужно |
+|---|---|
+| Continuation architecture: True Extend vs multi-image/end-frame | **Открыт.** Сравнение — `docs/REPORTS/WP_MARY_STUDIO_STAGE_3_CONTINUATION_FEASIBILITY.md`; нужен выбор человека, затем отдельный code-only WP. GPU preview — только отдельным GO. |
+| Browser E2E (Playwright) | **Не проверен:** Playwright/Chromium не установлены. API E2E `test_stage3_e2e.py` PASS; план установки — `docs/STAGE_3_E2E.md`. |
+| Per-shot render preset | Сейчас preset — глобальная настройка воркера (`--preset`/API presets); в shot/payload нет отдельного поля. Нужен ли per-shot preset — решить в Stage 4. |
+| Project audio scope legacy | `artifact_allowed_in_project` разрешает unscoped legacy audio; 197 missing audio не восстанавливались. Нужна политика миграции/attach без production writes. |
+| Export `source` FPS | Берётся `native_fps` первого клипа; смешанные клипы 24/30 не приводятся к общему source. Нужна явная политика (reject mixed / normalize). |
+| Lint/coverage/CI | `Makefile verify` + compile/tsc/tests; ESLint/ruff/coverage/CI не добавлены (новые зависимости не разрешались). |

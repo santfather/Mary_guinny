@@ -9,6 +9,12 @@ from sqlalchemy import text
 from app.main import create_app
 
 
+def _client(app):
+    client = TestClient(app, base_url="http://127.0.0.1")
+    client.headers.update({"X-Mary-Token": app.state.settings.api_token})
+    return client
+
+
 def _upload(client: TestClient, payload: bytes, *, kind: str, digest: str | None = None):
     return client.post(
         "/api/artifacts",
@@ -27,7 +33,7 @@ def test_upload_and_download_artifact(test_settings) -> None:
     digest = hashlib.sha256(payload).hexdigest()
 
     try:
-        with TestClient(app) as client:
+        with _client(app) as client:
             created = _upload(client, payload, kind="keyframe")
             assert created.status_code == 201
             artifact = created.json()
@@ -67,7 +73,7 @@ def test_upload_and_download_artifact(test_settings) -> None:
 def test_download_missing_artifact_returns_404(test_settings) -> None:
     app = create_app(test_settings())
     try:
-        with TestClient(app) as client:
+        with _client(app) as client:
             response = client.get(f"/api/artifacts/{uuid.uuid4()}/content")
             assert response.status_code == 404
     finally:
@@ -81,7 +87,7 @@ def test_upload_rejects_declared_size_over_limit(
     app = create_app(test_settings())
     payload = b"x" * 32
     try:
-        with TestClient(app) as client:
+        with _client(app) as client:
             response = _upload(client, payload, kind="keyframe")
             assert response.status_code == 413
             assert response.json()["detail"] == "artifact is too large"
@@ -95,7 +101,7 @@ def test_upload_rejects_chunked_body_over_limit(
     monkeypatch.setattr("app.api.artifacts.MAX_UPLOAD_BYTES", 16)
     app = create_app(test_settings())
     try:
-        with TestClient(app) as client:
+        with _client(app) as client:
             response = client.post(
                 "/api/artifacts",
                 params={"kind": "keyframe"},

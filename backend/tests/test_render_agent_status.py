@@ -38,7 +38,8 @@ def status_client(conn: Connection, test_settings, tmp_path) -> Iterator[TestCli
 
     app.dependency_overrides[get_session] = _session_override
     try:
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1") as client:
+            client.headers.update({"X-Mary-Token": app.state.settings.api_token})
             yield client
     finally:
         app.state.engine.dispose()
@@ -55,7 +56,21 @@ def _write_state(path, *, updated_at: datetime, **overrides) -> None:
         "current_job_id": None,
         "thermal": {"state": "fair", "source": "process_info"},
         "power": {"source": "ac", "battery_percent": 100},
-        "memory": {"pressure": "normal", "pressure_level": 1, "available_bytes": 8 * 1024**3},
+        "memory": {
+            "pressure": "normal",
+            "pressure_level": 1,
+            "available_bytes": 8 * 1024**3,
+            "level": 2,
+            "reason": "memory_high_pressure",
+            "swap": {
+                "used_bytes": 2 * 1024**3,
+                "free_bytes": 2 * 1024**3,
+                "total_bytes": 4 * 1024**3,
+                "source": "sysctl",
+            },
+            "swap_growth_mb": 512,
+            "recovery_samples": 1,
+        },
         "admission": {"allowed": True, "reason": None, "wait_seconds": 0.0},
         "cooldown": {"next_allowed_at": None, "remaining_seconds": 0.0},
         "pause": {"active": False, "reason": None, "since": None, "waited_seconds": 0.0},
@@ -105,6 +120,13 @@ def test_status_reads_fresh_state(status_client, tmp_path) -> None:
         "low_power_mode": None,
     }
     assert body["memory"]["available_mb"] == 8192
+    assert body["memory"]["level"] == 2
+    assert body["memory"]["reason"] == "memory_high_pressure"
+    assert body["memory"]["swap_used_mb"] == 2048
+    assert body["memory"]["swap_free_mb"] == 2048
+    assert body["memory"]["swap_total_mb"] == 4096
+    assert body["memory"]["swap_growth_mb"] == 512
+    assert body["memory"]["recovery_samples"] == 1
     assert body["pause"]["active"] is True
     assert body["pause"]["reason"] == "thermal_serious"
     assert body["batch"] == {"index": 2, "size": 3}

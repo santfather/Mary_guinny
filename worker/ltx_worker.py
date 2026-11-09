@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import fcntl
 import hashlib
 import json
 import os
@@ -43,6 +44,7 @@ from app.notify import notify  # noqa: E402
 from client import ClaimedJob, WorkerClient, WorkerError, probe_duration  # noqa: E402
 from pipeline.comfyui import ltx_adapter  # noqa: E402
 from pipeline.comfyui.client import ComfyUIClient  # noqa: E402
+from memory import MemoryPolicy  # noqa: E402
 from thermal import (  # noqa: E402
     DEFAULT_HELPER,
     DEFAULT_LOG_FILE,
@@ -60,6 +62,60 @@ DEFAULT_COMFY_URL = "http://127.0.0.1:8188"
 DEFAULT_STATE_FILE = Path.home() / ".mary-studio" / "ltx-worker-state.json"
 COMFY_SUBFOLDER = "mary_guiness"
 THERMAL_OFF = NullGate()
+DEFAULT_LOCK_FILE = Path.home() / ".mary-studio" / "ltx-worker.lock"
+
+
+class WorkerLockError(RuntimeError):
+    """Второй воркер на той же машине не должен запускаться."""
+
+
+class WorkerLock:
+    """Эксклюзивный singleton-lock воркера (M-02).
+
+    DB-guard защищает от двух claim на уровне сервера, но не от двух процессов
+    на одной машине с одним ComfyUI. `flock` снимается ОС при падении процесса.
+    """
+
+    def __init__(self, path: Path = DEFAULT_LOCK_FILE) -> None:
+        self.path = Path(path).expanduser()
+        self._fd: int | None = None
+
+    def acquire(self) -> None:
+        if self._fd is not None:
+            return
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            try:
+                holder = self.path.read_text("utf-8").strip()
+            except OSError:
+                holder = "unknown"
+            os.close(fd)
+            raise WorkerLockError(
+                f"another worker holds {self.path} (pid {holder or 'unknown'})"
+            ) from error
+        os.ftruncate(fd, 0)
+        os.write(fd, f"{os.getpid()}\n".encode("ascii"))
+        os.fsync(fd)
+        self._fd = fd
+
+    def release(self) -> None:
+        if self._fd is None:
+            return
+        try:
+            fcntl.flock(self._fd, fcntl.LOCK_UN)
+        finally:
+            os.close(self._fd)
+            self._fd = None
+
+    def __enter__(self) -> "WorkerLock":
+        self.acquire()
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.release()
 
 
 class RenderError(RuntimeError):
@@ -89,6 +145,7 @@ class RenderSettings:
     # WP-THERMAL-03: политика допуска задаётся профилем; здесь она фиксируется,
     # чтобы рендер и thermal-гейт не расходились.
     thermal_profile: str = "balanced"
+    comfy_queue_timeout_s: float = 10.0
     # default_factory, а не значение: путь разрешается при создании настроек.
     state_path: Path = field(default_factory=lambda: DEFAULT_STATE_FILE)
 
@@ -232,6 +289,33 @@ def render_seed(attempt_id: str, seed: object) -> int:
         return seed
     digest = hashlib.sha256(attempt_id.encode("utf-8")).hexdigest()
     return int(digest[:8], 16) % 2**31
+
+
+def _preclaim_allowed(
+    settings: RenderSettings, comfy: ComfyUIClient | None = None
+) -> tuple[bool, str]:
+    """Fail-closed проверка перед claim (M-02).
+
+    Нельзя выдавать новый prompt, если:
+    - в state-файле есть незавершённый prompt (сначала recovery);
+    - `/queue` недоступен/неизвестен (не считать это пустой очередью);
+    - в `/queue` есть любой running/pending prompt (свой или чужой).
+    """
+
+    if _load_state(settings.state_path):
+        return False, "unfinished_prompt"
+    client = comfy or _comfy_client(settings)
+    try:
+        queue = asyncio.run(
+            client.get_queue(timeout=settings.comfy_queue_timeout_s)
+        )
+    except (httpx.HTTPError, OSError, TimeoutError, ValueError, RuntimeError, AttributeError):
+        return False, "comfy_unknown"
+    if not isinstance(queue, dict):
+        return False, "comfy_unknown"
+    if queue.get("queue_running") or queue.get("queue_pending"):
+        return False, "comfy_busy"
+    return True, "comfy_idle"
 
 
 def process_one(
@@ -378,7 +462,7 @@ def _render(
             polls["count"] += 1
             gate.touch(job_id=job.job_id)
             gate.sample(telemetry)
-            _beat(
+            heartbeat = _beat(
                 api,
                 job,
                 worker_name,
@@ -386,6 +470,13 @@ def _render(
                 min(0.9, 0.2 + polls["count"] * 0.02),
                 "sampling",
             )
+            # STAGE 2: cancel signal приходит в ответе heartbeat. Мы не вызываем
+            # глобальный /interrupt; прекращаем polling и фиксируем failed-attempt.
+            if heartbeat.get("status") == "cancel_requested":
+                raise RenderError(
+                    "cancelled_by_user",
+                    "cancel requested by user; ComfyUI prompt is not interrupted",
+                )
 
         try:
             _, workflow, history = asyncio.run(
@@ -414,11 +505,12 @@ def _render(
         final_parameters = {**parameters, "workflow_snapshot": workflow}
         peak_mem_mb: int | None = None
         if telemetry:
+            finalized = gate.finalize_telemetry(telemetry)
             final_parameters["thermal"] = {
-                **telemetry,
+                **finalized,
                 "render_seconds": round(time.monotonic() - render_started, 3),
             }
-            peak = telemetry.get("peak_mem_mb")
+            peak = finalized.get("peak_mem_mb")
             peak_mem_mb = peak if isinstance(peak, int) else None
         result = api.complete(
             job.job_id,
@@ -677,14 +769,15 @@ def _beat(
     settings: RenderSettings,
     progress: float,
     stage: str,
-) -> None:
-    api.heartbeat(
+) -> dict[str, object]:
+    result = api.heartbeat(
         job.job_id,
         worker_name,
         progress=progress,
         stage=stage,
         lease_seconds=settings.lease_seconds,
     )
+    return result if isinstance(result, dict) else {}
 
 
 def _comfy_client(settings: RenderSettings) -> ComfyUIClient:
@@ -775,6 +868,8 @@ def _job_loop(
     args: argparse.Namespace,
     settings: RenderSettings,
     gate: ThermalGate | NullGate | None = None,
+    *,
+    preclaim: Callable[[], tuple[bool, str]] | None = None,
 ) -> int:
     """Обычный режим: воркер берёт любую готовую `render_video` job."""
 
@@ -786,6 +881,14 @@ def _job_loop(
             if _wait_for_admission(gate, decision, args, series=False):
                 return 1 if gate.should_stop_waiting() else 0
             continue
+        if preclaim is not None:
+            allowed, reason = preclaim()
+            if not allowed:
+                print(f"claim blocked: {reason}", file=sys.stderr)
+                if args.once:
+                    return 1
+                time.sleep(max(args.poll, 0.1))
+                continue
         try:
             job = api.claim(args.name, lease_seconds=args.lease)
         except WorkerError as error:
@@ -807,6 +910,8 @@ def _series_loop(
     args: argparse.Namespace,
     settings: RenderSettings,
     gate: ThermalGate | NullGate | None = None,
+    *,
+    preclaim: Callable[[], tuple[bool, str]] | None = None,
 ) -> int:
     """Последовательный прогон серии (WP-N4): одна тяжёлая job за раз.
 
@@ -820,6 +925,7 @@ def _series_loop(
     gate = gate or THERMAL_OFF
     run_id = getattr(args, "series_run", None)
     scheduler_paused = False
+    claim_failures = 0
     while True:
         decision = gate.before_next()
         if not decision.allowed:
@@ -852,6 +958,15 @@ def _series_loop(
                     f"warning: не удалось снять паузу: {error}", file=sys.stderr
                 )
 
+        if preclaim is not None:
+            allowed, reason = preclaim()
+            if not allowed:
+                print(f"series claim blocked: {reason}", file=sys.stderr)
+                if args.once:
+                    return 1
+                time.sleep(max(args.poll, 0.1))
+                continue
+
         try:
             reply = api.series_next(args.name, run_id=run_id)
         except WorkerError as error:
@@ -865,8 +980,36 @@ def _series_loop(
             print(json.dumps(reply, indent=2))
             return 0
         if reply_status in ("running", "busy"):
-            time.sleep(args.poll)
+            # STAGE 2: закрываем deadlock «series_next=running, job=pending».
+            # Если сервер уже создал pending-job, забираем его; иначе ждём с
+            # ограниченным backoff и информативной ошибкой.
+            pending_job = reply.get("job_id")
+            pending_status = reply.get("job_status")
+            if pending_job and pending_status in ("pending", "retry_wait"):
+                try:
+                    job = api.claim(args.name, lease_seconds=args.lease)
+                except WorkerError as error:
+                    print(f"claim for series pending failed: {error}", file=sys.stderr)
+                    job = None
+                if job is not None:
+                    claim_failures = 0
+                    code = _process_job(api, job, args, settings, gate)
+                    if code != 0 and args.once:
+                        return code
+                    if args.once:
+                        return 0
+                    continue
+                claim_failures += 1
+                if claim_failures >= 10:
+                    print(
+                        "series: pending job remained unclaimable after 10 attempts;"
+                        " manual recovery required",
+                        file=sys.stderr,
+                    )
+                    return 1
+            time.sleep(max(args.poll, 0.1))
             continue
+        claim_failures = 0
         if reply_status == "skipped":
             print(json.dumps(reply, indent=2))
             continue
@@ -931,6 +1074,18 @@ def _build_thermal_gate(
         f" allow_battery={args.allow_battery})",
         file=sys.stderr,
     )
+    memory_policy = MemoryPolicy(
+        preview_min_available_gib=getattr(args, "memory_preview_min_gib", 6.5),
+        full_min_available_gib=getattr(args, "memory_full_min_gib", 8.0),
+        min_swap_free_gib=getattr(args, "memory_min_swap_free_gib", 1.5),
+        watch_available_gib=getattr(args, "memory_watch_available_gib", 4.0),
+        high_available_gib=getattr(args, "memory_high_available_gib", 2.5),
+        critical_available_gib=getattr(args, "memory_critical_available_gib", 0.7),
+        critical_cooldown_s=getattr(args, "memory_critical_cooldown_s", 1800.0),
+        high_samples=max(1, getattr(args, "memory_high_samples", 2)),
+        critical_samples=max(1, getattr(args, "memory_critical_samples", 3)),
+        recovery_samples=max(1, getattr(args, "memory_recovery_samples", 2)),
+    )
     return ThermalGate(
         profile=profile,
         worker_name=args.name,
@@ -940,6 +1095,7 @@ def _build_thermal_gate(
         poll_seconds=args.thermal_poll,
         max_wait_seconds=args.thermal_max_wait,
         allow_battery=args.allow_battery,
+        memory_policy=memory_policy,
     )
 
 
@@ -980,6 +1136,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--comfy-poll", type=float, default=5.0)
     parser.add_argument("--timeout", type=float, default=3600.0)
     parser.add_argument("--lease", type=int, default=300)
+    parser.add_argument(
+        "--lock-file",
+        default=os.environ.get("MARY_WORKER_LOCK", str(DEFAULT_LOCK_FILE)),
+        help="singleton-lock файл воркера (M-02)",
+    )
     parser.add_argument(
         "--state-file",
         default=os.environ.get("MARY_WORKER_STATE", str(DEFAULT_STATE_FILE)),
@@ -1033,6 +1194,56 @@ def main(argv: list[str] | None = None) -> int:
         default=float(os.environ.get("MARY_THERMAL_MAX_WAIT", "21600")),
         help="сколько ждать допуска в режиме серии, с (по умолчанию 6 ч)",
     )
+    parser.add_argument(
+        "--memory-preview-min-gib",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_PREVIEW_MIN_GIB", "6.5")),
+    )
+    parser.add_argument(
+        "--memory-full-min-gib",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_FULL_MIN_GIB", "8.0")),
+    )
+    parser.add_argument(
+        "--memory-min-swap-free-gib",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_MIN_SWAP_FREE_GIB", "1.5")),
+    )
+    parser.add_argument(
+        "--memory-watch-available-gib",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_WATCH_AVAILABLE_GIB", "4.0")),
+    )
+    parser.add_argument(
+        "--memory-high-available-gib",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_HIGH_AVAILABLE_GIB", "2.5")),
+    )
+    parser.add_argument(
+        "--memory-critical-available-gib",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_CRITICAL_AVAILABLE_GIB", "0.7")),
+    )
+    parser.add_argument(
+        "--memory-critical-cooldown-s",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_CRITICAL_COOLDOWN_S", "1800")),
+    )
+    parser.add_argument(
+        "--memory-high-samples",
+        type=int,
+        default=int(os.environ.get("MARY_MEMORY_HIGH_SAMPLES", "2")),
+    )
+    parser.add_argument(
+        "--memory-critical-samples",
+        type=int,
+        default=int(os.environ.get("MARY_MEMORY_CRITICAL_SAMPLES", "3")),
+    )
+    parser.add_argument(
+        "--memory-recovery-samples",
+        type=int,
+        default=int(os.environ.get("MARY_MEMORY_RECOVERY_SAMPLES", "2")),
+    )
     args = parser.parse_args(argv)
     args.caffeinate = not args.no_caffeinate
 
@@ -1071,10 +1282,20 @@ def main(argv: list[str] | None = None) -> int:
         state_path=Path(args.state_file),
     )
     gate = _build_thermal_gate(args, settings.thermal_profile)
-    _recover_at_startup(api, args, settings)
-    if args.series or args.series_run:
-        return _series_loop(api, args, settings, gate)
-    return _job_loop(api, args, settings, gate)
+    preclaim = lambda: _preclaim_allowed(settings)
+    lock = WorkerLock(Path(args.lock_file))
+    try:
+        lock.acquire()
+    except (WorkerLockError, OSError) as error:
+        print(f"worker lock: {error}", file=sys.stderr)
+        return 1
+    try:
+        _recover_at_startup(api, args, settings)
+        if args.series or args.series_run:
+            return _series_loop(api, args, settings, gate, preclaim=preclaim)
+        return _job_loop(api, args, settings, gate, preclaim=preclaim)
+    finally:
+        lock.release()
 
 
 if __name__ == "__main__":

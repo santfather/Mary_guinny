@@ -124,17 +124,30 @@ export function SeriesRunPage({ runId }: { runId: string }) {
             disabled={busy || run.status !== "running"}
             onClick={() => void act("stop-after-current")}
           >
-            Остановить после текущего
+            Остановить после текущего (prompt доиграет)
           </button>
           <button
             type="button"
             className="button button--danger"
             disabled={busy || run.status === "cancelled" || run.status === "completed"}
-            onClick={() => void act("cancel")}
+            onClick={() => {
+              if (
+                window.confirm(
+                  "Отменить прогон? Текущий ComfyUI prompt не будет прерван; " +
+                    "он доиграет, а новые job создаваться не будут.",
+                )
+              ) {
+                void act("cancel");
+              }
+            }}
           >
-            Отменить
+            Отменить прогон (без прерывания prompt)
           </button>
         </div>
+        <p className="muted">
+          «Остановить после текущего» и «Отменить прогон» не вызывают глобальный
+          ComfyUI /interrupt: текущий prompt доигрывает.
+        </p>
         {error !== null && (
           <p className="alert" role="alert">
             {error}
@@ -223,6 +236,13 @@ const REASON_LABELS: Record<string, string> = {
   memory_pressure_critical: "критическое давление на память",
   memory_pressure_warning: "повышенное давление на память",
   memory_low: "мало свободной памяти",
+  memory_unknown: "память: Unknown",
+  memory_high: "память: High (новые claims заблокированы)",
+  memory_critical: "память: Critical (новые claims заблокированы)",
+  swap_free_low: "мало свободного swap",
+  swap_unknown: "swap: Unknown",
+  memory_pressure_normal: "память в норме",
+  memory_recovered: "память восстановилась",
   cooldown: "cooldown между шотами",
   job_failed: "job завершилась ошибкой",
 };
@@ -302,8 +322,20 @@ function RenderAgentPanel() {
           </p>
           <p className="muted">
             Память: {label(PRESSURE_LABELS, status.memory.pressure)}
+            {status.memory.level !== null && ` · L${status.memory.level}`}
             {status.memory.available_mb !== null &&
               ` · свободно ${status.memory.available_mb} МБ`}
+            {status.memory.swap_used_mb !== null &&
+              ` · swap ${status.memory.swap_used_mb}` +
+                (status.memory.swap_total_mb !== null
+                  ? `/${status.memory.swap_total_mb}`
+                  : "") +
+                " МБ"}
+            {status.memory.swap_growth_mb !== null && status.memory.swap_growth_mb > 0
+              ? ` · рост ${status.memory.swap_growth_mb} МБ`
+              : ""}
+            {status.memory.reason !== null &&
+              ` · ${label(REASON_LABELS, status.memory.reason)}`}
           </p>
           <p className="muted">
             Партия: {status.batch.index ?? 0}/{status.batch.size ?? 0} · очередь:{" "}

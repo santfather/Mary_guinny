@@ -11,10 +11,13 @@ export function ShotsPage({ projectId }: { projectId: string }) {
   const runs = useAsync(() => api.seriesRuns(projectId), [projectId]);
   const [title, setTitle] = useState("");
   const [runTitle, setRunTitle] = useState("");
-  const [orders, setOrders] = useState("");
+  const [selectedShotIds, setSelectedShotIds] = useState<string[]>([]);
   const [stopOnError, setStopOnError] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [draftFrames, setDraftFrames] = useState<Record<string, string>>({});
+  const [draftFps, setDraftFps] = useState<Record<string, string>>({});
+  const [sceneTitles, setSceneTitles] = useState<Record<string, string>>({});
 
   async function run(action: () => Promise<unknown>): Promise<void> {
     setBusy(true);
@@ -39,19 +42,57 @@ export function ShotsPage({ projectId }: { projectId: string }) {
     });
   }
 
+  const shotOptions =
+    scenes.state.status === "ready"
+      ? scenes.state.data.flatMap((scene) =>
+          scene.shots.map((shot) => ({
+            id: shot.id,
+            label: `Сцена ${scene.sequence_no}${
+              scene.title !== null ? ` · ${scene.title}` : ""
+            } · шот ${shot.sequence_no}`,
+          })),
+        )
+      : [];
+
+  function addShot(sceneId: string): void {
+    const rawFrames = (draftFrames[sceneId] ?? "").trim();
+    const rawFps = (draftFps[sceneId] ?? "").trim();
+    const frames = rawFrames === "" ? null : Number(rawFrames);
+    const fps = rawFps === "" ? null : Number(rawFps);
+    if (frames !== null && (!Number.isInteger(frames) || frames <= 0)) {
+      setError("Кадры должны быть целым положительным числом");
+      return;
+    }
+    if (fps !== null && (!Number.isFinite(fps) || fps <= 0)) {
+      setError("FPS должен быть положительным числом");
+      return;
+    }
+    void run(async () => {
+      await api.createShot(sceneId, {
+        target_duration_frames: frames,
+        timeline_fps: fps,
+      });
+      setDraftFrames((current) => ({ ...current, [sceneId]: "" }));
+      setDraftFps((current) => ({ ...current, [sceneId]: "" }));
+    });
+  }
+
+  function renameScene(sceneId: string, fallback: string | null): void {
+    const title = (sceneTitles[sceneId] ?? fallback ?? "").trim();
+    void run(() => api.updateScene(sceneId, { title: title === "" ? null : title }));
+  }
+
   function addRun(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    const shotOrders = orders
-      .split(",")
-      .map((part) => Number(part.trim()))
-      .filter((value) => Number.isInteger(value) && value >= 1);
     void run(async () => {
       const created = await api.createSeriesRun(projectId, {
         title: runTitle.trim() === "" ? undefined : runTitle.trim(),
-        shot_orders: shotOrders.length === 0 ? undefined : shotOrders,
+        shot_ids:
+          selectedShotIds.length === 0 ? undefined : selectedShotIds,
         stop_on_error: stopOnError,
       });
       setRunTitle("");
+      setSelectedShotIds([]);
       window.location.hash = `#/series/${created.run_id}`;
     });
   }
@@ -101,13 +142,23 @@ export function ShotsPage({ projectId }: { projectId: string }) {
             />
           </label>
           <label className="field field--grow">
-            <span>Шоты (номера через запятую, пусто — все)</span>
-            <input
-              type="text"
-              value={orders}
-              placeholder="1, 2"
-              onChange={(event) => setOrders(event.target.value)}
-            />
+            <span>Шоты (ничего не выбрано — все)</span>
+            <select
+              multiple
+              size={Math.min(8, Math.max(3, shotOptions.length))}
+              value={selectedShotIds}
+              onChange={(event) =>
+                setSelectedShotIds(
+                  Array.from(event.target.selectedOptions, (option) => option.value),
+                )
+              }
+            >
+              {shotOptions.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="field field--inline">
             <input
@@ -175,11 +226,55 @@ export function ShotsPage({ projectId }: { projectId: string }) {
                 Сцена {scene.sequence_no}
                 {scene.title !== null && ` · ${scene.title}`}
               </h2>
+            </div>
+            <div className="form-row">
+              <label className="field field--grow">
+                <span>Название сцены</span>
+                <input
+                  value={sceneTitles[scene.id] ?? scene.title ?? ""}
+                  maxLength={200}
+                  onChange={(event) =>
+                    setSceneTitles((current) => ({ ...current, [scene.id]: event.target.value }))
+                  }
+                />
+              </label>
               <button
                 type="button"
                 className="button button--small"
                 disabled={busy}
-                onClick={() => void run(() => api.createShot(scene.id, {}))}
+                onClick={() => renameScene(scene.id, scene.title)}
+              >
+                Переименовать
+              </button>
+            </div>
+            <div className="form-row">
+              <label className="field">
+                <span>Кадры</span>
+                <input
+                  inputMode="numeric"
+                  placeholder="напр. 193"
+                  value={draftFrames[scene.id] ?? ""}
+                  onChange={(event) =>
+                    setDraftFrames((current) => ({ ...current, [scene.id]: event.target.value }))
+                  }
+                />
+              </label>
+              <label className="field">
+                <span>FPS</span>
+                <input
+                  inputMode="decimal"
+                  placeholder="напр. 24"
+                  value={draftFps[scene.id] ?? ""}
+                  onChange={(event) =>
+                    setDraftFps((current) => ({ ...current, [scene.id]: event.target.value }))
+                  }
+                />
+              </label>
+              <button
+                type="button"
+                className="button button--small"
+                disabled={busy}
+                onClick={() => addShot(scene.id)}
               >
                 Добавить шот
               </button>

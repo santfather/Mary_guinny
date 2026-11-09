@@ -30,6 +30,32 @@ class ProjectOut(BaseModel):
     status: str
 
 
+class ProjectCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    status: Literal["draft", "active", "archived"] = "draft"
+
+
+class ProjectUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=200)
+    status: Literal["draft", "active", "archived"] | None = None
+
+
+class CharacterCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    slug: str | None = Field(default=None, min_length=1, max_length=80)
+    kind: Literal["cat", "human", "other"] = "other"
+    description: str | None = Field(default=None, max_length=2000)
+    status: Literal["draft", "active", "archived"] = "draft"
+
+
+class CharacterUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    slug: str | None = Field(default=None, min_length=1, max_length=80)
+    kind: Literal["cat", "human", "other"] | None = None
+    description: str | None = Field(default=None, max_length=2000)
+    status: Literal["draft", "active", "archived"] | None = None
+
+
 class BibleVersionSummary(BaseModel):
     version: int
     status: str
@@ -68,6 +94,7 @@ class BibleVersionOut(BibleVersionSummary):
 
 class ReferenceOut(BaseModel):
     id: uuid.UUID
+    project_id: uuid.UUID
     kind: str
     status: str
     role: str | None
@@ -96,6 +123,7 @@ class ReferenceOut(BaseModel):
         raw_duration = metadata.get("duration_s")
         return cls(
             id=asset.id,
+            project_id=asset.project_id,
             kind=asset.kind,
             status=asset.status,
             role=asset.role,

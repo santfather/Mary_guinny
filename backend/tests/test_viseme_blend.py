@@ -696,5 +696,6 @@ def test_viseme_generation_blocked_then_reviewable(
     reviewed = api_client.post(
         f"/api/shots/{shot_id}/attempts/{payload['attempt_id']}/approve"
     )
-    assert reviewed.status_code == 200
-    assert reviewed.json()["approved_attempt_id"] == payload["attempt_id"]
+    assert reviewed.status_code == 409
+    assert reviewed.json()["detail"]["error"] == "experimental_cannot_be_approved"
+    assert api_client.get(f"/api/shots/{shot_id}").json()["approved_attempt_id"] is None

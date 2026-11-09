@@ -11,7 +11,14 @@ from sqlalchemy.orm import Session
 
 from app.api.artifacts import read_body_with_limit
 from app.api.deps import get_session, get_settings, get_store, require_project
-from app.api.schemas import ProjectOut, ReferenceOut, ReferencePose, ReferenceView
+from app.api.schemas import (
+    ProjectCreate,
+    ProjectOut,
+    ProjectUpdate,
+    ReferenceOut,
+    ReferencePose,
+    ReferenceView,
+)
 from app.config import Settings
 from app.image_probe import ImageProbeError, probe_image_bytes
 from app.models import Character, Location, Project, Prop, ReferenceAsset
@@ -187,3 +194,30 @@ async def upload_project_reference(
         ) from error
     session.refresh(asset)
     return ReferenceOut.from_asset(asset)
+
+
+@router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
+def create_project(
+    payload: ProjectCreate, session: Session = Depends(get_session)
+) -> Project:
+    project = Project(title=payload.title.strip(), status=payload.status)
+    session.add(project)
+    session.commit()
+    session.refresh(project)
+    return project
+
+
+@router.patch("/{project_id}", response_model=ProjectOut)
+def update_project(
+    project_id: uuid.UUID,
+    payload: ProjectUpdate,
+    session: Session = Depends(get_session),
+) -> Project:
+    project = require_project(session, project_id)
+    if payload.title is not None:
+        project.title = payload.title.strip()
+    if payload.status is not None:
+        project.status = payload.status
+    session.commit()
+    session.refresh(project)
+    return project

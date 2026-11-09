@@ -287,10 +287,10 @@ export function ReferencePicker({ projectId, assets, onChanged }: ReferencePicke
               pending={busy === asset.id}
               onOpen={(item) => window.open(item.content_url, "_blank", "noopener")}
               onApprove={(item) =>
-                void run(item.id, () => api.approve(item.id), "Референс утверждён.")
+                void run(item.id, () => api.approve(item.id, item.project_id), "Референс утверждён.")
               }
               onReject={(item) =>
-                void run(item.id, () => api.reject(item.id), "Референс отклонён.")
+                void run(item.id, () => api.reject(item.id, item.project_id), "Референс отклонён.")
               }
               extraAction={
                 asset.character_id !== null &&
@@ -301,7 +301,7 @@ export function ReferencePicker({ projectId, assets, onChanged }: ReferencePicke
                       onSelect: (item) =>
                         void run(
                           item.id,
-                          () => api.relabel(item.id, { view: "front" }),
+                          () => api.relabel(item.id, { view: "front" }, item.project_id),
                           "Референс отмечен как front. Утвердите его вручную.",
                         ),
                     }

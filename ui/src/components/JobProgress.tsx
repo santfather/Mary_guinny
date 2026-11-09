@@ -2,18 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import type { JobDetail } from "../api/types";
+import {
+  canCancelJob,
+  canRetryJob,
+  isActiveJob,
+  isRecoveryRequired,
+  jobStatusHint,
+} from "../jobState";
 import { stageLabel, statusLabel } from "../labels";
 import { StatusBadge } from "./StatusBadge";
 
 const POLL_MS = 3000;
-const ACTIVE = new Set([
-  "pending",
-  "leased",
-  "running",
-  "retry_wait",
-  "cancel_requested",
-  "lease_expired",
-]);
 
 /** Длительность job: для активной — до текущего момента, для завершённой — до `updated_at`. */
 function elapsedLabel(start: string, end: string): string {
@@ -29,16 +28,24 @@ function elapsedLabel(start: string, end: string): string {
 /**
  * Прогресс одиночной job: поллинг `GET /api/jobs/{id}`.
  * `progress` — этапная оценка воркера, а не точный процент модели.
+ *
+ * STAGE 2: `lease_expired` больше не polling-статус; показывается
+ * recovery_required + retry. Cancel прерывает polling воркера, но не вызывает
+ * глобальный ComfyUI `/interrupt`.
  */
 export function JobProgress({
   jobId,
+  projectId,
   onSettled,
 }: {
   jobId: string;
+  projectId?: string;
   onSettled: () => void;
 }) {
   const [job, setJob] = useState<JobDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const wasActive = useRef(false);
 
   const load = useCallback(() => {
@@ -58,7 +65,7 @@ export function JobProgress({
     load();
   }, [load]);
 
-  const active = job !== null && ACTIVE.has(job.status);
+  const active = job !== null && isActiveJob(job.status);
 
   useEffect(() => {
     if (!active) return;
@@ -68,11 +75,46 @@ export function JobProgress({
   }, [active, load]);
 
   useEffect(() => {
-    if (job !== null && !ACTIVE.has(job.status) && wasActive.current) {
+    if (job !== null && !isActiveJob(job.status) && wasActive.current) {
       wasActive.current = false;
       onSettled();
     }
   }, [job, onSettled]);
+
+  const cancel = useCallback(async () => {
+    if (job === null || busy) return;
+    const running = job.status === "leased" || job.status === "running";
+    const question = running
+      ? "Запросить отмену текущего рендера? ComfyUI prompt не будет прерван; " +
+        "job завершится как failed (cancelled_by_user), новый prompt будет заблокирован до очистки очереди."
+      : "Отменить ожидающую job?";
+    if (!window.confirm(question)) return;
+    setBusy(true);
+    setActionError(null);
+    try {
+      setJob(await api.cancelJob(job.id, projectId));
+    } catch (failure: unknown) {
+      setActionError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, job, projectId]);
+
+  const retry = useCallback(async () => {
+    if (job === null || busy) return;
+    if (!window.confirm("Повторить job? Будет создана новая попытка; старый prompt не перезапускается.")) {
+      return;
+    }
+    setBusy(true);
+    setActionError(null);
+    try {
+      setJob(await api.retryJob(job.id, projectId));
+    } catch (failure: unknown) {
+      setActionError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, job, projectId]);
 
   if (error !== null && job === null) {
     return (
@@ -104,6 +146,13 @@ export function JobProgress({
     job.created_at,
     active ? new Date().toISOString() : job.updated_at,
   );
+  const hint = jobStatusHint(job.status);
+  const showCancel = canCancelJob(job.status);
+  const showRetry = canRetryJob(job.status, job.attempts, job.max_attempts);
+  const lease =
+    job.lease_until !== null && active
+      ? ` · lease до ${new Date(job.lease_until).toLocaleTimeString()}`
+      : "";
 
   return (
     <section className="panel">
@@ -131,8 +180,45 @@ export function JobProgress({
         {job.last_event?.stage != null && ` · ${stageLabel(job.last_event.stage)}`}
         {` · попытка ${job.attempts} из ${job.max_attempts}`}
         {` · ${elapsed}`}
+        {lease}
         {job.error_code !== null && ` · ${job.error_code}`}
       </p>
+      {hint !== null && (
+        <p className={isRecoveryRequired(job.status) ? "alert" : "muted"} role="status">
+          {hint}
+        </p>
+      )}
+      {actionError !== null && (
+        <p className="alert" role="alert">
+          {actionError}
+        </p>
+      )}
+      {(showCancel || showRetry) && (
+        <div className="actions">
+          {showCancel && (
+            <button
+              type="button"
+              className="button button--small"
+              onClick={cancel}
+              disabled={busy}
+            >
+              {job.status === "pending" || job.status === "retry_wait"
+                ? "Отменить job"
+                : "Запросить отмену"}
+            </button>
+          )}
+          {showRetry && (
+            <button
+              type="button"
+              className="button button--small button--ok"
+              onClick={retry}
+              disabled={busy}
+            >
+              Повторить job
+            </button>
+          )}
+        </div>
+      )}
       <p className="muted mono">job {job.id.slice(0, 8)} · {statusLabel(job.status)}</p>
     </section>
   );

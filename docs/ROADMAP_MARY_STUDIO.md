@@ -981,3 +981,12 @@ WP-00
 решения человека: контролируемый GPU acceptance test
 (`docs/PROPOSALS/THERMAL_GPU_ACCEPTANCE_PLAN.md`), `launchd`-агент воркера,
 `low_ram` в Eco (после Q-38), движок lip sync/TTS (Q-01…Q-03).
+
+## 7. Stage 3 (2026-11-09, CPU-only)
+
+Stage 1/2 приняты; Stage 3 реализует project/character/scene/shot/prompt lifecycle,
+очередь/историю job, 24/30/source FPS export, security headers, experimental mouth
+approval guard, CPU E2E через mock worker и continuation feasibility/metrics.
+Playwright/browser E2E и GPU acceptance — NOT VERIFIED. Архитектура continuation
+(True Extend vs multi-image/end-frame) ждёт выбора человека; см.
+`docs/REPORTS/WP_MARY_STUDIO_STAGE_3_CONTINUATION_FEASIBILITY.md`.

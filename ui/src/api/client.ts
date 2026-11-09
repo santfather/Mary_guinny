@@ -3,8 +3,10 @@ import type {
   AttemptFilters,
   AttemptPage,
   BibleVersion,
+  CharacterCreate,
   CharacterDetail,
   CharacterSummary,
+  CharacterUpdate,
   Composition,
   CompositionLayerInput,
   CompositionRender,
@@ -18,6 +20,7 @@ import type {
   FramePosition,
   JobDetail,
   JobEvent,
+  JobSummary,
   KeyframeResult,
   LayoutExport,
   LibraryEntity,
@@ -31,6 +34,8 @@ import type {
   ProductionPlan,
   Project,
   ProjectAudio,
+  ProjectCreate,
+  ProjectUpdate,
   ReferenceAsset,
   ReferenceFilters,
   RenderAgentStatus,
@@ -40,14 +45,17 @@ import type {
   ScenePlanGenerateRequest,
   ScenePlanWrite,
   SceneSummary,
+  SceneUpdate,
   SeriesRun,
   SeriesRunCreate,
   SeriesRunSummary,
+  PromptRevision,
   ShotAudio,
   ShotAudioWaveform,
   ShotDetail,
   ShotReference,
   ShotSummary,
+  ShotUpdate,
   Timeline,
   VisemeSetReport,
   VisemeVariant,
@@ -173,11 +181,39 @@ async function parse<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
+const REQUEST_TIMEOUT_MS = 15000;
+
 function request<T>(path: string, init?: RequestInit): Promise<T> {
   return fetch(path, {
     ...init,
+    signal: init?.signal ?? AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     headers: { Accept: "application/json", ...(init?.headers ?? {}) },
   }).then(parse<T>);
+}
+
+let sessionPromise: Promise<void> | null = null;
+
+/**
+ * Создаёт HttpOnly cookie-сессию для media-запросов (`<img>`/`<video>`).
+ * Сам токен в браузер не попадает: Vite dev-proxy добавляет X-Mary-Token.
+ */
+export function ensureSession(): Promise<void> {
+  if (sessionPromise === null) {
+    sessionPromise = fetch("/api/session", {
+      method: "POST",
+      headers: { Accept: "application/json" },
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new ApiError(response.status, `HTTP ${response.status}`);
+        }
+      })
+      .catch((error: unknown) => {
+        sessionPromise = null;
+        throw error;
+      });
+  }
+  return sessionPromise;
 }
 
 function send<T>(path: string, method: string, body: unknown): Promise<T> {
@@ -494,6 +530,17 @@ export const libraryApi: Record<LibraryKind, LibraryApi & LibraryUploadTarget> =
 export const api = {
   projects: () => request<Project[]>("/api/projects"),
 
+  createProject: (body: ProjectCreate) =>
+    send<Project>("/api/projects", "POST", body),
+
+  updateProject: (projectId: string, body: ProjectUpdate) =>
+    send<Project>(`/api/projects/${projectId}`, "PATCH", body),
+
+  jobs: (projectId?: string, limit = 50) =>
+    request<JobSummary[]>(
+      `/api/jobs?limit=${limit}${projectId ? `&project_id=${encodeURIComponent(projectId)}` : ""}`,
+    ),
+
   characters: (projectId: string) =>
     request<CharacterSummary[]>(`/api/projects/${projectId}/characters`),
 
@@ -511,18 +558,28 @@ export const api = {
   projectReferences: (projectId: string) =>
     request<ReferenceAsset[]>(`/api/projects/${projectId}/references`),
 
-  approve: (referenceId: string) =>
-    request<ReferenceAsset>(`/api/reference-assets/${referenceId}/approve`, {
-      method: "POST",
-    }),
+  approve: (referenceId: string, projectId?: string) =>
+    request<ReferenceAsset>(
+      `/api/reference-assets/${referenceId}/approve${query({
+        project_id: projectId,
+      })}`,
+      { method: "POST" },
+    ),
 
-  reject: (referenceId: string) =>
-    request<ReferenceAsset>(`/api/reference-assets/${referenceId}/reject`, {
-      method: "POST",
-    }),
+  reject: (referenceId: string, projectId?: string) =>
+    request<ReferenceAsset>(
+      `/api/reference-assets/${referenceId}/reject${query({
+        project_id: projectId,
+      })}`,
+      { method: "POST" },
+    ),
 
-  relabel: (referenceId: string, body: ReferenceMeta) =>
-    send<ReferenceAsset>(`/api/reference-assets/${referenceId}`, "PATCH", body),
+  relabel: (referenceId: string, body: ReferenceMeta, projectId?: string) =>
+    send<ReferenceAsset>(
+      `/api/reference-assets/${referenceId}${query({ project_id: projectId })}`,
+      "PATCH",
+      body,
+    ),
 
   uploadReference,
 
@@ -536,8 +593,30 @@ export const api = {
   createScene: (projectId: string, body: { title: string | null }) =>
     send<SceneSummary>(`/api/projects/${projectId}/scenes`, "POST", body),
 
-  createShot: (sceneId: string, body: { target_duration_frames?: number | null }) =>
-    send<ShotSummary>(`/api/scenes/${sceneId}/shots`, "POST", body),
+  updateScene: (sceneId: string, body: SceneUpdate) =>
+    send<SceneSummary>(`/api/scenes/${sceneId}`, "PATCH", body),
+
+  createShot: (
+    sceneId: string,
+    body: { target_duration_frames?: number | null; timeline_fps?: number | null },
+  ) => send<ShotSummary>(`/api/scenes/${sceneId}/shots`, "POST", body),
+
+  updateShot: (shotId: string, body: ShotUpdate) =>
+    send<ShotSummary>(`/api/shots/${shotId}`, "PATCH", body),
+
+  createCharacter: (projectId: string, body: CharacterCreate) =>
+    send<CharacterSummary>(`/api/projects/${projectId}/characters`, "POST", body),
+
+  updateCharacter: (characterId: string, body: CharacterUpdate) =>
+    send<CharacterSummary>(`/api/characters/${characterId}`, "PATCH", body),
+
+  prompts: (shotId: string) =>
+    request<PromptRevision[]>(`/api/shots/${shotId}/prompts`),
+
+  createPrompt: (
+    shotId: string,
+    body: { prompt: string; negative_prompt?: string | null; parameters?: Record<string, unknown> | null },
+  ) => send<PromptRevision>(`/api/shots/${shotId}/prompts`, "POST", body),
 
   shot: (shotId: string) => request<ShotDetail>(`/api/shots/${shotId}`),
 
@@ -696,6 +775,18 @@ export const api = {
 
   jobEvents: (jobId: string) =>
     request<JobEvent[]>(`/api/jobs/${jobId}/events`),
+
+  cancelJob: (jobId: string, projectId?: string) =>
+    request<JobDetail>(
+      `/api/jobs/${jobId}/cancel${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""}`,
+      { method: "POST" },
+    ),
+
+  retryJob: (jobId: string, projectId?: string) =>
+    request<JobDetail>(
+      `/api/jobs/${jobId}/retry${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""}`,
+      { method: "POST" },
+    ),
 
   renderShot: (shotId: string, preview = false, seed: number | null = null) =>
     send<RenderQueued>(

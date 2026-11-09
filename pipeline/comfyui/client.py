@@ -83,13 +83,21 @@ class ComfyUIClient:
         entry = data.get(prompt_id)
         return entry if isinstance(entry, dict) else None
 
-    async def is_queued(self, prompt_id: str) -> bool:
-        """Есть ли prompt в `/queue`: `True`, пока ComfyUI его ещё выполняет."""
+    async def get_queue(self, *, timeout: float = 10.0) -> dict[str, Any]:
+        """Снимок `/queue` для fail-closed проверки перед claim (M-02)."""
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.get(f"{self.base_url}/queue")
             response.raise_for_status()
             data = response.json()
+        if not isinstance(data, dict):
+            raise ValueError("ComfyUI /queue returned non-object")
+        return data
+
+    async def is_queued(self, prompt_id: str) -> bool:
+        """Есть ли prompt в `/queue`: `True`, пока ComfyUI его ещё выполняет."""
+
+        data = await self.get_queue(timeout=30.0)
         for key in ("queue_running", "queue_pending"):
             for item in data.get(key) or []:
                 if isinstance(item, list) and len(item) > 1 and item[1] == prompt_id:

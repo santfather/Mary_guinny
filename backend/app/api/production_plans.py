@@ -19,6 +19,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.api.scope import artifact_allowed_in_project
 from app.api.deps import get_session, get_settings, get_store, require_project
 from app.audio_timeline import AudioTimelineError, analyze_audio, probe_audio
 from app.config import Settings
@@ -201,6 +202,8 @@ def attach_project_audio(
         raise HTTPException(status_code=404, detail="audio artifact not found")
     if not artifact.mime_type.startswith("audio/"):
         raise HTTPException(status_code=409, detail="artifact is not audio")
+    if not artifact_allowed_in_project(session, artifact, project_id):
+        raise HTTPException(status_code=404, detail="audio artifact not found")
     result = _audio_out(store, artifact)
     project.audio_artifact_id = artifact.id
     session.commit()

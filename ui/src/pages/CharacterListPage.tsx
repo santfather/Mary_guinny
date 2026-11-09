@@ -1,3 +1,6 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+
 import { api } from "../api/client";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
@@ -6,6 +9,32 @@ import { kindLabel } from "../labels";
 
 export function CharacterListPage({ projectId }: { projectId: string }) {
   const { state, reload } = useAsync(() => api.characters(projectId), [projectId]);
+  const [name, setName] = useState("");
+  const [kind, setKind] = useState<"cat" | "human" | "other">("cat");
+  const [description, setDescription] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function create(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (name.trim() === "") return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.createCharacter(projectId, {
+        name: name.trim(),
+        kind,
+        description: description.trim() === "" ? null : description.trim(),
+      });
+      setName("");
+      setDescription("");
+      reload();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : String(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <section className="page">
@@ -15,6 +44,32 @@ export function CharacterListPage({ projectId }: { projectId: string }) {
           <p className="muted">Bible, референсы и статусы утверждения.</p>
         </div>
       </header>
+
+      <form className="panel" onSubmit={create}>
+        <h2>Новый персонаж</h2>
+        <div className="form-row">
+          <label className="field field--grow">
+            <span>Имя</span>
+            <input value={name} maxLength={200} onChange={(event) => setName(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>Тип</span>
+            <select value={kind} onChange={(event) => setKind(event.target.value as "cat" | "human" | "other")}>
+              <option value="cat">кот</option>
+              <option value="human">человек</option>
+              <option value="other">другое</option>
+            </select>
+          </label>
+          <button className="button button--ok" type="submit" disabled={busy || name.trim() === ""}>
+            {busy ? "…" : "Создать"}
+          </button>
+        </div>
+        <label className="field field--grow">
+          <span>Описание</span>
+          <input value={description} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
+        </label>
+        {error !== null && <p className="alert" role="alert">{error}</p>}
+      </form>
 
       {state.status === "loading" && <StateView kind="loading" title="Загрузка персонажей" />}
 

@@ -203,6 +203,14 @@ def test_keyframe_promote_and_render_gate(
     assert attempts.json()[0]["kind"] == "keyframe"
     assert attempts.json()[0]["artifact_id"] == keyframe_payload["artifact_id"]
 
+    conn.execute(
+        text(
+            "INSERT INTO prompt_revisions"
+            " (shot_id, prompt_type, version, prompt)"
+            " VALUES (:id, 'motion', 1, 'test motion prompt')"
+        ),
+        {"id": shot_id},
+    )
     queued = api_client.post(f"/api/shots/{shot_id}/render")
     assert queued.status_code == 202
     assert queued.json()["status"] == "pending"
@@ -294,6 +302,14 @@ def test_keyframe_from_approved_reference_without_generation(
     assert promoted.status_code == 200
     assert promoted.json()["start_keyframe_artifact_id"] == payload["artifact_id"]
 
+    conn.execute(
+        text(
+            "INSERT INTO prompt_revisions"
+            " (shot_id, prompt_type, version, prompt)"
+            " VALUES (:id, 'motion', 1, 'test motion prompt')"
+        ),
+        {"id": shot_id},
+    )
     queued = api_client.post(f"/api/shots/{shot_id}/render")
     assert queued.status_code == 202
 

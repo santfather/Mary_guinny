@@ -24,7 +24,9 @@ export function useReferenceReview(): ReferenceReview {
     setPendingId(asset.id);
     setActionError(null);
     try {
-      return action === "approve" ? await api.approve(asset.id) : await api.reject(asset.id);
+      return action === "approve"
+        ? await api.approve(asset.id, asset.project_id)
+        : await api.reject(asset.id, asset.project_id);
     } catch (error) {
       setActionError(error instanceof Error ? error.message : String(error));
       return null;

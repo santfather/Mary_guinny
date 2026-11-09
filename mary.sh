@@ -18,6 +18,9 @@ COMFY_DIR="${MARY_COMFY_DIR:-$ROOT/runtime/ComfyUI}"
 START_TIMEOUT="${MARY_START_TIMEOUT:-90}"
 COMFY_TIMEOUT="${MARY_COMFY_TIMEOUT:-180}"
 STOP_TIMEOUT="${MARY_STOP_TIMEOUT:-10}"
+MARY_HOME="${MARY_HOME:-$HOME/.mary-studio}"
+API_TOKEN_FILE="${MARY_API_TOKEN_FILE:-$MARY_HOME/api-token}"
+WORKER_TOKEN_FILE="${MARY_WORKER_TOKEN_FILE:-$MARY_HOME/worker-token}"
 
 info() { printf '%s\n' "$*"; }
 warn() { printf 'Внимание: %s\n' "$*" >&2; }
@@ -27,6 +30,47 @@ die() {
     exit 1
 }
 have() { command -v "$1" > /dev/null 2>&1; }
+
+# --- STAGE 1: локальные токены (не печатаются) ------------------------------
+generate_token() {
+    if have python3; then
+        python3 -c 'import secrets; print(secrets.token_urlsafe(32))'
+    elif have openssl; then
+        openssl rand -hex 32
+    else
+        return 1
+    fi
+}
+
+ensure_token_file() {
+    path="$1"
+    if [ ! -s "$path" ]; then
+        mkdir -p "$(dirname "$path")" || return 1
+        (umask 077; generate_token > "$path") || return 1
+    fi
+    chmod 600 "$path" 2>/dev/null || true
+    return 0
+}
+
+load_tokens() {
+    ensure_token_file "$API_TOKEN_FILE" || {
+        err "не удалось создать $API_TOKEN_FILE"
+        return 1
+    }
+    ensure_token_file "$WORKER_TOKEN_FILE" || {
+        err "не удалось создать $WORKER_TOKEN_FILE"
+        return 1
+    }
+    if [ -z "${MARY_API_TOKEN:-}" ]; then
+        MARY_API_TOKEN="$(cat "$API_TOKEN_FILE")"
+    fi
+    if [ -z "${MARY_WORKER_TOKEN:-}" ]; then
+        MARY_WORKER_TOKEN="$(cat "$WORKER_TOKEN_FILE")"
+    fi
+    export MARY_API_TOKEN MARY_WORKER_TOKEN
+    export MARY_API_TOKEN_FILE="$API_TOKEN_FILE"
+    return 0
+}
 
 # --- Описание сервисов -------------------------------------------------------
 # svc_load заполняет глобальные SVC_* по имени сервиса.
@@ -405,6 +449,9 @@ start_one() {
         worker_report
         return 1
     fi
+    case "$svc" in
+        backend | frontend) load_tokens || return 1 ;;
+    esac
     svc_load "$svc" || {
         err "неизвестный сервис: $svc"
         return 1
@@ -520,9 +567,9 @@ worker_report() {
     info "Worker: MANUAL"
     info "  Реальный LTX-воркер: worker/ltx_worker.py (WP-N3/N4), тестовый — worker/fake_worker.py."
     info "  mary.sh намеренно не запускает тяжёлые рендеры сам. Ручной запуск одной job:"
-    info '    backend/.venv/bin/python worker/ltx_worker.py --once --token "$MARY_WORKER_TOKEN"'
-    info '    backend/.venv/bin/python worker/ltx_worker.py --series-run <run_id> --token "$MARY_WORKER_TOKEN"'
-    info '    backend/.venv/bin/python worker/fake_worker.py --once --token "$MARY_WORKER_TOKEN"'
+    info "    backend/.venv/bin/python worker/ltx_worker.py --once --token \"\$(cat '$WORKER_TOKEN_FILE')\""
+    info "    backend/.venv/bin/python worker/ltx_worker.py --series-run <run_id> --token \"\$(cat '$WORKER_TOKEN_FILE')\""
+    info "    backend/.venv/bin/python worker/fake_worker.py --once --token \"\$(cat '$WORKER_TOKEN_FILE')\""
     info "  Перед стартом воркер восстанавливает незавершённые рендеры по prompt_id"
     info "  (WP-M4): state-файл ~/.mary-studio/ltx-worker-state.json, путь меняется"
     info "  через --state-file или MARY_WORKER_STATE."
@@ -540,6 +587,7 @@ cmd_start() {
     done
     targets="${targets# }"
     [ -n "$targets" ] || targets="backend frontend comfyui"
+    load_tokens || return 1
     info "Mary Studio — запуск"
     postgres_report
     failed=""
@@ -1035,10 +1083,10 @@ cmd_doctor() {
     else
         info "  backend/.env отсутствует: backend читает только переменные окружения MARY_*"
     fi
-    if [ -n "${MARY_WORKER_TOKEN:-}" ]; then
-        ok "MARY_WORKER_TOKEN задан в окружении"
+    if [ -s "$API_TOKEN_FILE" ] && [ -s "$WORKER_TOKEN_FILE" ]; then
+        ok "локальные токены API/worker найдены (0600, значения не печатаются)"
     else
-        wr "MARY_WORKER_TOKEN не задан — worker API и worker недоступны"
+        wr "токены не созданы — выполните ./mary.sh start (создаст $MARY_HOME/*-token)"
     fi
 
     info ""

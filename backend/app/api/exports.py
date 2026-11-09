@@ -11,6 +11,7 @@ import tempfile
 import uuid
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session, get_store, require_project
+from app.api.scope import artifact_allowed_in_project
 from app.api.shots import shot_project_id
 from app.assembly import (
     TARGET_FPS,
@@ -49,6 +51,9 @@ class ExportClipIn(BaseModel):
 class ExportCreate(BaseModel):
     clips: list[ExportClipIn] = Field(min_length=1, max_length=MAX_EXPORT_CLIPS)
     audio_artifact_id: uuid.UUID | None = None
+    # STAGE 3: явная политика FPS. `source` берёт native_fps первого клипа;
+    # при отсутствии/некорректном значении — безопасный 24.
+    fps_policy: Literal["24", "30", "source"] = "24"
 
 
 class ExportOut(BaseModel):
@@ -113,12 +118,16 @@ def _attempt_artifact(
     return shot, attempt, artifact
 
 
-def _audio_artifact(session: Session, artifact_id: uuid.UUID) -> Artifact:
+def _audio_artifact(
+    session: Session, project_id: uuid.UUID, artifact_id: uuid.UUID
+) -> Artifact:
     artifact = session.get(Artifact, artifact_id)
     if artifact is None:
         raise HTTPException(status_code=404, detail="audio artifact not found")
     if not artifact.mime_type.startswith("audio/"):
         raise HTTPException(status_code=409, detail="artifact is not audio")
+    if not artifact_allowed_in_project(session, artifact, project_id):
+        raise HTTPException(status_code=404, detail="audio artifact not found")
     return artifact
 
 
@@ -160,7 +169,7 @@ def create_export(
         (clip, *_attempt_artifact(session, project_id, clip)) for clip in payload.clips
     ]
     audio = (
-        _audio_artifact(session, payload.audio_artifact_id)
+        _audio_artifact(session, project_id, payload.audio_artifact_id)
         if payload.audio_artifact_id is not None
         else None
     )
@@ -184,9 +193,20 @@ def create_export(
                 ) from error
 
         audio_path = _artifact_path(store, audio) if audio is not None else None
+        if payload.fps_policy in ("24", "30"):
+            target_fps = int(payload.fps_policy)
+            source_fps = None
+        else:
+            raw_fps = resolved[0][2].native_fps if resolved else None
+            source_fps = (
+                int(round(float(raw_fps)))
+                if raw_fps is not None and 1 <= float(raw_fps) <= 60
+                else None
+            )
+            target_fps = source_fps or TARGET_FPS
         output = Path(workdir) / "export.mp4"
         try:
-            info = assemble_export(sources, audio_path, output)
+            info = assemble_export(sources, audio_path, output, fps=target_fps)
         except AssemblyError as error:
             raise HTTPException(
                 status_code=500,
@@ -198,7 +218,9 @@ def create_export(
         "project_id": str(project_id),
         "width": TARGET_WIDTH,
         "height": TARGET_HEIGHT,
-        "fps": TARGET_FPS,
+        "fps": target_fps,
+        "fps_policy": payload.fps_policy,
+        "source_fps": source_fps,
         "duration_s": round(info.duration_s, 3),
         "audio_artifact_id": str(audio.id) if audio is not None else None,
         "ffmpeg_version": ffmpeg_version(),

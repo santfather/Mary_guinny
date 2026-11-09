@@ -23,16 +23,21 @@ import thermal  # noqa: E402
 from thermal import (  # noqa: E402
     EventLog,
     KeepAwake,
+    MemoryMonitor,
+    MemoryPolicy,
     MemoryReading,
     PowerReading,
     Probes,
+    SwapReading,
     ThermalGate,
     ThermalReading,
     parse_power,
     parse_low_power_mode,
     parse_pressure_level,
+    parse_swapusage,
     parse_thermal,
     parse_vm_stat,
+    parse_iso,
 )
 
 GIB = 1024**3
@@ -564,3 +569,165 @@ def test_snapshot_has_freshness_fields(tmp_path: Path) -> None:
     assert state["profile"] == "eco"
     assert state["thermal"] == {"state": "nominal", "source": "process_info"}
     assert state["admission"]["allowed"] is True
+
+
+# --- STAGE 2: memory/swap policy (M-01/M-05/M-07/M-08) --------------------
+
+
+def test_parse_swapusage_units() -> None:
+    swap = parse_swapusage("total = 4096.00M  used = 2617.00M  free = 1479.00M (encrypted)")
+    assert swap.source == "sysctl"
+    assert swap.total_bytes == 4096 * 1024**2
+    assert swap.used_bytes == 2617 * 1024**2
+    assert swap.free_bytes == 1479 * 1024**2
+    assert parse_swapusage("").source == "none"
+    assert parse_swapusage("garbage").source == "invalid"
+
+
+def test_memory_admission_preview_vs_full() -> None:
+    policy = MemoryPolicy()
+    monitor = MemoryMonitor(policy)
+    memory = MemoryReading(
+        "normal",
+        1,
+        7 * GIB,
+        SwapReading(used_bytes=2 * GIB, free_bytes=2 * GIB, total_bytes=4 * GIB, source="sysctl"),
+    )
+    assert monitor.admission(memory, preview=False)[0] is False
+    assert monitor.admission(memory, preview=False)[1] == "memory_low"
+    assert monitor.admission(memory, preview=True) == (True, None)
+
+    low_swap = MemoryReading(
+        "normal",
+        1,
+        9 * GIB,
+        SwapReading(used_bytes=3 * GIB, free_bytes=1 * GIB, total_bytes=4 * GIB, source="sysctl"),
+    )
+    assert monitor.admission(low_swap)[1] == "swap_free_low"
+
+    unknown_swap = MemoryReading(
+        "normal", 1, 9 * GIB, SwapReading(source="none")
+    )
+    assert monitor.admission(unknown_swap)[1] == "swap_unknown"
+    assert monitor.admission(MemoryReading("unknown", None, None))[1] == "memory_unknown"
+
+
+def test_memory_monitor_recorded_03r_sequence() -> None:
+    """Recorded 03R: peak 16655 MB, min 1777 MB, pressure 4, swap ~9.7 GiB."""
+
+    monitor = MemoryMonitor(MemoryPolicy())
+    start = MemoryReading(
+        "normal",
+        1,
+        8 * GIB,
+        SwapReading(2 * GIB, 2 * GIB, 4 * GIB, "sysctl"),
+    )
+    assert monitor.observe(start).level == 0
+
+    critical = MemoryReading(
+        "critical",
+        4,
+        1777 * 1024**2,
+        SwapReading(int(9.7 * GIB), int(0.3 * GIB), 10 * GIB, "sysctl"),
+    )
+    assert monitor.observe(critical).level >= 2
+    assert monitor.observe(critical).level >= 2
+    alert = monitor.observe(critical)
+    assert alert.level == 3
+    assert alert.blocked is True
+    assert alert.reason is not None
+    assert monitor.telemetry()["swap_growth_gib"] is not None
+    assert monitor.telemetry()["memory_level_max"] == 3
+
+    # Новые claims заблокированы; текущий prompt не «убит» — это ответственность
+    # worker-цикла, а monitor только сообщает уровень.
+    assert monitor.admission(critical)[0] is False
+    normal = MemoryReading(
+        "normal", 1, 8 * GIB, SwapReading(2 * GIB, 2 * GIB, 4 * GIB, "sysctl")
+    )
+    assert monitor.admission(normal)[0] is False
+    assert monitor.admission(normal) == (True, None)
+
+
+def test_memory_monitor_short_spike_and_sustained_critical() -> None:
+    policy = MemoryPolicy(high_samples=2, critical_samples=3, recovery_samples=2)
+    monitor = MemoryMonitor(policy)
+    normal = MemoryReading("normal", 1, 8 * GIB)
+    pressure_spike = MemoryReading("critical", 4, 1 * GIB)
+    monitor.observe(normal)
+    assert monitor.observe(pressure_spike).level == 1  # short spike — watch, не kill
+    assert monitor.observe(normal).level == 0
+
+    critical = MemoryReading(
+        "critical",
+        4,
+        int(0.5 * GIB),
+        SwapReading(6 * GIB, 0.5 * GIB, 8 * GIB, "sysctl"),
+    )
+    for _ in range(3):
+        monitor.observe(critical)
+    assert monitor.level == 3
+    assert monitor.blocked is True
+
+
+def test_memory_monitor_missing_samples_and_recovery() -> None:
+    monitor = MemoryMonitor(MemoryPolicy(critical_samples=2, recovery_samples=2))
+    monitor.observe(MemoryReading("normal", 1, 8 * GIB))
+    for _ in range(2):
+        monitor.observe(MemoryReading("unknown", None, None))
+    assert monitor.level >= 2
+    assert monitor.reason == "memory_unknown"
+    normal = MemoryReading("normal", 1, 8 * GIB)
+    assert monitor.admission(normal)[0] is False
+    assert monitor.admission(normal)[0] is True
+
+
+def test_job_telemetry_includes_swap_and_finalize(tmp_path: Path) -> None:
+    swap = SwapReading(2 * GIB, 2 * GIB, 4 * GIB, "sysctl")
+    probes = StubProbes(
+        memory=MemoryReading("normal", 1, 8 * GIB, swap), total=16 * GIB
+    )
+    gate = make_gate(tmp_path, probes=probes)
+    gate.start_job("job-1")
+    telemetry = gate.job_telemetry()
+    assert telemetry["swap_used_mb_start"] == 2 * 1024
+    assert telemetry["swap_free_mb_start"] == 2 * 1024
+    assert telemetry["memory_level_max"] == 0
+
+    probes.memory_reading = MemoryReading(
+        "critical",
+        4,
+        1 * GIB,
+        SwapReading(6 * GIB, 0.5 * GIB, 8 * GIB, "sysctl"),
+    )
+    for _ in range(3):
+        gate.sample(telemetry)
+    assert telemetry["memory_level_max"] == 3
+    assert telemetry["swap_used_mb_peak"] == 6 * 1024
+    assert telemetry["swap_growth_mb"] == 4 * 1024
+    gate.finalize_telemetry(telemetry)
+    assert telemetry["swap_used_mb_end"] == 6 * 1024
+    assert telemetry["cooldown_s"] == 1800.0
+
+
+def test_after_job_memory_critical_sets_cooldown(tmp_path: Path) -> None:
+    probes = StubProbes(
+        memory=MemoryReading(
+            "critical",
+            4,
+            1 * GIB,
+            SwapReading(6 * GIB, 0.5 * GIB, 8 * GIB, "sysctl"),
+        ),
+        total=16 * GIB,
+    )
+    clock = Clock()
+    gate = make_gate(tmp_path, probes=probes, clock=clock)
+    gate.start_job("job-1")
+    telemetry = gate.job_telemetry()
+    for _ in range(3):
+        gate.sample(telemetry)
+    gate.after_job(job_id="job-1", ok=True)
+    state = gate.snapshot()
+    remaining = parse_iso(state["cooldown"]["next_allowed_at"])
+    assert remaining is not None
+    assert (remaining - clock.now()).total_seconds() >= 1800.0

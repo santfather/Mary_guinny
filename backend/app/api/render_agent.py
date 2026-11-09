@@ -45,6 +45,14 @@ class MemoryOut(BaseModel):
     pressure: str | None = None
     pressure_level: int | None = None
     available_mb: int | None = None
+    # STAGE 2: swap/level/recovery из thermal-state.json; None = Unknown.
+    level: int | None = None
+    reason: str | None = None
+    swap_used_mb: int | None = None
+    swap_free_mb: int | None = None
+    swap_total_mb: int | None = None
+    swap_growth_mb: int | None = None
+    recovery_samples: int | None = None
 
 
 class AdmissionOut(BaseModel):
@@ -166,6 +174,14 @@ def _queue(session: Session) -> QueueOut:
     )
 
 
+def _swap_mb(memory: dict[str, Any], key: str) -> int | None:
+    swap = memory.get("swap")
+    if not isinstance(swap, dict):
+        return None
+    value = swap.get(key)
+    return int(value) // (1024 * 1024) if isinstance(value, int) else None
+
+
 @router.get("/status", response_model=RenderAgentStatusOut)
 def get_render_agent_status(
     request: Request, session: Session = Depends(get_session)
@@ -218,6 +234,13 @@ def get_render_agent_status(
                 if isinstance(available_bytes, int)
                 else None
             ),
+            level=memory.get("level"),
+            reason=memory.get("reason"),
+            swap_used_mb=_swap_mb(memory, "used_bytes"),
+            swap_free_mb=_swap_mb(memory, "free_bytes"),
+            swap_total_mb=_swap_mb(memory, "total_bytes"),
+            swap_growth_mb=memory.get("swap_growth_mb"),
+            recovery_samples=memory.get("recovery_samples"),
         ),
         admission=AdmissionOut(
             allowed=admission.get("allowed"),

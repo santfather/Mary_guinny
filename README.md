@@ -433,3 +433,13 @@ pytest
 - [characters/guinness/character_bible.txt](characters/guinness/character_bible.txt) — описание кота.
 - [characters/marija/character_bible.txt](characters/marija/character_bible.txt) — описание Марии.
 - [AI_Tools_Analysis.md](AI_Tools_Analysis.md) — база знаний по AI-инструментам.
+
+## Mary Studio Web/API (актуальный слой)
+
+- Backend: `backend/` (FastAPI + PostgreSQL), UI: `ui/` (React + Vite).
+- Запуск: `./mary.sh start`; в CPU-only проверках используйте адресный
+  `./mary.sh restart backend frontend`, не общий `start`.
+- Тесты: `make verify` (compile + backend/root/UI + typecheck).
+- Stage 3: lifecycle проектов/персонажей/шотов/промптов, очередь job, export
+  24/30/source FPS, CPU E2E; continuation feasibility —
+  `docs/REPORTS/WP_MARY_STUDIO_STAGE_3_CONTINUATION_FEASIBILITY.md`.

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
@@ -49,7 +50,7 @@ from app.storage import BlobStore
 from app.video_probe import VideoProbeError, probe_mp4
 
 # Статусы, в которых воркер ещё владеет job по lease.
-ACTIVE_LEASE_STATUSES = ("leased", "running")
+ACTIVE_LEASE_STATUSES = ("leased", "running", "cancel_requested")
 # Статусы, из которых job можно завершить или провалить.
 FINALIZABLE_STATUSES = (*ACTIVE_LEASE_STATUSES, "lease_expired")
 
@@ -222,6 +223,7 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
     # `render_attempts.parameters.preview`.
     if payload.get("preview"):
         inputs["preview"] = True
+    provenance = "legacy_no_prompt"
     if payload.get("prompt") is not None:
         # WPC-03: снапшот промпта из момента постановки job. Fallback ниже —
         # только для исторических job, созданных до снапшота.
@@ -229,6 +231,10 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
         shot_key = payload.get("shot_key")
         if isinstance(shot_key, str) and shot_key:
             inputs["shot_key"] = shot_key
+        provenance = "snapshot_v1"
+        for key in ("prompt_revision_id", "prompt_revision_version", "prompt_sha256"):
+            if payload.get(key) is not None:
+                inputs[key] = payload[key]
     elif job.shot_id is not None:
         # ARCHITECTURE §5.2: prompt входит в inputs. Shot-промпт хранится
         # ревизиями, актуальна последняя revision с типом `motion`.
@@ -243,9 +249,16 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
         )
         if revision is not None:
             inputs["prompt"] = revision.prompt
+            inputs["prompt_revision_id"] = str(revision.id)
+            inputs["prompt_revision_version"] = revision.version
+            inputs["prompt_sha256"] = hashlib.sha256(
+                revision.prompt.encode("utf-8")
+            ).hexdigest()
             shot_key = (revision.parameters_json or {}).get("shot_key")
             if isinstance(shot_key, str) and shot_key:
                 inputs["shot_key"] = shot_key
+            provenance = "legacy_fallback"
+    inputs["provenance"] = provenance
 
     artifact_id = payload.get("start_keyframe_artifact_id")
     if artifact_id is not None:
@@ -316,7 +329,7 @@ WITH next AS (
               SELECT 1
               FROM jobs a
               WHERE a.kind = 'render_video'
-                AND a.status IN ('leased', 'running')))
+                AND a.status IN ('leased', 'running', 'cancel_requested')))
       AND NOT EXISTS (
           SELECT 1
           FROM job_dependencies d
@@ -404,9 +417,11 @@ def claim(
         )
 
     job_payload = job.payload or {}
+    inputs = _job_inputs(session, job)
     attempt_parameters: dict[str, object] = {
         "worker_name": payload.worker_name,
         "job_attempt": job.attempts,
+        "provenance": inputs.get("provenance"),
     }
     if job_payload.get("preview"):
         # Preview фиксируется уже на claim: статус попытки не должен зависеть от
@@ -420,12 +435,21 @@ def claim(
             prompt_revision_id = uuid.UUID(str(job_payload["prompt_revision_id"]))
         except ValueError:
             prompt_revision_id = None
+    if prompt_revision_id is None and inputs.get("prompt_revision_id"):
+        try:
+            prompt_revision_id = uuid.UUID(str(inputs["prompt_revision_id"]))
+        except ValueError:
+            prompt_revision_id = None
     if prompt_revision_id is not None:
         attempt_parameters["prompt_revision_id"] = str(prompt_revision_id)
         raw_version = job_payload.get("prompt_revision_version")
+        if not isinstance(raw_version, int):
+            raw_version = inputs.get("prompt_revision_version")
         if isinstance(raw_version, int):
             attempt_parameters["prompt_revision_version"] = raw_version
         raw_sha = job_payload.get("prompt_sha256")
+        if not isinstance(raw_sha, str) or not raw_sha:
+            raw_sha = inputs.get("prompt_sha256")
         if isinstance(raw_sha, str) and raw_sha:
             attempt_parameters["prompt_sha256"] = raw_sha
     seed = job_payload.get("seed")
@@ -504,7 +528,10 @@ def heartbeat(
         )
 
     lease_seconds = payload.lease_seconds or 60
-    job.status = "running"
+    # STAGE 2: heartbeat не должен стирать cancel signal. Пока worker не
+    # завершил fail/complete, cancel_requested остаётся наблюдаемым.
+    if job.status != "cancel_requested":
+        job.status = "running"
     job.lease_until = _now() + timedelta(seconds=lease_seconds)
     job.heartbeat_at = _now()
     attempt = _active_attempt(session, job.id)

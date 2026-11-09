@@ -48,11 +48,28 @@ class Settings(BaseSettings):
     planner_image_max_side: int = 768
     # WP-M3: сколько раз переспрашивать модель при невалидном плане.
     planner_max_repair: int = 2
-    # WP-06: worker API. Токен обязателен (D7); пустое значение отключает API.
-    worker_token: str = "change-me"
+    # WP-06: worker API. Токен обязателен для работы API; пустое значение
+    # отключает worker API (503), а не включает его с публичным дефолтом.
+    worker_token: str = ""
     worker_lease_seconds: int = 60
     worker_retry_backoff_s: int = 5
     worker_max_artifact_bytes: int = 256 * 1024 * 1024
+    # STAGE 1 (S-01/S-02): пользовательский API и браузерная граница.
+    # Токен пользовательского API обязателен; хранится в env или в файле 0600.
+    api_token: str = ""
+    api_token_file: Path = Path.home() / ".mary-studio" / "api-token"
+    allowed_hosts: str = "127.0.0.1,localhost"
+    allowed_origins: str = "http://127.0.0.1:5173,http://localhost:5173"
+    session_cookie_name: str = "mary_session"
+    session_ttl_seconds: int = 12 * 60 * 60
+    session_secure: bool = False
+    # STAGE 1 (M-02): singleton воркера и fail-closed проверка ComfyUI.
+    worker_lock_file: Path = Path.home() / ".mary-studio" / "ltx-worker.lock"
+    comfy_queue_timeout_s: float = 10.0
+    # STAGE 2 (A-01): ограниченный reaper lease/attempt; в тестах отключается.
+    reaper_enabled: bool = True
+    reaper_interval_s: float = 60.0
+    lease_recovery_grace_s: float = 600.0
     # WP-VIDEO-CONTINUATION-02: исходное видео шота и извлечённые кадры.
     continuation_video_max_bytes: int = 256 * 1024 * 1024
     continuation_max_duration_s: float = 600.0

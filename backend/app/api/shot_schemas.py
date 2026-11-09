@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 
 from app.api.schemas import ReferenceOut
 from app.models import (
+    PromptRevision,
     RenderAttempt,
     Scene,
     Shot,
@@ -83,10 +84,54 @@ class SceneCreate(BaseModel):
     episode_id: uuid.UUID | None = None
 
 
+class SceneUpdate(BaseModel):
+    sequence_no: int | None = Field(default=None, ge=1)
+    title: str | None = None
+    episode_id: uuid.UUID | None = None
+
+
 class ShotCreate(BaseModel):
     sequence_no: int | None = Field(default=None, ge=1)
     target_duration_frames: int | None = Field(default=None, ge=1)
     timeline_fps: float | None = Field(default=None, gt=0)
+
+
+class ShotUpdate(BaseModel):
+    sequence_no: int | None = Field(default=None, ge=1)
+    target_duration_frames: int | None = Field(default=None, ge=1)
+    timeline_fps: float | None = Field(default=None, gt=0)
+
+
+class PromptRevisionCreate(BaseModel):
+    prompt: str = Field(min_length=1, max_length=20000)
+    negative_prompt: str | None = Field(default=None, max_length=20000)
+    parameters: dict[str, object] | None = None
+
+
+class PromptRevisionOut(BaseModel):
+    id: uuid.UUID
+    version: int
+    prompt: str
+    negative_prompt: str | None
+    model_id: str | None
+    parameters: dict[str, object] | None
+    created_at: datetime
+    current: bool = False
+
+    @classmethod
+    def from_revision(
+        cls, revision: PromptRevision, *, current: bool = False
+    ) -> "PromptRevisionOut":
+        return cls(
+            id=revision.id,
+            version=revision.version,
+            prompt=revision.prompt,
+            negative_prompt=revision.negative_prompt,
+            model_id=revision.model_id,
+            parameters=revision.parameters_json,
+            created_at=revision.created_at,
+            current=current,
+        )
 
 
 class ShotReferenceCreate(BaseModel):
@@ -298,6 +343,12 @@ RENDER_PARAMETER_KEYS = (
     "prompt_revision_id",
     "prompt_revision_version",
     "prompt_sha256",
+    # STAGE 2: provenance snapshot/legacy + thermal/memory peaks.
+    "provenance",
+    "thermal",
+    "recovered",
+    "preset",
+    "preset_source",
 )
 
 
@@ -312,6 +363,10 @@ class ShotDetail(ShotSummary):
     references: list[ShotReferenceOut]
     composition_revisions: list[CompositionSummary]
     attempts: list[AttemptOut]
+    prompt_revisions: list[PromptRevisionOut]
+    current_prompt: PromptRevisionOut | None
+    render_ready: bool
+    render_blockers: list[str]
 
 
 class AttemptListItemOut(AttemptOut):

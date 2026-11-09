@@ -349,8 +349,8 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
 
   function reviewAudio(item: ShotAudio, decision: "approve" | "reject"): void {
     void run(`${decision}-${item.reference_asset_id}`, async () => {
-      if (decision === "approve") await api.approve(item.reference_asset_id);
-      else await api.reject(item.reference_asset_id);
+      if (decision === "approve") await api.approve(item.reference_asset_id, shot.project_id);
+      else await api.reject(item.reference_asset_id, shot.project_id);
       library.reload();
       onChanged();
       if (decision === "approve") setAudioId(item.reference_asset_id);
@@ -412,8 +412,8 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
     const assetId = variant.reference_asset_id;
     if (assetId === null) return;
     void run(`${decision}-viseme-${variant.state}`, async () => {
-      if (decision === "approve") await api.approve(assetId);
-      else await api.reject(assetId);
+      if (decision === "approve") await api.approve(assetId, shot.project_id);
+      else await api.reject(assetId, shot.project_id);
       visemeReport.reload();
       onChanged();
       setNotice(

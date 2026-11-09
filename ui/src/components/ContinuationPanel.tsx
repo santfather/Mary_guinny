@@ -207,8 +207,8 @@ export function ContinuationPanel({ shot, onChanged }: ContinuationPanelProps) {
 
   function review(frame: ContinuationFrame, decision: "approve" | "reject"): void {
     void run(`${decision}-${frame.reference_asset_id}`, async () => {
-      if (decision === "approve") await api.approve(frame.reference_asset_id);
-      else await api.reject(frame.reference_asset_id);
+      if (decision === "approve") await api.approve(frame.reference_asset_id, shot.project_id);
+      else await api.reject(frame.reference_asset_id, shot.project_id);
       inventory.reload();
       onChanged();
       setNotice(

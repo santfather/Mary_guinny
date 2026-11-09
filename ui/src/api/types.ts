@@ -4,6 +4,16 @@ export interface Project {
   status: string;
 }
 
+export interface ProjectCreate {
+  title: string;
+  status?: "draft" | "active" | "archived";
+}
+
+export interface ProjectUpdate {
+  title?: string;
+  status?: "draft" | "active" | "archived";
+}
+
 export interface BibleVersionSummary {
   version: number;
   status: string;
@@ -19,6 +29,7 @@ export interface BibleVersion extends BibleVersionSummary {
 
 export interface ReferenceAsset {
   id: string;
+  project_id: string;
   kind: string;
   status: string;
   role: string | null;
@@ -56,6 +67,22 @@ export interface CharacterSummary {
 
 export interface CharacterDetail extends CharacterSummary {
   bible_versions: BibleVersionSummary[];
+}
+
+export interface CharacterCreate {
+  name: string;
+  slug?: string | null;
+  kind?: "cat" | "human" | "other";
+  description?: string | null;
+  status?: "draft" | "active" | "archived";
+}
+
+export interface CharacterUpdate {
+  name?: string;
+  slug?: string | null;
+  kind?: "cat" | "human" | "other";
+  description?: string | null;
+  status?: "draft" | "active" | "archived";
 }
 
 export type LibraryKind = "location" | "prop";
@@ -251,10 +278,37 @@ export interface RenderQueued {
   target_shot_id: string;
 }
 
+export interface PromptRevision {
+  id: string;
+  version: number;
+  prompt: string;
+  negative_prompt: string | null;
+  model_id: string | null;
+  parameters: Record<string, unknown> | null;
+  created_at: string;
+  current: boolean;
+}
+
 export interface ShotDetail extends ShotSummary {
   references: ShotReference[];
   composition_revisions: CompositionSummary[];
   attempts: Attempt[];
+  prompt_revisions: PromptRevision[];
+  current_prompt: PromptRevision | null;
+  render_ready: boolean;
+  render_blockers: string[];
+}
+
+export interface SceneUpdate {
+  sequence_no?: number;
+  title?: string | null;
+  episode_id?: string | null;
+}
+
+export interface ShotUpdate {
+  sequence_no?: number;
+  target_duration_frames?: number | null;
+  timeline_fps?: number | null;
 }
 
 export type PlanRole = "character" | "location" | "prop" | "style" | "storyboard";
@@ -385,6 +439,7 @@ export interface SeriesRun {
 
 export interface SeriesRunCreate {
   title?: string;
+  shot_ids?: string[];
   shot_orders?: number[];
   stop_on_error: boolean;
 }
@@ -406,7 +461,19 @@ export interface RenderAgentStatus {
     /** WP-THERMAL-03 (T-06): только чтение `pmset -g`; null = Unknown. */
     low_power_mode: boolean | null;
   };
-  memory: { pressure: string | null; pressure_level: number | null; available_mb: number | null };
+  memory: {
+    pressure: string | null;
+    pressure_level: number | null;
+    available_mb: number | null;
+    /** STAGE 2: swap/level/recovery; null = Unknown. */
+    level: number | null;
+    reason: string | null;
+    swap_used_mb: number | null;
+    swap_free_mb: number | null;
+    swap_total_mb: number | null;
+    swap_growth_mb: number | null;
+    recovery_samples: number | null;
+  };
   admission: { allowed: boolean | null; reason: string | null; wait_seconds: number | null };
   cooldown: { next_allowed_at: string | null; remaining_seconds: number | null };
   pause: { active: boolean; reason: string | null; since: string | null; waited_seconds: number | null };
@@ -436,6 +503,7 @@ export interface ExportClipInput {
 export interface ExportCreate {
   clips: ExportClipInput[];
   audio_artifact_id?: string;
+  fps_policy?: "24" | "30" | "source";
 }
 
 export interface ExportResult {
@@ -746,4 +814,20 @@ export interface Continuity {
   baseline: BaselineMetrics | null;
   jump_ratio: number | null;
   notes: string[];
+}
+
+export interface JobSummary {
+  id: string;
+  kind: string;
+  status: string;
+  shot_id: string | null;
+  scene_id: string | null;
+  attempts: number;
+  max_attempts: number;
+  error_code: string | null;
+  lease_owner: string | null;
+  lease_until: string | null;
+  run_after: string | null;
+  created_at: string;
+  updated_at: string;
 }

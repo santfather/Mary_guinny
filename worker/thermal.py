@@ -26,7 +26,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-GIB = 1024**3
+from memory import (  # noqa: E402 - worker/ на sys.path
+    GIB,
+    LEVEL_NAMES,
+    MemoryAlert,
+    MemoryMonitor,
+    MemoryPolicy,
+    MemoryReading,
+    SwapReading,
+    parse_swapusage,
+)
 PROFILE_NAMES = ("off", "balanced", "eco")
 THERMAL_STATES = ("nominal", "fair", "serious", "critical", "unknown")
 THERMAL_PAUSE_REASONS = ("thermal_serious", "thermal_critical")
@@ -56,13 +65,6 @@ class PowerReading:
 
 
 @dataclass(frozen=True)
-class MemoryReading:
-    pressure: str = "unknown"
-    pressure_level: int | None = None
-    available_bytes: int | None = None
-
-
-@dataclass(frozen=True)
 class Profile:
     """Политика допуска. Параметры рендера здесь отсутствуют намеренно (Q-33)."""
 
@@ -85,16 +87,17 @@ PROFILES: dict[str, Profile] = {
     # balanced — умолчание: паузы как у Eco, но без требований к питанию/памяти.
     "balanced": Profile(
         name="balanced",
-        min_free_gib=2.0,
+        min_free_gib=8.0,
+        require_normal_pressure=True,
         cooldown_between_s=480.0,
         cooldown_after_batch_s=1200.0,
         unknown_thermal_floor_s=900.0,
     ),
-    # eco — Q-30: сеть, normal memory pressure, 4 ГиБ запаса, паузы между шотами.
+    # eco — Q-30: сеть, normal memory pressure, 8 ГиБ запаса, паузы между шотами.
     "eco": Profile(
         name="eco",
         require_ac=True,
-        min_free_gib=4.0,
+        min_free_gib=8.0,
         require_normal_pressure=True,
         cooldown_between_s=480.0,
         cooldown_after_batch_s=1200.0,
@@ -274,13 +277,16 @@ class Probes:
     def power(self) -> PowerReading:
         return parse_power(self._run(["pmset", "-g", "ps"]))
 
+    def swap(self) -> SwapReading:
+        return parse_swapusage(self._run(["sysctl", "-n", "vm.swapusage"]))
+
     def memory(self) -> MemoryReading:
         level = parse_pressure_level(
             self._run(["sysctl", "-n", "kern.memorystatus_vm_pressure_level"])
         )
         available = parse_vm_stat(self._run(["vm_stat"]))
         pressure = PRESSURE_NAMES.get(level or 0, "unknown")
-        return MemoryReading(pressure, level, available)
+        return MemoryReading(pressure, level, available, self.swap())
 
     def low_power_mode(self) -> bool | None:
         return parse_low_power_mode(self._run(["pmset", "-g"]))
@@ -435,6 +441,7 @@ class ThermalGate:
         cooldown_between_s: float | None = None,
         cooldown_after_batch_s: float | None = None,
         batch_size: int | None = None,
+        memory_policy: MemoryPolicy | None = None,
     ) -> None:
         if profile not in PROFILES:
             raise ValueError(f"unknown thermal profile: {profile}")
@@ -447,6 +454,14 @@ class ThermalGate:
         if batch_size is not None:
             overrides["batch_size"] = max(1, batch_size)
         self.profile: Profile = replace(base, **overrides) if overrides else base
+        self.memory_policy = memory_policy or MemoryPolicy(
+            require_normal_pressure=self.profile.require_normal_pressure
+        )
+        self.memory_monitor = MemoryMonitor(self.memory_policy)
+        self._memory_alert = MemoryAlert()
+        self._last_memory_level = 0
+        self._total_memory_bytes: int | None = None
+        self._current_telemetry: dict[str, object] | None = None
         self.worker_name = worker_name
         self.state_path = state_path
         self.log = EventLog(log_path)
@@ -532,20 +547,12 @@ class ThermalGate:
             elif power.source != "ac":
                 return Decision(False, "power_unknown", self.poll_seconds, **common)
 
-        # 4. Память: нехватка — пауза, а не завершение работы (Q-30).
-        if memory.pressure == "critical":
+        # 4. Память/swap: admission + recovery. Текущий рендер не прерывается.
+        memory_ok, memory_reason = self.memory_monitor.admission(memory)
+        if not memory_ok:
             return Decision(
-                False, "memory_pressure_critical", self.poll_seconds, **common
+                False, memory_reason or "memory_low", self.poll_seconds, **common
             )
-        if profile.require_normal_pressure and memory.pressure != "normal":
-            return Decision(
-                False, f"memory_pressure_{memory.pressure}", self.poll_seconds, **common
-            )
-        if (
-            memory.available_bytes is not None
-            and memory.available_bytes < profile.min_free_gib * GIB
-        ):
-            return Decision(False, "memory_low", self.poll_seconds, **common)
 
         # 5. Cooldown между шотами и партиями.
         if self._next_allowed_at is not None and now < self._next_allowed_at:
@@ -573,6 +580,9 @@ class ThermalGate:
         thermal = self.probes.thermal()
         power = self.probes.power()
         memory = self.probes.memory()
+        alert = self.memory_monitor.observe(memory)
+        self._memory_alert = alert
+        self._last_memory_level = alert.level
         self.log.write(
             {
                 "ts": iso(now),
@@ -599,6 +609,14 @@ class ThermalGate:
             cooldown = max(cooldown, profile.unknown_thermal_floor_s)
             batch_size = min(batch_size, 2)
 
+        memory_cooldown = 0.0
+        if alert.level >= 3 or self.memory_monitor.max_level >= 3:
+            memory_cooldown = self.memory_policy.critical_cooldown_s
+        elif alert.level >= 2:
+            memory_cooldown = 600.0
+        if memory_cooldown:
+            cooldown = max(cooldown, memory_cooldown)
+
         consecutive = self._consecutive + 1
         if consecutive >= batch_size:
             next_allowed = now + timedelta(
@@ -616,6 +634,8 @@ class ThermalGate:
             if thermal.state in ("serious", "critical")
             else None
         )
+        if blocked_reason is None and alert.blocked:
+            blocked_reason = alert.reason or "memory_high"
         self._persist(
             now,
             Decision(
@@ -647,8 +667,31 @@ class ThermalGate:
         thermal = self.probes.thermal()
         power = self.probes.power()
         memory = self.probes.memory()
+        alert = self.memory_monitor.observe(memory)
+        self._memory_alert = alert
+        if alert.level != self._last_memory_level:
+            self._last_memory_level = alert.level
+            if self._current_telemetry is not None:
+                self._memory_event(self._current_telemetry, alert)
+            self.log.write(
+                {
+                    "ts": iso(now),
+                    "event": f"memory_{LEVEL_NAMES.get(alert.level, 'watch')}",
+                    "profile": self.profile.name,
+                    "worker": self.worker_name,
+                    "thermal": thermal.state,
+                    "power": power.source,
+                    "memory": memory.pressure,
+                    "reason": alert.reason,
+                    "job_id": self._current_job_id,
+                }
+            )
         decision = Decision(
-            True, "rendering", thermal=thermal, power=power, memory=memory
+            not alert.blocked,
+            alert.reason if alert.blocked else "rendering",
+            thermal=thermal,
+            power=power,
+            memory=memory,
         )
         self._last = decision
         self._persist(now, decision, thermal, power, memory)
@@ -657,21 +700,32 @@ class ThermalGate:
         self._rendering = True
         self._current_job_id = job_id
         self._last_touch = None
+        self.memory_monitor.begin_job()
+        self._memory_alert = MemoryAlert()
+        self._last_memory_level = 0
+        self._current_telemetry = None
 
     def job_telemetry(self) -> dict[str, object]:
-        """Провенанс попытки: условия, в которых начался рендер."""
+        """Провенанс попытки: условия/swap на старте и политика памяти."""
 
         thermal = self.probes.thermal()
         power = self.probes.power()
         memory = self.probes.memory()
         total = self.probes.total_memory_bytes()
+        self._total_memory_bytes = total
         available_mb = (
-            round(memory.available_bytes / 1024**2) if memory.available_bytes else None
+            round(memory.available_bytes / 1024**2)
+            if memory.available_bytes is not None
+            else None
         )
         peak = None
         if total is not None and memory.available_bytes is not None:
             peak = round((total - memory.available_bytes) / 1024**2)
-        return {
+        self.memory_monitor.observe(memory)
+        self._memory_alert = self.memory_monitor._alert()
+        self._last_memory_level = self._memory_alert.level
+        swap = memory.swap
+        telemetry: dict[str, object] = {
             "profile": self.profile.name,
             "thermal_state": thermal.state,
             "thermal_source": thermal.source,
@@ -684,28 +738,176 @@ class ThermalGate:
             "max_pressure_level": memory.pressure_level,
             "peak_mem_mb": peak,
             "memory_metric": "system_used_mb",
+            "swap_used_mb_start": (
+                round(swap.used_bytes / 1024**2)
+                if swap is not None and swap.used_bytes is not None
+                else None
+            ),
+            "swap_free_mb_start": (
+                round(swap.free_bytes / 1024**2)
+                if swap is not None and swap.free_bytes is not None
+                else None
+            ),
+            "swap_total_mb_start": (
+                round(swap.total_bytes / 1024**2)
+                if swap is not None and swap.total_bytes is not None
+                else None
+            ),
+            "swap_used_mb_peak": None,
+            "swap_free_mb_min": None,
+            "swap_used_mb_end": None,
+            "swap_free_mb_end": None,
+            "swap_growth_mb": 0,
+            "memory_level_max": 0,
+            "memory_level_current": 0,
+            "memory_reason": None,
+            "memory_events": [],
+            "memory_policy": {
+                "preview_min_available_gib": self.memory_policy.preview_min_available_gib,
+                "full_min_available_gib": self.memory_policy.full_min_available_gib,
+                "min_swap_free_gib": self.memory_policy.min_swap_free_gib,
+                "high_available_gib": self.memory_policy.high_available_gib,
+                "critical_available_gib": self.memory_policy.critical_available_gib,
+                "critical_cooldown_s": self.memory_policy.critical_cooldown_s,
+                "units": self.memory_policy.units(),
+            },
+            "cooldown_s": 0.0,
+            "trigger_reason": None,
         }
+        telemetry.update(self.memory_monitor.telemetry())
+        self._current_telemetry = telemetry
+        return telemetry
+
+    def _memory_event(
+        self, telemetry: dict[str, object], alert: MemoryAlert
+    ) -> None:
+        events = telemetry.get("memory_events")
+        if not isinstance(events, list):
+            events = []
+            telemetry["memory_events"] = events
+        events.append(
+            {
+                "level": alert.level,
+                "reason": alert.reason,
+                "samples": alert.samples,
+                "ts": iso(self.now()),
+            }
+        )
+        if len(events) > 20:
+            del events[:-20]
 
     def sample(self, telemetry: dict[str, object]) -> None:
-        """Обновляет минимум свободной памяти и пик занятой во время рендера."""
+        """Mid-render sample: обновляет telemetry и уровень, не убивает prompt."""
 
         memory = self.probes.memory()
+        alert = self.memory_monitor.observe(memory)
+        self._memory_alert = alert
+        if alert.level != self._last_memory_level:
+            self._last_memory_level = alert.level
+            self._memory_event(telemetry, alert)
+            self.log.write(
+                {
+                    "ts": iso(self.now()),
+                    "event": f"memory_{LEVEL_NAMES.get(alert.level, 'watch')}",
+                    "profile": self.profile.name,
+                    "worker": self.worker_name,
+                    "thermal": None,
+                    "power": None,
+                    "memory": memory.pressure,
+                    "reason": alert.reason,
+                    "job_id": self._current_job_id,
+                }
+            )
+            thermal = self.probes.thermal()
+            power = self.probes.power()
+            self._persist(
+                self.now(),
+                Decision(
+                    not alert.blocked,
+                    alert.reason if alert.blocked else "rendering",
+                    thermal=thermal,
+                    power=power,
+                    memory=memory,
+                ),
+                thermal,
+                power,
+                memory,
+            )
+        telemetry.update(self.memory_monitor.telemetry())
+        telemetry["memory_level_max"] = max(
+            int(telemetry.get("memory_level_max") or 0), alert.level
+        )
+        telemetry["memory_level_current"] = alert.level
+        telemetry["memory_reason"] = alert.reason
         if memory.available_bytes is not None:
             available_mb = round(memory.available_bytes / 1024**2)
             previous = telemetry.get("min_available_mb")
             if not isinstance(previous, int) or available_mb < previous:
                 telemetry["min_available_mb"] = available_mb
-                total = self.probes.total_memory_bytes()
-                if total is not None:
-                    telemetry["peak_mem_mb"] = round(
-                        (total - memory.available_bytes) / 1024**2
-                    )
+            total = self._total_memory_bytes
+            if total is not None:
+                peak_mb = round((total - memory.available_bytes) / 1024**2)
+                previous_peak = telemetry.get("peak_mem_mb")
+                if not isinstance(previous_peak, int) or peak_mb > previous_peak:
+                    telemetry["peak_mem_mb"] = peak_mb
         if memory.pressure_level is not None:
             previous_level = telemetry.get("max_pressure_level")
             if not isinstance(previous_level, int) or (
                 memory.pressure_level > previous_level
             ):
                 telemetry["max_pressure_level"] = memory.pressure_level
+        swap = memory.swap
+        if swap is not None:
+            if swap.used_bytes is not None:
+                used_mb = round(swap.used_bytes / 1024**2)
+                peak = telemetry.get("swap_used_mb_peak")
+                if not isinstance(peak, int) or used_mb > peak:
+                    telemetry["swap_used_mb_peak"] = used_mb
+                start = telemetry.get("swap_used_mb_start")
+                if isinstance(start, int):
+                    telemetry["swap_growth_mb"] = max(0, used_mb - start)
+            if swap.free_bytes is not None:
+                free_mb = round(swap.free_bytes / 1024**2)
+                previous_free = telemetry.get("swap_free_mb_min")
+                if not isinstance(previous_free, int) or free_mb < previous_free:
+                    telemetry["swap_free_mb_min"] = free_mb
+
+    def finalize_telemetry(self, telemetry: dict[str, object]) -> dict[str, object]:
+        """Финализирует swap/level/cooldown перед complete (Stage 2)."""
+
+        if not telemetry:
+            return telemetry
+        memory = self.probes.memory()
+        alert = self.memory_monitor.observe(memory)
+        self._memory_alert = alert
+        self._last_memory_level = alert.level
+        telemetry.update(self.memory_monitor.telemetry())
+        telemetry["memory_level_max"] = max(
+            int(telemetry.get("memory_level_max") or 0), alert.level
+        )
+        telemetry["memory_level_current"] = alert.level
+        telemetry["memory_reason"] = alert.reason
+        swap = memory.swap
+        if swap is not None:
+            if swap.used_bytes is not None:
+                telemetry["swap_used_mb_end"] = round(swap.used_bytes / 1024**2)
+                used_mb = round(swap.used_bytes / 1024**2)
+                peak = telemetry.get("swap_used_mb_peak")
+                if not isinstance(peak, int) or used_mb > peak:
+                    telemetry["swap_used_mb_peak"] = used_mb
+                start = telemetry.get("swap_used_mb_start")
+                if isinstance(start, int):
+                    telemetry["swap_growth_mb"] = max(0, used_mb - start)
+            if swap.free_bytes is not None:
+                telemetry["swap_free_mb_end"] = round(swap.free_bytes / 1024**2)
+        cooldown = (
+            self.memory_policy.critical_cooldown_s
+            if self.memory_monitor.max_level >= 3
+            else 0.0
+        )
+        telemetry["cooldown_s"] = cooldown
+        telemetry["trigger_reason"] = self.memory_monitor.reason
+        return telemetry
 
     # --- ожидание -------------------------------------------------------
 
@@ -765,6 +967,21 @@ class ThermalGate:
                     "pressure": memory.pressure,
                     "pressure_level": memory.pressure_level,
                     "available_bytes": memory.available_bytes,
+                    "level": self._memory_alert.level,
+                    "reason": self._memory_alert.reason,
+                    "recovery_samples": self.memory_monitor.telemetry().get(
+                        "recovery_samples"
+                    ),
+                    "swap": (
+                        {
+                            "used_bytes": memory.swap.used_bytes,
+                            "free_bytes": memory.swap.free_bytes,
+                            "total_bytes": memory.swap.total_bytes,
+                            "source": memory.swap.source,
+                        }
+                        if memory.swap is not None
+                        else None
+                    ),
                 }
                 if memory is not None
                 else None
@@ -844,6 +1061,9 @@ class NullGate:
 
     def sample(self, telemetry: dict[str, object]) -> None:
         return None
+
+    def finalize_telemetry(self, telemetry: dict[str, object]) -> dict[str, object]:
+        return telemetry
 
     def waited_seconds(self) -> float:
         return 0.0

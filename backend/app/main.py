@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import asyncio
+from contextlib import asynccontextmanager, suppress
+
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
@@ -28,20 +31,106 @@ from app.api.series_runs import (
     run_router as series_runs_router,
     worker_router as series_runs_worker_router,
 )
+from app.api.session import router as session_router
 from app.api.shots import router as shots_router
 from app.api.shot_audio import router as shot_audio_router
 from app.api.viseme_set import router as viseme_set_router
 from app.api.voice import router as voice_router
 from app.api.worker import router as worker_router
+from app.auth import SecurityMiddleware, parse_csv
 from app.config import Settings
 from app.db import build_engine
+from app.lifecycle import reaper_loop
+from app.version import build_info, started_at
+
+
+def _resolve_api_token(settings: Settings) -> str:
+    token = (settings.api_token or "").strip()
+    if not token and settings.api_token_file.is_file():
+        try:
+            token = settings.api_token_file.read_text("utf-8").strip()
+        except OSError as error:
+            raise RuntimeError(
+                f"MARY_API_TOKEN is required; cannot read {settings.api_token_file}: {error}"
+            ) from error
+    if not token:
+        raise RuntimeError(
+            "MARY_API_TOKEN is required (env MARY_API_TOKEN or "
+            "~/.mary-studio/api-token). Worker API is disabled without "
+            "MARY_WORKER_TOKEN; no default token is accepted."
+        )
+    if len(token) < 16 or token == "change-me":
+        raise RuntimeError(
+            "MARY_API_TOKEN is too weak; use at least 16 random characters "
+            "(e.g. python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+        )
+    return token
+
+
+def _resolve_worker_token(settings: Settings, api_token: str) -> str:
+    token = (settings.worker_token or "").strip()
+    if token and (len(token) < 16 or token == "change-me"):
+        raise RuntimeError(
+            "MARY_WORKER_TOKEN is too weak; use at least 16 random characters "
+            "or leave it empty to disable the worker API (503)."
+        )
+    if token and token == api_token:
+        raise RuntimeError("MARY_API_TOKEN and MARY_WORKER_TOKEN must be different")
+    return token
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings or Settings()
-    app = FastAPI(title="Mary Studio API", version="0.1.0")
+    api_token = _resolve_api_token(resolved)
+    worker_token = _resolve_worker_token(resolved, api_token)
+    resolved.api_token = api_token
+    resolved.worker_token = worker_token
+
+    engine = build_engine(resolved)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        task: asyncio.Task[object] | None = None
+        if resolved.reaper_enabled:
+            task = asyncio.create_task(
+                reaper_loop(
+                    engine,
+                    resolved.reaper_interval_s,
+                    grace_s=resolved.lease_recovery_grace_s,
+                )
+            )
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    app = FastAPI(
+        title="Mary Studio API", version="0.1.0", lifespan=lifespan
+    )
     app.state.settings = resolved
-    app.state.engine = build_engine(resolved)
+    app.state.started_at = started_at()
+    app.state.build_info = build_info()
+    app.state.engine = engine
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        return response
+    app.add_middleware(
+        SecurityMiddleware,
+        api_token=api_token,
+        allowed_hosts=parse_csv(resolved.allowed_hosts),
+        allowed_origins=parse_csv(resolved.allowed_origins),
+        session_cookie=resolved.session_cookie_name,
+        session_ttl=resolved.session_ttl_seconds,
+    )
+    app.include_router(session_router)
     app.include_router(artifacts_router)
     app.include_router(projects_router)
     app.include_router(characters_router)
@@ -80,6 +169,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 status_code=503, content={"status": "degraded", "database": "unavailable"}
             )
         return JSONResponse(content={"status": "ok", "database": "ok"})
+
+    @app.get("/api/version")
+    def version(request: Request) -> dict[str, object]:
+        return {
+            "version": "0.1.0",
+            "api": request.app.state.build_info["api"],
+            "build_sha": request.app.state.build_info["build_sha"],
+            "dirty": request.app.state.build_info["dirty"],
+            "started_at": request.app.state.started_at,
+        }
 
     return app
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import struct
 import uuid
 from collections.abc import Iterator
@@ -91,6 +92,25 @@ def _approve_keyframe(
         f"/api/shots/{shot_id}/attempts/{payload['attempt_id']}/promote-keyframe"
     )
     assert promoted.status_code == 200
+    # STAGE 2: render требует immutable prompt; helper даёт базовую ревизию.
+    connection = api_client.app.state.test_conn
+    exists = connection.execute(
+        text(
+            "SELECT 1 FROM prompt_revisions"
+            " WHERE shot_id = :id AND prompt_type = 'motion' LIMIT 1"
+        ),
+        {"id": shot_id},
+    ).scalar()
+    if not exists:
+        connection.execute(
+            text(
+                "INSERT INTO prompt_revisions"
+                " (shot_id, prompt_type, version, prompt, parameters_json)"
+                " VALUES (:id, 'motion', 1, 'test motion prompt',"
+                " CAST('{\"shot_key\": \"TEST-01\"}' AS jsonb))"
+            ),
+            {"id": shot_id},
+        )
     return payload
 
 
@@ -296,13 +316,16 @@ def test_claim_heartbeat_upload_and_complete(
     assert float(attempt.duration_s) == pytest.approx(1.0)
     assert float(attempt.native_fps) == pytest.approx(24.0)
     # Фактические параметры рендера дописываются к параметрам claim.
-    assert attempt.parameters == {
+    expected = {
         "worker_name": "worker-a",
         "job_attempt": 1,
         "width": 576,
         "height": 1024,
         "cfg_scale": 3.0,
     }
+    assert {key: attempt.parameters[key] for key in expected} == expected
+    assert attempt.parameters["prompt_revision_version"] == 1
+    assert attempt.parameters["prompt_revision_id"]
 
 
 def test_claim_inputs_carry_motion_prompt_and_shot_key(
@@ -323,7 +346,7 @@ def test_claim_inputs_carry_motion_prompt_and_shot_key(
         text(
             "INSERT INTO prompt_revisions"
             " (shot_id, prompt_type, version, prompt, parameters_json)"
-            " VALUES (:shot_id, 'motion', 1, :prompt, CAST(:params AS jsonb))"
+            " VALUES (:shot_id, 'motion', 2, :prompt, CAST(:params AS jsonb))"
         ),
         {
             "shot_id": shot_id,
@@ -335,7 +358,7 @@ def test_claim_inputs_carry_motion_prompt_and_shot_key(
         text(
             "INSERT INTO prompt_revisions"
             " (shot_id, prompt_type, version, prompt, parameters_json)"
-            " VALUES (:shot_id, 'motion', 2, :prompt, CAST(:params AS jsonb))"
+            " VALUES (:shot_id, 'motion', 3, :prompt, CAST(:params AS jsonb))"
         ),
         {
             "shot_id": shot_id,
@@ -939,7 +962,9 @@ def test_done_preview_does_not_block_production_approval(
 
     detail = api_client.get(f"/api/shots/{shot_id}").json()
     attempts = {item["id"]: item for item in detail["attempts"]}
-    assert attempts[production_attempt]["render_parameters"] == {"num_frames": 193}
+    production_meta = attempts[production_attempt]["render_parameters"]
+    assert production_meta["num_frames"] == 193
+    assert production_meta["prompt_revision_id"]
     assert attempts[preview_attempt]["render_parameters"]["preview"] is True
 
 
@@ -990,3 +1015,58 @@ def test_claim_guard_is_skipped_for_non_render_kinds(
         )
     assert response.status_code == 200
     assert not any("pg_advisory_xact_lock" in s for s in statements)
+
+
+def test_legacy_job_without_payload_snapshot_is_marked(
+    api_client,
+    conn: Connection,
+    project_id,
+    shot_id,
+    character_id,
+    location_id,
+    make_png_reference,
+) -> None:
+    """STAGE 2: старый job без snapshot получает явную маркировку provenance."""
+
+    _approve_keyframe(
+        api_client, project_id, shot_id, character_id, location_id, make_png_reference
+    )
+    start = conn.execute(
+        text("SELECT start_keyframe_artifact_id FROM shots WHERE id = :id"),
+        {"id": shot_id},
+    ).scalar_one()
+    _freeze_other_jobs(conn)
+    job_id = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO jobs (id, kind, shot_id, status, payload)"
+            " VALUES (:id, 'render_video', :shot, 'pending', CAST(:payload AS jsonb))"
+        ),
+        {
+            "id": job_id,
+            "shot": shot_id,
+            "payload": json.dumps(
+                {
+                    "shot_id": str(shot_id),
+                    "start_keyframe_artifact_id": str(start),
+                }
+            ),
+        },
+    )
+    claimed = api_client.post(
+        "/api/worker/claim",
+        json={"worker_name": "legacy-worker", "lease_seconds": 30},
+        headers=_token(api_client),
+    )
+    assert claimed.status_code == 200, claimed.text
+    assert claimed.json()["inputs"]["provenance"] == "legacy_fallback"
+    assert claimed.json()["inputs"]["prompt"] == "test motion prompt"
+    attempt = conn.execute(
+        text(
+            "SELECT parameters, prompt_revision_id FROM render_attempts"
+            " WHERE job_id = :id"
+        ),
+        {"id": job_id},
+    ).one()
+    assert attempt.parameters["provenance"] == "legacy_fallback"
+    assert attempt.prompt_revision_id is not None

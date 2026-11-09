@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.exc import DBAPIError
@@ -84,9 +84,16 @@ def download_reference_asset(
 
 
 def _review(
-    session: Session, asset_id: uuid.UUID, action: str, target_status: str
+    session: Session,
+    asset_id: uuid.UUID,
+    action: str,
+    target_status: str,
+    *,
+    project_id: uuid.UUID | None = None,
 ) -> ReferenceOut:
     asset = _require_asset(session, asset_id)
+    if project_id is not None and asset.project_id != project_id:
+        raise HTTPException(status_code=404, detail="reference asset not found")
     if asset.status == target_status:
         return ReferenceOut.from_asset(asset)
     if asset.status not in _REVIEW_TRANSITIONS[action]:
@@ -113,11 +120,14 @@ def _review(
 def update_reference_asset(
     asset_id: uuid.UUID,
     payload: ReferenceMetaUpdate,
+    project_id: uuid.UUID | None = Query(default=None),
     session: Session = Depends(get_session),
 ) -> ReferenceOut:
     """Разметка до утверждения; approved-референс неизменяем (S15)."""
 
     asset = _require_asset(session, asset_id)
+    if project_id is not None and asset.project_id != project_id:
+        raise HTTPException(status_code=404, detail="reference asset not found")
     if asset.status not in {"draft", "rejected"}:
         raise HTTPException(
             status_code=409,
@@ -144,14 +154,20 @@ def update_reference_asset(
 @router.post("/{asset_id}/approve", response_model=ReferenceOut)
 def approve_reference_asset(
     asset_id: uuid.UUID,
+    project_id: uuid.UUID | None = Query(default=None),
     session: Session = Depends(get_session),
 ) -> ReferenceOut:
-    return _review(session, asset_id, "approve", "approved")
+    return _review(
+        session, asset_id, "approve", "approved", project_id=project_id
+    )
 
 
 @router.post("/{asset_id}/reject", response_model=ReferenceOut)
 def reject_reference_asset(
     asset_id: uuid.UUID,
+    project_id: uuid.UUID | None = Query(default=None),
     session: Session = Depends(get_session),
 ) -> ReferenceOut:
-    return _review(session, asset_id, "reject", "rejected")
+    return _review(
+        session, asset_id, "reject", "rejected", project_id=project_id
+    )

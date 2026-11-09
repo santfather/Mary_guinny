@@ -501,3 +501,114 @@ def test_series_next_busy_while_foreign_render_is_leased(
     third = _next(api_client, run["run_id"])
     assert third["status"] == "queued"
     assert len(_jobs_for_run(conn, run["run_id"])) == 2
+
+
+# --- STAGE 1 (U-06): однозначный выбор шотов -------------------------------
+
+
+def test_shot_ids_select_exact_shots_and_reject_unknown_duplicates(
+    api_client, conn: Connection, project_id, scene_id, make_shot
+) -> None:
+    first = _make_shot(conn, make_shot, scene_id, sequence_no=1)
+    second = _make_shot(conn, make_shot, scene_id, sequence_no=2)
+
+    run = _create_run(
+        api_client,
+        project_id,
+        {"shot_ids": [str(second), str(first)]},
+    )
+    assert [item["shot_sequence_no"] for item in run["items"]] == [2, 1]
+
+    unknown = api_client.post(
+        f"/api/projects/{project_id}/series/runs",
+        json={"shot_ids": [str(uuid.uuid4())]},
+    )
+    assert unknown.status_code == 422
+    assert unknown.json()["detail"]["unknown_shot_ids"]
+
+    duplicate = api_client.post(
+        f"/api/projects/{project_id}/series/runs",
+        json={"shot_ids": [str(first), str(first)]},
+    )
+    assert duplicate.status_code == 422
+    assert duplicate.json()["detail"]["error"] == "duplicate_shot_ids"
+
+    both = api_client.post(
+        f"/api/projects/{project_id}/series/runs",
+        json={"shot_ids": [str(first)], "shot_orders": [1]},
+    )
+    assert both.status_code == 422
+
+
+def test_ambiguous_shot_orders_across_scenes_are_422(
+    api_client, conn: Connection, project_id, make_scene, make_shot
+) -> None:
+    first_scene = make_scene(project_id=project_id, sequence_no=1)
+    second_scene = make_scene(project_id=project_id, sequence_no=2)
+    first = _make_shot(conn, make_shot, first_scene, sequence_no=1)
+    second = _make_shot(conn, make_shot, second_scene, sequence_no=1)
+
+    ambiguous = api_client.post(
+        f"/api/projects/{project_id}/series/runs", json={"shot_orders": [1]}
+    )
+    assert ambiguous.status_code == 422
+    assert ambiguous.json()["detail"]["error"] == "ambiguous_shot_orders"
+
+    duplicate_orders = api_client.post(
+        f"/api/projects/{project_id}/series/runs", json={"shot_orders": [1, 1]}
+    )
+    assert duplicate_orders.status_code == 422
+    assert duplicate_orders.json()["detail"]["error"] == "duplicate_shot_orders"
+
+    run = _create_run(
+        api_client, project_id, {"shot_ids": [str(second), str(first)]}
+    )
+    assert run["total_items"] == 2
+
+
+def test_series_job_payload_is_immutable_snapshot(
+    api_client, conn: Connection, project_id, scene_id, make_shot
+) -> None:
+    shot = _make_shot(conn, make_shot, scene_id, sequence_no=41)
+    run = _create_run(api_client, project_id, {"shot_ids": [str(shot)]})
+    assert api_client.post(f"/api/series/{run['run_id']}/start").status_code == 200
+    reply = _next(api_client, run["run_id"])
+    assert reply["status"] == "queued"
+    payload = conn.execute(
+        text("SELECT payload FROM jobs WHERE id = :id"), {"id": reply["job_id"]}
+    ).scalar_one()
+    if isinstance(payload, str):
+        payload = json.loads(payload)
+    assert payload["prompt"] == "the cat blinks slowly"
+    assert payload["prompt_revision_id"]
+    assert payload["prompt_revision_version"] == 1
+    assert payload["prompt_sha256"]
+    assert payload["start_keyframe_artifact_id"]
+    assert payload["start_image_sha256"]
+    assert isinstance(payload["seed"], int) and 0 <= payload["seed"] < 2**31
+    assert payload["frames"] == 73
+    assert payload["fps"] == 24.0
+    assert payload["provenance"] == "snapshot_v1"
+    assert payload["series_run_id"] == run["run_id"]
+    assert payload["series_order"] == 1
+
+    claimed = api_client.post(
+        "/api/worker/claim",
+        json={"worker_name": "series-snapshot", "lease_seconds": 30},
+        headers=_token(api_client),
+    )
+    assert claimed.status_code == 200, claimed.text
+    inputs = claimed.json()["inputs"]
+    assert inputs["prompt"] == "the cat blinks slowly"
+    assert inputs["seed"] == payload["seed"]
+    assert inputs["provenance"] == "snapshot_v1"
+    attempt = conn.execute(
+        text(
+            "SELECT prompt_revision_id, parameters FROM render_attempts"
+            " WHERE job_id = :id"
+        ),
+        {"id": reply["job_id"]},
+    ).one()
+    assert str(attempt.prompt_revision_id) == payload["prompt_revision_id"]
+    assert attempt.parameters["provenance"] == "snapshot_v1"
+    assert attempt.parameters["prompt_sha256"] == payload["prompt_sha256"]

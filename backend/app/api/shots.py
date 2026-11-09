@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import secrets
 import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
+from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from sqlalchemy import func, select
@@ -17,15 +19,19 @@ from app.api.shot_schemas import (
     CompositionSummary,
     KeyframeCreate,
     KeyframeOut,
+    PromptRevisionCreate,
+    PromptRevisionOut,
     RenderQueuedOut,
     SceneCreate,
     SceneOut,
+    SceneUpdate,
     ShotCreate,
     ShotDetail,
     ShotReferenceCreate,
     ShotReferenceOut,
     ShotRenderRequest,
     ShotSummary,
+    ShotUpdate,
 )
 from app.models import (
     ACTIVE_JOB_STATUSES,
@@ -56,6 +62,13 @@ def require_scene(session: Session, scene_id: uuid.UUID) -> Scene:
 
 def require_shot(session: Session, shot_id: uuid.UUID) -> Shot:
     shot = session.get(Shot, shot_id)
+    if shot is None:
+        raise HTTPException(status_code=404, detail="shot not found")
+    return shot
+
+
+def _lock_shot(session: Session, shot_id: uuid.UUID) -> Shot:
+    shot = session.scalar(select(Shot).where(Shot.id == shot_id).with_for_update())
     if shot is None:
         raise HTTPException(status_code=404, detail="shot not found")
     return shot
@@ -294,16 +307,180 @@ def create_shot(
     return ShotSummary.from_shot(shot, scene.project_id)
 
 
+@router.patch("/scenes/{scene_id}", response_model=SceneOut)
+def update_scene(
+    scene_id: uuid.UUID,
+    payload: SceneUpdate,
+    session: Session = Depends(get_session),
+) -> SceneOut:
+    scene = require_scene(session, scene_id)
+    fields = payload.model_fields_set
+    if "sequence_no" in fields and payload.sequence_no is not None:
+        scene.sequence_no = payload.sequence_no
+    if "title" in fields:
+        scene.title = payload.title
+    if "episode_id" in fields:
+        if payload.episode_id is not None:
+            episode = session.get(Episode, payload.episode_id)
+            if episode is None or episode.project_id != scene.project_id:
+                raise HTTPException(status_code=422, detail="episode belongs to another project")
+        scene.episode_id = payload.episode_id
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="scene sequence_no already exists") from error
+    session.refresh(scene)
+    shots = list(
+        session.scalars(
+            select(Shot)
+            .where(Shot.scene_id == scene.id)
+            .order_by(Shot.sequence_no, Shot.id)
+        )
+    )
+    return SceneOut.from_scene(
+        scene, [ShotSummary.from_shot(shot, scene.project_id) for shot in shots]
+    )
+
+
+@router.patch("/shots/{shot_id}", response_model=ShotSummary)
+def update_shot(
+    shot_id: uuid.UUID,
+    payload: ShotUpdate,
+    session: Session = Depends(get_session),
+) -> ShotSummary:
+    shot = require_shot(session, shot_id)
+    project_id = shot_project_id(session, shot)
+    fields = payload.model_fields_set
+    if "sequence_no" in fields and payload.sequence_no is not None:
+        shot.sequence_no = payload.sequence_no
+    if "target_duration_frames" in fields:
+        shot.target_duration_frames = payload.target_duration_frames
+    if "timeline_fps" in fields:
+        shot.timeline_fps = Decimal(str(payload.timeline_fps)) if payload.timeline_fps is not None else None
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="shot sequence_no already exists") from error
+    session.refresh(shot)
+    return ShotSummary.from_shot(shot, project_id)
+
+
+def _prompt_revisions(session: Session, shot: Shot) -> list[PromptRevision]:
+    return list(
+        session.scalars(
+            select(PromptRevision)
+            .where(
+                PromptRevision.shot_id == shot.id,
+                PromptRevision.prompt_type == "motion",
+            )
+            .order_by(PromptRevision.version.desc(), PromptRevision.id.desc())
+        )
+    )
+
+
+def _current_prompt(session: Session, shot: Shot) -> PromptRevision | None:
+    if shot.current_prompt_revision_id is not None:
+        revision = session.get(PromptRevision, shot.current_prompt_revision_id)
+        if revision is not None and revision.shot_id == shot.id:
+            return revision
+    return _latest_motion_revision(session, shot.id)
+
+
+def _render_blockers(session: Session, shot: Shot) -> list[str]:
+    blockers: list[str] = []
+    if shot.start_keyframe_artifact_id is None:
+        blockers.append("missing_start_frame")
+    revision = _current_prompt(session, shot)
+    if revision is None or not revision.prompt.strip():
+        blockers.append("missing_prompt")
+    return blockers
+
+
+@router.get("/shots/{shot_id}/prompts", response_model=list[PromptRevisionOut])
+def list_prompts(
+    shot_id: uuid.UUID, session: Session = Depends(get_session)
+) -> list[PromptRevisionOut]:
+    shot = require_shot(session, shot_id)
+    current = _current_prompt(session, shot)
+    return [
+        PromptRevisionOut.from_revision(
+            revision, current=current is not None and revision.id == current.id
+        )
+        for revision in _prompt_revisions(session, shot)
+    ]
+
+
+@router.post(
+    "/shots/{shot_id}/prompts",
+    response_model=PromptRevisionOut,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_prompt(
+    shot_id: uuid.UUID,
+    payload: PromptRevisionCreate,
+    session: Session = Depends(get_session),
+) -> PromptRevisionOut:
+    shot = require_shot(session, shot_id)
+    prompt = payload.prompt.strip()
+    if not prompt:
+        raise HTTPException(status_code=422, detail="prompt must not be empty")
+    version = (
+        session.scalar(
+            select(func.coalesce(func.max(PromptRevision.version), 0)).where(
+                PromptRevision.shot_id == shot.id,
+                PromptRevision.prompt_type == "motion",
+            )
+        )
+        + 1
+    )
+    revision = PromptRevision(
+        shot_id=shot.id,
+        prompt_type="motion",
+        version=version,
+        prompt=prompt,
+        negative_prompt=payload.negative_prompt,
+        parameters_json=payload.parameters,
+    )
+    session.add(revision)
+    session.flush()
+    shot.current_prompt_revision_id = revision.id
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="prompt version conflict") from error
+    session.refresh(revision)
+    return PromptRevisionOut.from_revision(revision, current=True)
+
+
 @router.get("/shots/{shot_id}", response_model=ShotDetail)
 def get_shot(shot_id: uuid.UUID, session: Session = Depends(get_session)) -> ShotDetail:
     shot = require_shot(session, shot_id)
     project_id = shot_project_id(session, shot)
     summary = ShotSummary.from_shot(shot, project_id)
+    current = _current_prompt(session, shot)
+    revisions = _prompt_revisions(session, shot)
+    blockers = _render_blockers(session, shot)
     return ShotDetail(
         **summary.model_dump(),
         references=reference_links(session, shot.id),
         composition_revisions=composition_summaries(session, shot.id),
         attempts=attempt_outs(session, shot.id),
+        prompt_revisions=[
+            PromptRevisionOut.from_revision(
+                revision, current=current is not None and revision.id == current.id
+            )
+            for revision in revisions
+        ],
+        current_prompt=(
+            PromptRevisionOut.from_revision(current, current=True)
+            if current is not None
+            else None
+        ),
+        render_ready=not blockers,
+        render_blockers=blockers,
     )
 
 
@@ -438,11 +615,21 @@ def approve_attempt(
     Preview-попытку утвердить нельзя: она короче production и не является финалом.
     """
 
-    shot = require_shot(session, shot_id)
+    shot = _lock_shot(session, shot_id)
     attempt = _require_video_attempt(session, shot, attempt_id)
     if _is_preview_attempt(session, attempt):
         raise HTTPException(
             status_code=409, detail={"error": "preview_cannot_be_approved"}
+        )
+    parameters = attempt.parameters if isinstance(attempt.parameters, dict) else {}
+    if parameters.get("experimental") is True or parameters.get("mode") in {
+        "mouth_animation",
+        "mouth_animation_mvp",
+        "pillow_mouth_v2",
+        "viseme_frame_blend_v1",
+    }:
+        raise HTTPException(
+            status_code=409, detail={"error": "experimental_cannot_be_approved"}
         )
     _require_attempt_artifact(session, attempt)
     project_id = shot_project_id(session, shot)
@@ -470,7 +657,7 @@ def reject_attempt(
     не должен говорить `approved` без утверждённого результата.
     """
 
-    shot = require_shot(session, shot_id)
+    shot = _lock_shot(session, shot_id)
     attempt = _require_video_attempt(session, shot, attempt_id)
     project_id = shot_project_id(session, shot)
     changed = False
@@ -940,6 +1127,82 @@ def _queued_out(job: Job, shot: Shot) -> RenderQueuedOut:
 PREVIEW_FRAMES = 73
 
 
+def build_render_payload(
+    session: Session,
+    shot: Shot,
+    *,
+    seed: int | None = None,
+    preview: bool = False,
+    series_run_id: uuid.UUID | None = None,
+    series_order: int | None = None,
+) -> dict[str, object]:
+    """Единый immutable payload для ручного render и series_next (A-02/A-03).
+
+    Все входы фиксируются здесь; claim больше не читает текущую ревизию.
+    Для legacy jobs без snapshot worker использует fallback с маркером.
+    """
+
+    if shot.start_keyframe_artifact_id is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "missing_start_frame", "message": "start keyframe is not approved"},
+        )
+    artifact = session.get(Artifact, shot.start_keyframe_artifact_id)
+    if artifact is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "missing_start_frame", "message": "start keyframe artifact is missing"},
+        )
+    revision = _current_prompt(session, shot)
+    if revision is None or not revision.prompt.strip():
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "missing_prompt", "message": "motion prompt is missing"},
+        )
+    if seed is None:
+        seed = secrets.randbelow(2**31)
+    if not isinstance(seed, int) or isinstance(seed, bool) or not (0 <= seed <= 2**31 - 1):
+        raise HTTPException(status_code=422, detail="seed must be in 0..2**31-1")
+
+    fps = float(shot.timeline_fps) if shot.timeline_fps is not None else 24.0
+    frames = PREVIEW_FRAMES if preview else (shot.target_duration_frames or 73)
+    if frames <= 0 or fps <= 0:
+        raise HTTPException(status_code=409, detail="shot has invalid frames/fps")
+    shot_key = (revision.parameters_json or {}).get("shot_key")
+    if not isinstance(shot_key, str) or not shot_key:
+        shot_key = f"shot-{shot.sequence_no}"
+    payload: dict[str, object] = {
+        "shot_id": str(shot.id),
+        "start_keyframe_artifact_id": str(artifact.id),
+        "start_image_sha256": artifact.sha256,
+        "prompt": revision.prompt,
+        "prompt_revision_id": str(revision.id),
+        "prompt_revision_version": revision.version,
+        "prompt_sha256": hashlib.sha256(revision.prompt.encode("utf-8")).hexdigest(),
+        "shot_key": shot_key,
+        "seed": seed,
+        "frames": int(frames),
+        "fps": fps,
+        "queued_at": datetime.now(timezone.utc).isoformat(),
+        "provenance": "snapshot_v1",
+    }
+    if preview:
+        payload["preview"] = True
+    if series_run_id is not None:
+        payload["series_run_id"] = str(series_run_id)
+    if series_order is not None:
+        payload["series_order"] = series_order
+    continuation = _continuation_payload(session, shot)
+    if continuation is not None:
+        _verify_continuation_payload(session, shot, continuation)
+        continuation = dict(continuation)
+        continuation["prompt_revision_id"] = str(revision.id)
+        continuation["prompt_revision_version"] = revision.version
+        continuation["prompt_sha256"] = payload["prompt_sha256"]
+        payload["continuation"] = continuation
+    return payload
+
+
 @router.post(
     "/shots/{shot_id}/render",
     response_model=RenderQueuedOut,
@@ -952,8 +1215,6 @@ def queue_render(
     session: Session = Depends(get_session),
 ) -> RenderQueuedOut:
     shot = require_shot(session, shot_id)
-    if shot.start_keyframe_artifact_id is None:
-        raise HTTPException(status_code=409, detail="start keyframe is not approved")
     preview = bool(body.preview) if body is not None else False
     seed = body.seed if body is not None else None
 
@@ -970,6 +1231,18 @@ def queue_render(
                 raise HTTPException(
                     status_code=409, detail="idempotency key belongs to another shot"
                 )
+            existing_payload = existing.payload or {}
+            if bool(existing_payload.get("preview")) != preview:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"error": "idempotency_key_conflict", "field": "preview"},
+                )
+            existing_seed = existing_payload.get("seed")
+            if seed is not None and existing_seed is not None and existing_seed != seed:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"error": "idempotency_key_conflict", "field": "seed"},
+                )
             return _queued_out(existing, shot)
 
     active = session.scalar(
@@ -985,40 +1258,9 @@ def queue_render(
             detail={"error": "render_already_active", "job_id": str(active.id)},
         )
 
-    job_payload: dict[str, object] = {
-        "shot_id": str(shot.id),
-        "start_keyframe_artifact_id": str(shot.start_keyframe_artifact_id),
-        "queued_at": datetime.now(timezone.utc).isoformat(),
-    }
-    if preview:
-        job_payload["preview"] = True
-        job_payload["frames"] = PREVIEW_FRAMES
-    if seed is not None:
-        # WPC-03: фиксированный seed воспроизводим и виден в job/attempt.
-        job_payload["seed"] = seed
-    # WPC-03: неизменяемый снапшот промпта. Без него claim брал «последнюю»
-    # ревизию, и между queue и claim промпт мог измениться.
-    revision = _latest_motion_revision(session, shot.id)
-    if revision is not None:
-        job_payload["prompt"] = revision.prompt
-        job_payload["prompt_revision_id"] = str(revision.id)
-        job_payload["prompt_revision_version"] = revision.version
-        job_payload["prompt_sha256"] = hashlib.sha256(
-            revision.prompt.encode("utf-8")
-        ).hexdigest()
-        shot_key = (revision.parameters_json or {}).get("shot_key")
-        if isinstance(shot_key, str) and shot_key:
-            job_payload["shot_key"] = shot_key
-    continuation = _continuation_payload(session, shot)
-    if continuation is not None:
-        _verify_continuation_payload(session, shot, continuation)
-        if revision is not None:
-            # Провенанс называет ревизию, которая действительно уйдёт в job.
-            continuation = dict(continuation)
-            continuation["prompt_revision_id"] = str(revision.id)
-            continuation["prompt_revision_version"] = revision.version
-            continuation["prompt_sha256"] = job_payload["prompt_sha256"]
-        job_payload["continuation"] = continuation
+    job_payload = build_render_payload(
+        session, shot, seed=seed, preview=preview
+    )
     job = Job(
         kind="render_video",
         shot_id=shot.id,

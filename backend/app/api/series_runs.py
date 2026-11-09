@@ -20,6 +20,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session, require_project
+from app.api.shots import build_render_payload
 from app.api.worker import (
     ACTIVE_LEASE_STATUSES,
     acquire_render_guard,
@@ -52,6 +53,9 @@ class SeriesRunCreate(BaseModel):
     """Параметры прогона: подмножество шотов (для ворот «2 шота») и политика ошибок."""
 
     title: str | None = Field(default=None, min_length=1, max_length=200)
+    # STAGE 1 (U-06): предпочтительный выбор — явные shot_id. `shot_orders`
+    # остаётся для совместимости и запрещён при неоднозначности между сценами.
+    shot_ids: list[uuid.UUID] | None = Field(default=None, min_length=1)
     shot_orders: list[int] | None = Field(default=None, min_length=1)
     stop_on_error: bool = True
     manifest_sha256: str | None = Field(default=None, max_length=64)
@@ -214,14 +218,54 @@ def create_series_run(
     shots = _project_shots(session, project_id)
     if not shots:
         raise HTTPException(status_code=409, detail="project has no shots")
-    if request.shot_orders is not None:
-        by_sequence = {shot.sequence_no: shot for shot in shots}
+    if request.shot_ids is not None and request.shot_orders is not None:
+        raise HTTPException(
+            status_code=422,
+            detail="specify either shot_ids or shot_orders, not both",
+        )
+    if request.shot_ids is not None:
+        if len(set(request.shot_ids)) != len(request.shot_ids):
+            raise HTTPException(
+                status_code=422, detail={"error": "duplicate_shot_ids"}
+            )
+        by_id = {shot.id: shot for shot in shots}
+        unknown_ids = [str(item) for item in request.shot_ids if item not in by_id]
+        if unknown_ids:
+            raise HTTPException(
+                status_code=422, detail={"unknown_shot_ids": unknown_ids}
+            )
+        selected = [by_id[item] for item in request.shot_ids]
+    elif request.shot_orders is not None:
+        if len(set(request.shot_orders)) != len(request.shot_orders):
+            raise HTTPException(
+                status_code=422, detail={"error": "duplicate_shot_orders"}
+            )
+        by_sequence: dict[int, list[Shot]] = {}
+        for shot in shots:
+            by_sequence.setdefault(shot.sequence_no, []).append(shot)
+        ambiguous = [
+            order
+            for order in request.shot_orders
+            if len(by_sequence.get(order, [])) > 1
+        ]
+        if ambiguous:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": "ambiguous_shot_orders",
+                    "ambiguous_shot_orders": ambiguous,
+                    "message": (
+                        "sequence_no повторяется в нескольких сценах; "
+                        "используйте shot_ids"
+                    ),
+                },
+            )
         unknown = [order for order in request.shot_orders if order not in by_sequence]
         if unknown:
             raise HTTPException(
                 status_code=422, detail={"unknown_shot_orders": unknown}
             )
-        selected = [by_sequence[order] for order in request.shot_orders]
+        selected = [by_sequence[order][0] for order in request.shot_orders]
     else:
         selected = shots
 
@@ -246,7 +290,11 @@ def create_series_run(
                 error_code=reason,
             )
         )
-    session.commit()
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        raise HTTPException(status_code=409, detail="series run conflict") from error
     session.refresh(run)
     return _run_out(session, run)
 
@@ -530,13 +578,12 @@ def series_next(
             shot_id=shot.id,
             status="pending",
             idempotency_key=key,
-            payload={
-                "shot_id": str(shot.id),
-                "start_keyframe_artifact_id": str(shot.start_keyframe_artifact_id),
-                "series_run_id": str(run.id),
-                "series_order": item.order,
-                "queued_at": _now().isoformat(),
-            },
+            payload=build_render_payload(
+                session,
+                shot,
+                series_run_id=run.id,
+                series_order=item.order,
+            ),
         )
         session.add(job)
         session.flush()

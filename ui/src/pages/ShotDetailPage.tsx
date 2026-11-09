@@ -81,6 +81,28 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
   const [queuedJobId, setQueuedJobId] = useState<string | null>(null);
   // WPC-03: необязательный фиксированный seed; пусто — детерминированный воркером.
   const [seedText, setSeedText] = useState("");
+  const [promptText, setPromptText] = useState(shot.current_prompt?.prompt ?? "");
+  const [negativePrompt, setNegativePrompt] = useState(
+    shot.current_prompt?.negative_prompt ?? "",
+  );
+  const [promptError, setPromptError] = useState<string | null>(null);
+  const [framesText, setFramesText] = useState(
+    shot.target_duration_frames === null ? "" : String(shot.target_duration_frames),
+  );
+  const [fpsText, setFpsText] = useState(
+    shot.timeline_fps === null ? "" : String(shot.timeline_fps),
+  );
+  const [shotEditError, setShotEditError] = useState<string | null>(null);
+  useEffect(() => {
+    setPromptText(shot.current_prompt?.prompt ?? "");
+    setNegativePrompt(shot.current_prompt?.negative_prompt ?? "");
+  }, [shot.current_prompt?.id]);
+  useEffect(() => {
+    setFramesText(
+      shot.target_duration_frames === null ? "" : String(shot.target_duration_frames),
+    );
+    setFpsText(shot.timeline_fps === null ? "" : String(shot.timeline_fps));
+  }, [shot.target_duration_frames, shot.timeline_fps]);
   const latestJobId =
     queuedJobId ?? shot.attempts.find((attempt) => attempt.job_id !== null)?.job_id ?? null;
 
@@ -160,6 +182,52 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
     return parsed <= 2 ** 31 - 1 ? parsed : "invalid";
   }
 
+  function savePrompt(): void {
+    if (promptText.trim() === "") {
+      setPromptError("Промпт не может быть пустым");
+      return;
+    }
+    setPromptError(null);
+    void run(
+      "prompt",
+      () =>
+        api.createPrompt(shot.id, {
+          prompt: promptText.trim(),
+          negative_prompt:
+            negativePrompt.trim() === "" ? null : negativePrompt.trim(),
+        }),
+      (result) => {
+        const revision = result as { version: number; prompt: string };
+        setPromptText(revision.prompt);
+        setNotice(`Создана версия промпта v${revision.version}`);
+      },
+    );
+  }
+
+  function saveShotSettings(event: React.FormEvent<HTMLFormElement>): void {
+    event.preventDefault();
+    const frames = framesText.trim() === "" ? null : Number(framesText);
+    const fps = fpsText.trim() === "" ? null : Number(fpsText);
+    if (frames !== null && (!Number.isInteger(frames) || frames <= 0)) {
+      setShotEditError("Кадры должны быть целым положительным числом");
+      return;
+    }
+    if (fps !== null && (!Number.isFinite(fps) || fps <= 0)) {
+      setShotEditError("FPS должен быть положительным числом");
+      return;
+    }
+    setShotEditError(null);
+    void run(
+      "shot-settings",
+      () =>
+        api.updateShot(shot.id, {
+          target_duration_frames: frames,
+          timeline_fps: fps,
+        }),
+      () => setNotice("Параметры шота сохранены"),
+    );
+  }
+
   function queueRender(preview = false): void {
     const seed = parseSeed();
     if (seed === "invalid") {
@@ -183,6 +251,17 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
   }
 
   function reviewAttempt(attemptId: string, decision: "approve" | "reject"): void {
+    if (decision === "reject" && !window.confirm("Отклонить попытку? Утверждённый указатель будет снят.")) {
+      return;
+    }
+    if (
+      decision === "approve" &&
+      shot.approved_attempt_id !== null &&
+      shot.approved_attempt_id !== attemptId &&
+      !window.confirm("Заменить утверждённую попытку? Старая останется в истории.")
+    ) {
+      return;
+    }
     void run(`${decision}-${attemptId}`, () =>
       decision === "approve"
         ? api.approveAttempt(shot.id, attemptId)
@@ -216,6 +295,74 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
       )}
 
       {notice !== null && <p className="notice">{notice}</p>}
+
+      <form className="panel" onSubmit={saveShotSettings}>
+        <h2>Параметры шота</h2>
+        <div className="form-row">
+          <label className="field">
+            <span>Кадры</span>
+            <input value={framesText} inputMode="numeric" placeholder="напр. 193" onChange={(event) => setFramesText(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>FPS</span>
+            <input value={fpsText} inputMode="decimal" placeholder="напр. 24" onChange={(event) => setFpsText(event.target.value)} />
+          </label>
+          <button className="button" type="submit" disabled={busy !== null}>
+            {busy === "shot-settings" ? "…" : "Сохранить"}
+          </button>
+        </div>
+        {shotEditError !== null && <p className="alert" role="alert">{shotEditError}</p>}
+      </form>
+
+      <section className="panel">
+        <div className="panel__head">
+          <h2>Промпт</h2>
+          <span className={shot.render_ready ? "badge badge--ok" : "badge"}>
+            {shot.render_ready ? "render-ready" : "не готов"}
+          </span>
+        </div>
+        {shot.render_blockers.length > 0 && (
+          <p className="warn">Не хватает: {shot.render_blockers.join(", ")}</p>
+        )}
+        <label className="field">
+          <span>Текущая версия {shot.current_prompt === null ? "—" : `v${shot.current_prompt.version}`}</span>
+          <textarea
+            rows={4}
+            value={promptText}
+            onChange={(event) => setPromptText(event.target.value)}
+            placeholder="motion prompt"
+          />
+        </label>
+        <label className="field">
+          <span>Negative prompt (необязательно)</span>
+          <textarea
+            rows={2}
+            value={negativePrompt}
+            onChange={(event) => setNegativePrompt(event.target.value)}
+          />
+        </label>
+        <div className="actions">
+          <button className="button button--ok" type="button" disabled={busy !== null} onClick={savePrompt}>
+            {busy === "prompt" ? "…" : "Новая версия промпта"}
+          </button>
+        </div>
+        {promptError !== null && <p className="alert" role="alert">{promptError}</p>}
+        {shot.prompt_revisions.length > 0 && (
+          <details>
+            <summary className="muted">История версий ({shot.prompt_revisions.length})</summary>
+            <ul className="list">
+              {shot.prompt_revisions.map((revision) => (
+                <li key={revision.id} className="list__item">
+                  <div className="list__main">
+                    <strong>v{revision.version}{revision.current ? " · текущая" : ""}</strong>
+                    <span className="muted">{revision.prompt}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+      </section>
 
       <section className="panel">
         <div className="panel__head">
@@ -270,7 +417,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
               <button
                 type="button"
                 className="button button--small button--ok"
-                disabled={busy !== null || shot.start_keyframe_artifact_id === null}
+                disabled={busy !== null || !shot.render_ready}
                 onClick={() => queueRender()}
               >
                 {busy === "queue" ? "…" : "Запустить рендер"}
@@ -278,7 +425,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
               <button
                 type="button"
                 className="button button--small"
-                disabled={busy !== null || shot.start_keyframe_artifact_id === null}
+                disabled={busy !== null || !shot.render_ready}
                 onClick={() => queueRender(true)}
                 title="73 кадра при том же разрешении, seed и workflow"
               >
@@ -290,6 +437,10 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
                 Рендер видео недоступен: сначала подтвердите стартовый кадр.
               </p>
             )}
+            <p className="muted">
+              cfg_scale показывается как параметр провенанса; для distilled LTX он
+              не является рабочим рычагом качества (аудит).
+            </p>
           </div>
         </div>
       </section>
@@ -297,7 +448,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
       <ContinuationPanel shot={shot} onChanged={onReload} />
 
       {latestJobId !== null && (
-        <JobProgress jobId={latestJobId} onSettled={onReload} />
+        <JobProgress jobId={latestJobId} projectId={shot.project_id} onSettled={onReload} />
       )}
 
       <ShotReferences

@@ -35,6 +35,11 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
   const [voiceBusy, setVoiceBusy] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceNotice, setVoiceNotice] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editKind, setEditKind] = useState<"cat" | "human" | "other">("cat");
+  const [editDescription, setEditDescription] = useState("");
+  const [editBusy, setEditBusy] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
   const voiceInput = useRef<HTMLInputElement>(null);
   const { pendingId, actionError, review } = useReferenceReview();
 
@@ -53,6 +58,18 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
     }
   }, [library.state]);
 
+  const characterIdForEdit =
+    snapshot === null ? null : snapshot[0].id;
+  useEffect(() => {
+    if (snapshot === null) return;
+    const character = snapshot[0];
+    setEditName(character.name);
+    setEditKind(character.kind as "cat" | "human" | "other");
+    setEditDescription(character.description ?? "");
+    // Initialize only when switching character; reloads keep local edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [characterIdForEdit]);
+
   async function handleReview(
     asset: ReferenceAsset,
     action: "approve" | "reject",
@@ -65,9 +82,28 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
   }
 
   async function handleMultiView(asset: ReferenceAsset, value: boolean): Promise<void> {
-    const updated = await api.relabel(asset.id, { multi_view: value });
+    const updated = await api.relabel(asset.id, { multi_view: value }, asset.project_id);
     setPreview((current) => (current !== null && current.id === updated.id ? updated : current));
     references.reload();
+  }
+
+  async function saveCharacter(event: React.FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (snapshot === null || editName.trim() === "") return;
+    setEditBusy(true);
+    setEditError(null);
+    try {
+      await api.updateCharacter(snapshot[0].id, {
+        name: editName.trim(),
+        kind: editKind,
+        description: editDescription.trim() === "" ? null : editDescription.trim(),
+      });
+      library.reload();
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setEditBusy(false);
+    }
   }
 
   async function handleVoiceUpload(): Promise<void> {
@@ -126,6 +162,32 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
       </header>
 
       {character.description !== null && <p>{character.description}</p>}
+
+      <form className="panel" onSubmit={saveCharacter}>
+        <h2>Карточка персонажа</h2>
+        <div className="form-row">
+          <label className="field field--grow">
+            <span>Имя</span>
+            <input value={editName} maxLength={200} onChange={(event) => setEditName(event.target.value)} />
+          </label>
+          <label className="field">
+            <span>Тип</span>
+            <select value={editKind} onChange={(event) => setEditKind(event.target.value as "cat" | "human" | "other")}>
+              <option value="cat">кот</option>
+              <option value="human">человек</option>
+              <option value="other">другое</option>
+            </select>
+          </label>
+          <button className="button button--ok" type="submit" disabled={editBusy || editName.trim() === ""}>
+            {editBusy ? "…" : "Сохранить"}
+          </button>
+        </div>
+        <label className="field field--grow">
+          <span>Описание</span>
+          <input value={editDescription} maxLength={2000} onChange={(event) => setEditDescription(event.target.value)} />
+        </label>
+        {editError !== null && <p className="alert" role="alert">{editError}</p>}
+      </form>
 
       <dl className="stats stats--wide">
         <div>

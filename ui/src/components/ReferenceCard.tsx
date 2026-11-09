@@ -51,6 +51,9 @@ export function ReferenceCard({
 
       {details.length > 0 && <p className="muted">{details.join(" · ")}</p>}
       <p className="muted mono">{size}</p>
+      {asset.approved_at !== null && (
+        <p className="muted">утверждён {new Date(asset.approved_at).toLocaleString("ru-RU")}</p>
+      )}
 
       <div className="reference__actions">
         <button

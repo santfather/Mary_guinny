@@ -3,9 +3,16 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import os
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
+
+# STAGE 1: модульный `app = create_app()` в app.main выполняется при импорте.
+# Тестовый процесс должен иметь валидные токены до этого импорта; production
+# значения сюда не попадают.
+os.environ["MARY_API_TOKEN"] = "test-api-token-0123456789"
+os.environ["MARY_WORKER_TOKEN"] = "test-worker-token-0123456789"
 
 import pytest
 from fastapi.testclient import TestClient
@@ -121,6 +128,11 @@ def test_settings(isolated_database: URL, tmp_path) -> Callable[..., Settings]:
         values: dict[str, object] = {
             "database_url": isolated_database.render_as_string(hide_password=False),
             "storage_root": tmp_path / "storage",
+            "api_token": "test-api-token-0123456789",
+            "worker_token": "test-worker-token-0123456789",
+            "allowed_hosts": "127.0.0.1,localhost,testserver",
+            "allowed_origins": "http://127.0.0.1:5173,http://localhost:5173",
+            "reaper_enabled": False,
         }
         values.update(overrides)
         return Settings(**values)
@@ -156,8 +168,10 @@ def api_client(conn: Connection, test_settings) -> Iterator[TestClient]:
             session.close()
 
     app.dependency_overrides[get_session] = _session_override
+    app.state.test_conn = conn  # test-only helper for fixtures that need SQL
     try:
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1") as client:
+            client.headers.update({"X-Mary-Token": app.state.settings.api_token})
             yield client
     finally:
         app.state.engine.dispose()

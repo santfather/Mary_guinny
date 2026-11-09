@@ -1150,7 +1150,189 @@ WP-VIDEO-CONTINUATION-02. Режим — MVP без GPU-рендеров. **Ми
    `0…2147483647`, пусто = авто) и отображение seed/версии промпта в уведомлении о
    постановке; в панели «Продолжить из видео» — ссылка на origin-шот, если он известен.
 
+### 4.25. Stage 1: локальная auth-граница, project-scope и однозначный выбор шотов (WP-MARY-STUDIO-MASTER-REMEDIATION-05)
+
+Основание: `docs/WP_MARY_STUDIO_MASTER_REMEDIATION_PLAN_05.md` (ЭТАП 1, S-01/S-02/S-03/S-07/S-09/M-02/U-06/T-08),
+`docs/REPORTS/WP_MARY_STUDIO_FULL_AUDIT_04_REPORT.md`. **Миграций нет**; исторические
+записи, approved assets и 197 отсутствующих `project_audio` не переписываются.
+
+1. **Схема auth (вариант A).** Пользовательский API защищён `MARY_API_TOKEN`
+   (env или файл `~/.mary-studio/api-token`, права 0600). Пользовательский токен обязателен:
+   пустой/слабый (`<16` символов, `change-me`) останавливает создание приложения.
+   Worker API имеет отдельный `MARY_WORKER_TOKEN` (env или
+   `~/.mary-studio/worker-token`); пустой worker-токен отключает worker API (503),
+   совпадение пользовательского и worker-токена запрещено. `mary.sh start`
+   генерирует оба файла через `secrets.token_urlsafe(32)` и не печатает значения.
+2. **Браузерная граница.** Vite dev-proxy добавляет `X-Mary-Token` к `/api/*`,
+   поэтому токен не попадает в JS/URL. `POST /api/session` при валидном header
+   ставит HttpOnly `SameSite=Strict` cookie с HMAC-подписью (TTL 12 ч, path `/api`);
+   cookie нужна для `<img>`/`<video>`, которые не умеют кастомные заголовки.
+   `DELETE /api/session` очищает cookie. Для статической раздачи UI без Vite
+   reverse proxy должен инжектить header или использовать cookie — это остаточное
+   ограничение, зафиксированное в отчёте Stage 1.
+3. **Host/Origin/CSRF.** `SecurityMiddleware` проверяет `Host` по allowlist
+   (`127.0.0.1`, `localhost`, конфигурируемо), `Origin` по allowlist
+   (`http://127.0.0.1:5173`, `http://localhost:5173`) и `Sec-Fetch-Site` для
+   state-changing запросов. Все `/api/*`, кроме `/api/health`, `/api/version`,
+   `/docs`/`/openapi.json` и `/api/worker/*`, требуют пользовательский токен/cookie;
+   worker-роуты проверяют свой токен. Non-ASCII токен даёт 401, не 500.
+4. **Project-scope.** `ReferenceOut` аддитивно получил `project_id`. Approve/reject/
+   patch референса принимают необязательный `project_id` и возвращают 404 при
+   несовпадении; UI передаёт его. `POST /api/projects/{id}/exports` и
+   `POST /api/projects/{id}/audio` проверяют, что аудио-артефакт не принадлежит
+   другому проекту (бесхозный upload разрешён). `GET /api/jobs` и `GET
+   /api/jobs/{id}` принимают необязательный `project_id`; без него чтение остаётся
+   совместимым, поэтому read-scope по jobs — частичный (остаточный риск).
+5. **Однозначный выбор шотов.** `POST /api/projects/{id}/series/runs` принимает
+   предпочтительный `shot_ids` (явные UUID в проекте). `shot_orders` сохранён для
+   совместимости, но при повторяющемся `sequence_no` в нескольких сценах даёт 422
+   `ambiguous_shot_orders`; дубликаты — 422, неизвестные/чужие ID — 422/404,
+   `IntegrityError` — 409. UI показывает `Сцена N · шот M` и отправляет `shot_ids`.
+6. **Fail-closed перед claim (M-02).** Worker перед claim проверяет state-файл
+   незавершённых prompt'ов и реальный `GET /queue`; busy/unknown/unfinished →
+   claim не выполняется (диагностический код, без нового `/prompt`). Singleton
+   `flock`-lock (`~/.mary-studio/ltx-worker.lock`) не допускает второй процесс
+   воркера на той же машине. `/history` сверяется через существующий `resume`/
+   `recover` при старте; глобальный `/interrupt` не используется.
+7. **Версия.** `GET /api/version` (публичный, без секретов) отдаёт `version`,
+   `build_sha` (git HEAD или `MARY_BUILD_SHA`), `dirty`, `started_at`. Живой backend
+   проверен после `mary.sh restart`: SHA `c7acd02…`, `dirty=true`.
+8. **Совместимость.** Старые клиенты обязаны передавать пользовательский токен;
+   дефолт `change-me` больше не работает. Схема БД, миграции, approved-записи и
+   исторические jobs/attempts не меняются. Тесты: backend 379, root 114, UI 10.
+
 ---
+
+### 4.26. STAGE 2 — worker reliability, memory safety & reproducibility
+
+**Дата:** 2026-11-09. **Область:** worker/thermal, job lifecycle, series payload,
+render-agent/UI. **Схема БД не менялась, миграций нет.** API расширен аддитивно.
+
+#### 4.26.1. Память и swap
+- `worker/memory.py` — чистый `MemoryMonitor`/`MemoryPolicy`; `worker/thermal.py`
+  использует его для admission, mid-render observation и post-render cooldown.
+  `Probes` читает `sysctl -n vm.swapusage`; при сбое `SwapReading.source != "sysctl"`,
+  admission fail-closed (`swap_unknown`); `MemoryReading.swap=None` остаётся
+  legacy/test-совместимым.
+- Пороги (defaults, **гипотеза**, настраиваются CLI/env `MARY_MEMORY_*`):
+  preview ≥ 6,5 GiB, full ≥ 8 GiB, swap free ≥ 1,5 GiB; watch/high/critical
+  available 4,0/2,5/0,7 GiB; swap free ratio 25/20/10 %; swap growth 1/4/8 ГиБ;
+  high/critical samples 2/3; recovery 2 samples; critical cooldown 1800 с.
+  `balanced` и `eco` требуют normal pressure и ≥ 8 ГиБ; `off` — без проверок.
+- Mid-render: watch/high/critical только фиксируются в telemetry/state/JSONL;
+  pressure 4 **не** вызывает SIGKILL. Critical/high блокируют новые claims и
+  серию; текущий prompt доигрывает. Recovery после L2/L3 — 2 нормальных
+  admission-наблюдения. Abort текущего prompt не реализован: для него нужна
+  отдельная согласованная политика/ownership (Stage 3+).
+- Telemetry attempt: `min_available_mb`, `max_pressure_level`, `peak_mem_mb`,
+  `swap_used_mb_start/peak/end`, `swap_free_mb_min`, `swap_growth_mb`,
+  `memory_level_max`, `memory_events`, `cooldown_s`, `trigger_reason`,
+  `memory_policy`. Исторические attempts не переписываются.
+- `GET /api/render-agent/status` отдаёт swap/level/reason/recovery; UI показывает
+  L1/L2/L3, swap и причину.
+
+#### 4.26.2. Job lifecycle
+- Статус `cancel_requested` добавлен в active/finalizable lease; `claim` guard
+  учитывает его как активный render. Heartbeat **не стирает** cancel signal.
+- `POST /api/jobs/{id}/cancel` (auth + optional `project_id`):
+  - `pending`/`retry_wait` → `cancelled` сразу, событие `failed` с
+    `cancelled=true` (новое имя события не вводилось: CHECK БД не расширялся);
+  - `leased`/`running` → `cancel_requested`, событие `progress`; worker видит
+    статус в heartbeat, прекращает polling и вызывает `fail(cancelled_by_user)`;
+  - **глобальный ComfyUI `/interrupt` не вызывается**; prompt может доиграть,
+    новый prompt блокируется preclaim `/queue`; повторный cancel идемпотентен.
+- `POST /api/jobs/{id}/retry` — только `failed`/`cancelled`/`lease_expired`,
+  `attempts < max_attempts`; переводит ту же job в `retry_wait`, не создаёт
+  новый job/prompt; для `lease_expired` закрывает осиротевший running-attempt
+  с `recovered_by_retry=true`. Событие `resumed`.
+- `lease_expired`: attempt сохраняется для WP-M4 recovery тем же `worker_name`;
+  фоновый reaper (lifespan, интервал 60 с, `MARY_*` настройки) после grace
+  (default 600 с) закрывает unrecovered attempt (`lease_expired_unrecovered`).
+  `lease_expired` больше не polling-статус UI: показывается recovery_required и
+  retry. Cancel vs complete: complete выигрывает, если артефакт уже готов;
+  cancel после completed → 409.
+- Fault-injection tests: cancel pending/running/twice, cancel vs complete,
+  retry failed/lease_expired/exhausted, project-scope, lease expiry + grace reaper,
+  missing prompt, worker cancel heartbeat, series pending claim deadlock.
+
+#### 4.26.3. Immutable render payload и серии
+- `build_render_payload()` — единый builder для `POST /api/shots/{id}/render` и
+  `POST /api/worker/series/next`: prompt/revision id/version/hash, start image id
+  + sha256, origin/target/continuation, seed, frames/fps, shot_key, `provenance`
+  (`snapshot_v1`), `queued_at`, series ids.
+- Seed: явный 0…2^31−1; если не задан, сервер генерирует и сохраняет; seed 0
+  валиден. `frames`/`fps` фиксируются в payload; claim читает snapshot, не
+  текущую ревизию. Missing prompt/start frame → 409 **до** создания job.
+- Legacy jobs без snapshot: claim fallback к последней motion-ревизии и
+  `parameters.provenance='legacy_fallback'` (или `legacy_no_prompt`); новые job
+  всегда `snapshot_v1`.
+- Idempotency: тот же ключ + другой `seed`/`preview` → 409
+  `idempotency_key_conflict` (вместо тихого возврата чужого payload).
+- Series: `series_next` использует builder; повторный `series/next` не создаёт
+  новый job. Worker `_series_loop` при `running`/`busy` + pending job делает
+  ограниченный claim (10 попыток), затем информативный exit 1 — deadlock
+  устранён.
+
+#### 4.26.4. UI
+- `JobProgress`: cancel/retry только в допустимых состояниях, подтверждение
+  опасных действий, `lease_until`, `error_code`, recovery hint; `lease_expired`
+  не polling-статус.
+- `SeriesRunPage`: «Остановить после текущего» и «Отменить прогон» явно
+  означают, что ComfyUI prompt не прерывается; отдельное подтверждение.
+- Attempt metadata показывает provenance/preset/thermal/swap/peak; `cfg_scale`
+  помечен как провенанс, а не рабочий рычаг distilled LTX.
+- Pure `ui/src/jobState.ts` + 4 node-теста покрывают polling/abort/retry.
+
+**Проверки:** backend 390, root 124, UI 14, build PASS; `alembic check` — no new
+operations; production DB/storage/approved не менялись. Live ComfyUI/GPU
+acceptance — NOT VERIFIED (ComfyUI не запускался).
+
+
+### 4.27. STAGE 3 — product completion, CPU E2E и continuation feasibility
+
+**Дата:** 2026-11-09. **Схема БД и миграции не менялись.** API расширен аддитивно.
+
+#### 4.27.1. Lifecycle
+- `POST /api/projects`, `PATCH /api/projects/{id}`; `POST /api/projects/{id}/characters`,
+  `PATCH /api/characters/{id}` (slug уникален в проекте, авто-slug).
+- `PATCH /api/scenes/{id}`, `PATCH /api/shots/{id}` (sequence/frames/fps; явные
+  duration/fps без скрытого 73 по умолчанию).
+- `GET/POST /api/shots/{id}/prompts`: версии motion-промпта, `current_prompt_revision_id`,
+  пустой промпт → 422. `ShotDetail` получил `prompt_revisions`, `current_prompt`,
+  `render_ready`, `render_blockers` (`missing_prompt`/`missing_start_frame`).
+- Старые проекты/ID/approvals не переписываются; backfill нет.
+
+#### 4.27.2. Export/audio
+- `ExportCreate.fps_policy ∈ {24,30,source}`; `source` берёт `native_fps` первого
+  клипа, fallback 24; metadata хранит `fps_policy`/`source_fps`.
+- `assemble_export/build_command(..., fps=)`; исходные MP4 не изменяются.
+- UI: выбор FPS, проектного аудиотрека или загруженной дорожки.
+
+#### 4.27.3. Security/review
+- `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+  `Referrer-Policy: no-referrer` на всех ответах.
+- `approve/reject` берут row lock шота (concurrency).
+- Experimental mouth attempts (`mode`/`engine` mouth/viseme) → 409
+  `experimental_cannot_be_approved`; reject разрешён.
+- MIME/limits/streaming upload уже были; project-scope audio сохраняет legacy
+  unscoped (ограничение).
+
+#### 4.27.4. UI/ops
+- `#/projects` (create/rename), создание/редактирование персонажа, сцена/шот с
+  frames/fps, prompt editor/history, `#/jobs` очередь/история, export FPS/audio.
+- `ErrorBoundary`, глобальный 15 s timeout, confirm для reject/replace approved,
+  recovery/cancel/retry из Stage 2. Браузерный E2E (Playwright) не запускался.
+
+#### 4.27.5. E2E/continuation
+- CPU E2E `backend/tests/test_stage3_e2e.py`: prompt → keyframe → mock worker →
+  approve → export 30/source; без ComfyUI/GPU. Playwright — NOT VERIFIED.
+- `backend/app/continuation_metrics.py` (`seam_mask_v1`): true seam last-source-frame ↔
+  frame0, area/centroid/bbox/border/confidence/limitations, configurable thresholds,
+  `visual_acceptance_required=true`; сохранение версии алгоритма.
+- Feasibility `docs/REPORTS/WP_MARY_STUDIO_STAGE_3_CONTINUATION_FEASIBILITY.md`:
+  True Extend vs multi-image/end-frame; **решение архитектуры не принято**.
+  Правка `runtime/ComfyUI/custom_nodes/**` и GPU preview требуют отдельного GO.
+- Тесты: backend 399, root 124, UI 14, build PASS; alembic `0011`, no new operations.
 
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
@@ -1259,3 +1441,5 @@ WP-VIDEO-CONTINUATION-02. Режим — MVP без GPU-рендеров. **Ми
 | 2026-11-05 | §4.22: заморозка анимации рта и статус lip sync (WP-STABILIZE-01) — сборка B (`viseme_frame_blend_v1`) отклонена как производственный результат без переписывания БД, все три движка рта переведены в experimental, Rhubarb — только диагностический источник таймингов, lip sync остаётся unavailable (`SELECTED_ENGINE = None`), аудиоинфраструктура остаётся production; зафиксировано отсутствие эндпоинта отмены отдельной job |
 | 2026-11-09 | §4.23: продолжение из видео (WP-VIDEO-CONTINUATION-02) — импорт MP4 к шоту (`artifacts.source='upload'`, immutable, дедуп по sha256 с переиспользованием blob), извлечение первого/последнего/по-времени кадра (`reference_assets(role='continuation_frame')`, scope из БД, таймаут FFmpeg, VFR), провенанс `continuation` в keyframe-attempt → `jobs.payload` → `inputs.continuation` → `render_attempts.parameters`, read-only диагностика стыка (`awaiting_render` без чисел), UI-панель «Продолжить из видео»; миграций нет, GPU-рендеры не запускались |
 | 2026-11-09 | §4.24: стабилизация MVP продолжения (WP-VIDEO-CONTINUATION-03) — снапшот промпта в `jobs.payload` и `render_attempts.prompt_revision_id`, необязательный `seed` в API/payload/attempt/UI, origin/target провенанс с серверной сверкой sha256 (`origin_shot_mismatch` 422, `continuation_provenance_mismatch` 409), наследование `origin_shot_id` из исходника в кадр; миграций и backfill нет, GPU-preview не запускался (этап D остановлен по питанию/LPM) |
+| 2026-11-09 | §4.26: STAGE 2 — memory/swap monitor и admission без SIGKILL, job cancel/retry/reaper (`cancel_requested`, идемпотентные действия, no `/interrupt`), immutable render payload/seed/series deadlock, UI recovery/cancel/retry и thermal/swap metadata; схема БД и миграции не менялись |
+| 2026-11-09 | §4.27: STAGE 3 — lifecycle проектов/персонажей/сцен/шотов/промптов, 24/30/source FPS export, security headers, experimental approval guard, job history/ErrorBoundary, CPU E2E, seam metrics и continuation feasibility; без миграций/GPU |

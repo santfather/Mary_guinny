@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 
 import { api } from "../api/client";
-import type { ExportResult } from "../api/types";
+import type { ExportResult, ProjectAudio } from "../api/types";
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
 
@@ -58,6 +58,8 @@ export function ExportPage({ projectId }: { projectId: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
+  const [fpsPolicy, setFpsPolicy] = useState<"24" | "30" | "source">("24");
+  const [projectTrack, setProjectTrack] = useState<ProjectAudio | null>(null);
 
   const data = candidates.state.status === "ready" ? candidates.state.data : [];
 
@@ -66,6 +68,11 @@ export function ExportPage({ projectId }: { projectId: string }) {
     setSelected([]);
     setAudio(null);
     setResult(null);
+    setProjectTrack(null);
+    api.projectAudio(projectId).then(
+      (track) => setProjectTrack(track),
+      () => setProjectTrack(null),
+    );
   }, [projectId]);
 
   useEffect(() => {
@@ -108,6 +115,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
       const created = await api.createExport(projectId, {
         clips,
         audio_artifact_id: audio?.id,
+        fps_policy: fpsPolicy,
       });
       setResult(created);
       exportsList.reload();
@@ -142,7 +150,8 @@ export function ExportPage({ projectId }: { projectId: string }) {
         <div>
           <h1>Сборка</h1>
           <p className="muted">
-            Вертикальный MP4 1080×1920, 24 fps из утверждённых дублей. Исходные ролики
+            Вертикальный MP4 1080×1920 из утверждённых дублей. FPS выбирается явно:
+            24, 30 или source (native FPS первого клипа, fallback 24). Исходные ролики
             не изменяются; каждый клип вписывается в кадр без растяжения.
           </p>
         </div>
@@ -150,7 +159,15 @@ export function ExportPage({ projectId }: { projectId: string }) {
 
       <section className="panel">
         <div className="panel__head">
-          <h2>Клипы</h2>
+          <h2>FPS и клипы</h2>
+          <label className="field field--inline">
+            <span>FPS</span>
+            <select value={fpsPolicy} onChange={(event) => setFpsPolicy(event.target.value as "24" | "30" | "source")}>
+              <option value="24">24</option>
+              <option value="30">30</option>
+              <option value="source">source (из клипа)</option>
+            </select>
+          </label>
           <span className="muted">
             выбрано {ordered.length} из {data.length}
           </span>
@@ -206,6 +223,15 @@ export function ExportPage({ projectId }: { projectId: string }) {
                 Убрать
               </button>
             </div>
+          )}
+          {projectTrack !== null && audio?.id !== projectTrack.artifact_id && (
+            <button
+              type="button"
+              className="button button--small"
+              onClick={() => setAudio({ id: projectTrack.artifact_id, name: "аудио проекта" })}
+            >
+              Использовать аудио проекта
+            </button>
           )}
         </div>
       </section>

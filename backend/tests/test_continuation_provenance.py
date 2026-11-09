@@ -89,6 +89,25 @@ def _promote_png_keyframe(api_client, shot_id, project_id, make_png_reference):
     promoted = api_client.post(
         f"/api/shots/{shot_id}/attempts/{attempt_id}/promote-keyframe"
     )
+    assert promoted.status_code == 200
+    connection = api_client.app.state.test_conn
+    exists = connection.execute(
+        text(
+            "SELECT 1 FROM prompt_revisions"
+            " WHERE shot_id = :id AND prompt_type = 'motion' LIMIT 1"
+        ),
+        {"id": shot_id},
+    ).scalar()
+    if not exists:
+        connection.execute(
+            text(
+                "INSERT INTO prompt_revisions"
+                " (shot_id, prompt_type, version, prompt, parameters_json)"
+                " VALUES (:id, 'motion', 1, 'test motion prompt',"
+                " CAST('{\"shot_key\": \"TEST-01\"}' AS jsonb))"
+            ),
+            {"id": shot_id},
+        )
     assert promoted.status_code == 200, promoted.text
     return keyframe.json()
 
@@ -157,7 +176,7 @@ def test_prompt_snapshot_is_frozen_between_queue_and_claim(
         text(
             "INSERT INTO prompt_revisions"
             " (shot_id, prompt_type, version, prompt, parameters_json)"
-            " VALUES (:shot_id, 'motion', 1, 'v1 prompt', CAST(:params AS jsonb))"
+            " VALUES (:shot_id, 'motion', 2, 'v1 prompt', CAST(:params AS jsonb))"
             " RETURNING id"
         ),
         {"shot_id": shot_id, "params": '{"shot_key": "NLB-01"}'},
@@ -169,7 +188,7 @@ def test_prompt_snapshot_is_frozen_between_queue_and_claim(
     payload = _job_payload(conn, job_id)
     assert payload["prompt"] == "v1 prompt"
     assert payload["prompt_revision_id"] == str(first)
-    assert payload["prompt_revision_version"] == 1
+    assert payload["prompt_revision_version"] == 2
     assert payload["prompt_sha256"] == hashlib.sha256(b"v1 prompt").hexdigest()
     assert payload["shot_key"] == "NLB-01"
 
@@ -178,7 +197,7 @@ def test_prompt_snapshot_is_frozen_between_queue_and_claim(
         text(
             "INSERT INTO prompt_revisions"
             " (shot_id, prompt_type, version, prompt)"
-            " VALUES (:shot_id, 'motion', 2, 'v2 prompt')"
+            " VALUES (:shot_id, 'motion', 3, 'v2 prompt')"
         ),
         {"shot_id": shot_id},
     )
@@ -204,7 +223,7 @@ def test_prompt_snapshot_is_frozen_between_queue_and_claim(
     parameters = attempt.parameters
     if isinstance(parameters, str):
         parameters = json.loads(parameters)
-    assert parameters["prompt_revision_version"] == 1
+    assert parameters["prompt_revision_version"] == 2
     assert parameters["prompt_sha256"] == hashlib.sha256(b"v1 prompt").hexdigest()
 
 
@@ -273,6 +292,24 @@ def test_seed_is_recorded_and_survives_completion(
     )
 
 
+def test_seed_zero_and_max_are_valid(
+    api_client, conn: Connection, project_id, shot_id, make_png_reference
+) -> None:
+    _promote_png_keyframe(api_client, shot_id, project_id, make_png_reference)
+    first = api_client.post(f"/api/shots/{shot_id}/render", json={"seed": 0})
+    assert first.status_code == 202
+    assert first.json()["seed"] == 0
+    assert _job_payload(conn, first.json()["job_id"])["seed"] == 0
+    assert api_client.post(f"/api/jobs/{first.json()['job_id']}/cancel").status_code == 200
+
+    second = api_client.post(
+        f"/api/shots/{shot_id}/render", json={"seed": 2**31 - 1}
+    )
+    assert second.status_code == 202
+    assert second.json()["seed"] == 2**31 - 1
+    assert _job_payload(conn, second.json()["job_id"])["seed"] == 2**31 - 1
+
+
 @pytest.mark.parametrize("seed", [-1, 2**31, "abc"])
 def test_seed_validation_rejects_out_of_range(
     api_client, project_id, shot_id, make_png_reference, seed
@@ -294,9 +331,13 @@ def test_seed_is_part_of_idempotent_queue(
     second = api_client.post(
         f"/api/shots/{shot_id}/render", json={"seed": 22}, headers=headers
     )
-    assert first.status_code == second.status_code == 202
-    assert first.json()["job_id"] == second.json()["job_id"]
-    assert first.json()["seed"] == second.json()["seed"] == 11
+    assert first.status_code == 202
+    # STAGE 2: тот же Idempotency-Key с другим payload — конфликт, не тихий
+    # возврат чужого seed.
+    assert second.status_code == 409
+    assert second.json()["detail"]["error"] == "idempotency_key_conflict"
+    assert second.json()["detail"]["field"] == "seed"
+    assert first.json()["seed"] == 11
     assert _job_payload(conn, first.json()["job_id"])["seed"] == 11
 
 
@@ -378,7 +419,7 @@ def test_keyframe_and_render_carry_origin_target_and_prompt_revision(
         text(
             "INSERT INTO prompt_revisions"
             " (shot_id, prompt_type, version, prompt)"
-            " VALUES (:shot_id, 'motion', 1, 'hold the close-up')"
+            " VALUES (:shot_id, 'motion', 2, 'hold the close-up')"
             " RETURNING id"
         ),
         {"shot_id": target_shot},
@@ -540,6 +581,14 @@ def test_render_gate_rejects_tampered_frame_and_source_sha(
 
     # source_sha256: исходник в artifacts не иммутабелен по UPDATE — проверяем
     # через штатный render-гейт.
+    conn.execute(
+        text(
+            "INSERT INTO prompt_revisions"
+            " (shot_id, prompt_type, version, prompt)"
+            " VALUES (:id, 'motion', 1, 'test motion prompt')"
+        ),
+        {"id": target_shot},
+    )
     conn.execute(
         text("UPDATE artifacts SET sha256 = :sha WHERE id = :id"),
         {"sha": "a" * 64, "id": source["artifact_id"]},

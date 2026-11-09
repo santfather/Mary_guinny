@@ -366,3 +366,13 @@
   `tests/test_mouth_animation.py` — 15 passed; `tests/test_viseme_blend.py` — 26 passed;
   корневой `python -m pytest tests` — 104 passed;
   `alembic check` — no new operations (после `0011_mouth_calibrations`); UI — `npm run build`.
+- 2026-11-09, Stage 1/2/3 (CPU-only, без миграций): приняты Stage 1 (auth/backup/project-scope)
+  и Stage 2 (memory/swap admission, cancel/retry/reaper, immutable series payload) с
+  задокументированным исключением случайного ComfyUI start (prompt/model не запускались).
+  Stage 3 добавил lifecycle проектов/персонажей/сцен/шотов/промптов, job history UI,
+  24/30/source FPS export, security headers, experimental mouth approval guard, CPU E2E
+  через mock worker, seam metrics и continuation feasibility. Playwright/browser E2E,
+  lint/coverage/CI и GPU acceptance — NOT VERIFIED. Актуальные отчёты:
+  `docs/REPORTS/WP_MARY_STUDIO_STAGE_{1,2,3}_*.md`, feasibility —
+  `WP_MARY_STUDIO_STAGE_3_CONTINUATION_FEASIBILITY.md`. Тесты: backend 399, root 124,
+  UI 14, build PASS; `alembic check` — no new operations.

@@ -9,8 +9,10 @@ import { AttemptsPage } from "./pages/AttemptsPage";
 import { CharacterDetailPage } from "./pages/CharacterDetailPage";
 import { CharacterListPage } from "./pages/CharacterListPage";
 import { ExportPage } from "./pages/ExportPage";
+import { JobsPage } from "./pages/JobsPage";
 import { LibraryDetailPage, LibraryListPage } from "./pages/LibraryPages";
 import { PlanPage } from "./pages/PlanPage";
+import { ProjectsPage } from "./pages/ProjectsPage";
 import { SeriesRunPage } from "./pages/SeriesRunPage";
 import { ShotDetailPage } from "./pages/ShotDetailPage";
 import { ShotsPage } from "./pages/ShotsPage";
@@ -21,10 +23,12 @@ export function App() {
 
   const list = projects.state.status === "ready" ? projects.state.data : [];
   const { project: active, selectProject } = useProjectSelection(route, list);
+  const inProjects = route.name === "projects";
   const inCharacters = route.name === "characters" || route.name === "character";
   const inShots = route.name === "shots" || route.name === "shot";
   const inAttempts = route.name === "attempts";
   const inExports = route.name === "exports";
+  const inJobs = route.name === "jobs";
   const inPlan = route.name === "plan";
   const libraryKind = libraryKindOf(route);
 
@@ -43,6 +47,18 @@ export function App() {
     }
     if (route.name === "series") {
       return <SeriesRunPage runId={route.id} />;
+    }
+    if (route.name === "projects") {
+      return (
+        <ProjectsPage
+          projects={list}
+          loading={projects.state.status === "loading"}
+          error={projects.state.status === "error" ? projects.state.error.message : null}
+          activeProjectId={active?.id ?? null}
+          onSelect={selectProject}
+          onReload={projects.reload}
+        />
+      );
     }
     if (projects.state.status === "loading") {
       return <StateView kind="loading" title="Загрузка проектов" />;
@@ -81,6 +97,9 @@ export function App() {
     if (route.name === "exports") {
       return <ExportPage projectId={active.id} />;
     }
+    if (route.name === "jobs") {
+      return <JobsPage projectId={active.id} />;
+    }
     if (route.name === "plan") {
       return <PlanPage projectId={active.id} />;
     }
@@ -114,6 +133,12 @@ export function App() {
         </div>
         <nav className="nav" aria-label="Разделы">
           <a
+            href="#/projects"
+            className={inProjects ? "nav__link nav__link--active" : "nav__link"}
+          >
+            Проекты
+          </a>
+          <a
             href="#/characters"
             className={inCharacters ? "nav__link nav__link--active" : "nav__link"}
           >
@@ -142,6 +167,12 @@ export function App() {
             className={inAttempts ? "nav__link nav__link--active" : "nav__link"}
           >
             Попытки
+          </a>
+          <a
+            href="#/jobs"
+            className={inJobs ? "nav__link nav__link--active" : "nav__link"}
+          >
+            Очередь
           </a>
           <a
             href="#/exports"

@@ -653,12 +653,13 @@ def test_generation_produces_reviewable_talking_preview(
     ).one()
     assert tuple(after_audio) == tuple(before_audio)
 
+    # STAGE 3: experimental mouth preview нельзя утверждать как production.
     approved = api_client.post(
         f"/api/shots/{shot_id}/attempts/{payload['attempt_id']}/approve"
     )
-    assert approved.status_code == 200
-    assert approved.json()["approved_attempt_id"] == payload["attempt_id"]
-    assert approved.json()["status"] == "approved"
+    assert approved.status_code == 409
+    assert approved.json()["detail"]["error"] == "experimental_cannot_be_approved"
+    assert api_client.get(f"/api/shots/{shot_id}").json()["approved_attempt_id"] is None
 
     rejected = api_client.post(
         f"/api/shots/{shot_id}/attempts/{payload['attempt_id']}/reject"

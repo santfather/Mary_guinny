@@ -154,6 +154,14 @@ class StubApi:
         return [call[1] for call in self.calls if call[0] == "heartbeat"]
 
 
+class CancelApi(StubApi):
+    def heartbeat(self, job_id, worker_name, *, progress=None, stage=None, lease_seconds=60):
+        super().heartbeat(
+            job_id, worker_name, progress=progress, stage=stage, lease_seconds=lease_seconds
+        )
+        return {"status": "cancel_requested"}
+
+
 def _node_inputs(workflow: dict, class_type: str) -> dict:
     return next(
         node["inputs"] for node in workflow.values() if node.get("class_type") == class_type
@@ -238,6 +246,20 @@ def test_process_one_renders_and_completes() -> None:
     assert parameters["num_frames"] == 193
     assert parameters["cfg_scale"] == pytest.approx(3.0)
     assert parameters["workflow_snapshot"] == comfy.queued
+
+
+def test_process_one_handles_cancel_signal_without_interrupt() -> None:
+    api = CancelApi()
+    result = ltx_worker.process_one(api, _job(), "ltx-1", comfy=FakeComfy())
+
+    assert result["status"] == "failed"
+    assert (
+        "fail",
+        "cancelled_by_user",
+        False,
+        "cancel requested by user; ComfyUI prompt is not interrupted",
+    ) in api.calls
+    assert not any(call[0] == "complete" for call in api.calls)
 
 
 def test_process_one_requires_start_image() -> None:
@@ -595,6 +617,60 @@ def test_series_loop_once_processes_single_job(monkeypatch) -> None:
     assert len(api.next_calls) == 1
 
 
+def test_series_loop_claims_pending_job_when_server_reports_running(
+    monkeypatch,
+) -> None:
+    """STAGE 2: running + pending не должен зависать без claim."""
+
+    processed: list[str] = []
+    _stub_render(monkeypatch, processed)
+    api = SeriesApi(
+        [
+            {
+                "status": "running",
+                "order": 1,
+                "job_id": "job-1",
+                "job_status": "pending",
+                "run_id": "run-1",
+            },
+            {"status": "completed", "job_id": None, "counts": {}},
+        ]
+    )
+
+    code = ltx_worker._series_loop(api, _series_args(), ltx_worker.RenderSettings())
+
+    assert code == 0
+    assert processed == ["job-1"]
+    assert api.claims == 1
+    assert len(api.next_calls) == 2
+
+
+def test_series_loop_pending_claim_failure_is_bounded(monkeypatch, capsys) -> None:
+    processed: list[str] = []
+    _stub_render(monkeypatch, processed)
+    replies = [
+        {
+            "status": "running",
+            "order": 1,
+            "job_id": "job-1",
+            "job_status": "pending",
+            "run_id": "run-1",
+        }
+    ] * 10
+    api = SeriesApi(replies)
+
+    def _none(*args, **kwargs):
+        api.claims += 1
+        return None
+
+    monkeypatch.setattr(api, "claim", _none)
+    code = ltx_worker._series_loop(api, _series_args(), ltx_worker.RenderSettings())
+
+    assert code == 1
+    assert processed == []
+    assert "manual recovery required" in capsys.readouterr().err
+
+
 def test_series_loop_warns_when_claim_returns_other_job(monkeypatch, capsys) -> None:
     processed: list[str] = []
     _stub_render(monkeypatch, processed)
@@ -918,3 +994,119 @@ def test_process_one_production_has_no_preview_flag() -> None:
     complete = next(call[1] for call in api.calls if call[0] == "complete")
     assert "preview" not in complete["parameters"]
 
+
+
+# --- STAGE 1: fail-closed preclaim + singleton (M-02) -----------------------
+
+
+class _QueueComfy:
+    def __init__(self, payload=None, *, error: Exception | None = None) -> None:
+        self.payload = payload if payload is not None else {"queue_running": [], "queue_pending": []}
+        self.error = error
+
+    async def get_queue(self, *, timeout: float = 10.0) -> dict:
+        if self.error is not None:
+            raise self.error
+        return self.payload
+
+
+def test_preclaim_allows_empty_queue(tmp_path) -> None:
+    settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
+    assert ltx_worker._preclaim_allowed(settings, comfy=_QueueComfy()) == (
+        True,
+        "comfy_idle",
+    )
+
+
+def test_preclaim_denies_busy_queue(tmp_path) -> None:
+    settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
+    comfy = _QueueComfy({"queue_running": [[1, "prompt-1"]], "queue_pending": []})
+    assert ltx_worker._preclaim_allowed(settings, comfy=comfy) == (
+        False,
+        "comfy_busy",
+    )
+
+
+def test_preclaim_denies_unknown_queue(tmp_path) -> None:
+    settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
+    assert ltx_worker._preclaim_allowed(
+        settings, comfy=_QueueComfy(error=ValueError("down"))
+    ) == (False, "comfy_unknown")
+
+
+def test_preclaim_denies_malformed_queue(tmp_path) -> None:
+    settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
+    assert ltx_worker._preclaim_allowed(
+        settings, comfy=_QueueComfy(payload=[])
+    ) == (False, "comfy_unknown")
+
+
+def test_preclaim_denies_network_timeout(tmp_path) -> None:
+    settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
+    assert ltx_worker._preclaim_allowed(
+        settings, comfy=_QueueComfy(error=TimeoutError("slow"))
+    ) == (False, "comfy_unknown")
+
+
+def test_preclaim_denies_unfinished_state(tmp_path) -> None:
+    state = tmp_path / "state.json"
+    state.write_text('{"job-1": {"prompt_id": "p-1"}}', encoding="utf-8")
+    settings = ltx_worker.RenderSettings(state_path=state)
+    assert ltx_worker._preclaim_allowed(settings, comfy=_QueueComfy()) == (
+        False,
+        "unfinished_prompt",
+    )
+
+
+def test_job_loop_preclaim_blocks_claim() -> None:
+    api = SeriesApi([])
+    code = ltx_worker._job_loop(
+        api,
+        _series_args(once=True),
+        ltx_worker.RenderSettings(),
+        preclaim=lambda: (False, "comfy_busy"),
+    )
+    assert code == 1
+    assert api.claims == 0
+
+
+def test_job_loop_preclaim_allows_claim(monkeypatch) -> None:
+    processed: list[str] = []
+    _stub_render(monkeypatch, processed)
+    api = SeriesApi([])
+    code = ltx_worker._job_loop(
+        api,
+        _series_args(once=True),
+        ltx_worker.RenderSettings(),
+        preclaim=lambda: (True, "comfy_idle"),
+    )
+    assert code == 0
+    assert api.claims == 1
+    assert processed == ["job-1"]
+
+
+def test_series_loop_preclaim_blocks_before_next() -> None:
+    api = SeriesApi([{"status": "queued", "order": 1, "job_id": "job-1"}])
+    code = ltx_worker._series_loop(
+        api,
+        _series_args(once=True),
+        ltx_worker.RenderSettings(),
+        preclaim=lambda: (False, "comfy_unknown"),
+    )
+    assert code == 1
+    assert api.next_calls == []
+    assert api.claims == 0
+
+
+def test_worker_lock_is_exclusive(tmp_path) -> None:
+    path = tmp_path / "worker.lock"
+    first = ltx_worker.WorkerLock(path)
+    first.acquire()
+    try:
+        with pytest.raises(ltx_worker.WorkerLockError):
+            ltx_worker.WorkerLock(path).acquire()
+    finally:
+        first.release()
+    second = ltx_worker.WorkerLock(path)
+    second.acquire()
+    second.release()

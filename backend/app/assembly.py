@@ -116,13 +116,13 @@ def prepare_clip(
     )
 
 
-def _video_filter(index: int, clip: ClipSource) -> str:
+def _video_filter(index: int, clip: ClipSource, fps: int = TARGET_FPS) -> str:
     return (
         f"[{index}:v]trim=start={clip.trim_start_s:.3f}:end={clip.trim_end_s:.3f},"
         "setpts=PTS-STARTPTS,"
         f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=decrease,"
         f"pad={TARGET_WIDTH}:{TARGET_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,"
-        f"setsar=1,fps={TARGET_FPS},format=yuv420p[v{index}]"
+        f"setsar=1,fps={fps},format=yuv420p[v{index}]"
     )
 
 
@@ -142,7 +142,11 @@ def _audio_filter(index: int, clip: ClipSource) -> str:
 
 
 def build_command(
-    clips: list[ClipSource], audio_path: Path | None, output_path: Path
+    clips: list[ClipSource],
+    audio_path: Path | None,
+    output_path: Path,
+    *,
+    fps: int = TARGET_FPS,
 ) -> list[str]:
     """Команда ffmpeg: нормализация клипов, concat, опциональная замена звука."""
 
@@ -154,7 +158,7 @@ def build_command(
 
     filters: list[str] = []
     for index, clip in enumerate(clips):
-        filters.append(_video_filter(index, clip))
+        filters.append(_video_filter(index, clip, fps))
         if audio_path is None:
             filters.append(_audio_filter(index, clip))
     if audio_path is None:
@@ -195,7 +199,11 @@ def build_command(
 
 
 def assemble_export(
-    clips: list[ClipSource], audio_path: Path | None, output_path: Path
+    clips: list[ClipSource],
+    audio_path: Path | None,
+    output_path: Path,
+    *,
+    fps: int = TARGET_FPS,
 ) -> Mp4Info:
     """Собирает MP4 и проверяет результат; исходники не изменяются."""
 
@@ -204,7 +212,7 @@ def assemble_export(
     if audio_path is not None and not audio_path.is_file():
         raise AssemblyError("missing_audio", "аудиофайл не найден")
 
-    command = build_command(clips, audio_path, output_path)
+    command = build_command(clips, audio_path, output_path, fps=fps)
     try:
         result = subprocess.run(
             command, capture_output=True, text=True, timeout=EXPORT_TIMEOUT_S
