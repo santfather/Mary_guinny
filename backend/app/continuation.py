@@ -310,7 +310,12 @@ def sample_frames(
     duration_s: float,
     size: int = METRIC_SIZE,
 ) -> list[Path]:
-    """Равномерно выбранные кадры клипа (для внутриклипового baseline)."""
+    """Равномерно выбранные кадры клипа (для внутриклипового baseline).
+
+    Первый кадр — ровно input frame 0: фильтр `fps` его не гарантирует (на
+    24 fps он начинает с кадра 3, t = 0.125 s), а стык продолжения меряется
+    именно по первому кадру клипа.
+    """
 
     if count < 2:
         raise ContinuationError("invalid_sample_count", "нужно не меньше двух кадров")
@@ -318,33 +323,58 @@ def sample_frames(
     directory.mkdir(parents=True, exist_ok=True)
     rate = max(count / max(duration_s, 1e-3), 0.001)
     pattern = directory / "frame_%03d.png"
+    common = [
+        ffmpeg,
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-i",
+        str(video),
+        "-map",
+        "0:v:0",
+    ]
+    commands = [
+        common
+        + [
+            "-vf",
+            f"scale={size}:{size}",
+            "-frames:v",
+            "1",
+            "-start_number",
+            "0",
+            "-c:v",
+            "png",
+            "-f",
+            "image2",
+            str(pattern),
+        ],
+        common
+        + [
+            "-vf",
+            f"fps={rate:.6f},select=gt(n\\,0),scale={size}:{size}",
+            "-fps_mode",
+            "passthrough",
+            "-frames:v",
+            str(count - 1),
+            "-start_number",
+            "1",
+            "-c:v",
+            "png",
+            "-f",
+            "image2",
+            str(pattern),
+        ],
+    ]
     try:
-        subprocess.run(
-            [
-                ffmpeg,
-                "-nostdin",
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-y",
-                "-i",
-                str(video),
-                "-map",
-                "0:v:0",
-                "-vf",
-                f"fps={rate:.6f},scale={size}:{size}",
-                "-frames:v",
-                str(count),
-                "-c:v",
-                "png",
-                "-f",
-                "image2",
-                str(pattern),
-            ],
-            check=True,
-            capture_output=True,
-            timeout=FFMPEG_TIMEOUT_S,
-        )
+        for command in commands:
+            subprocess.run(
+                command,
+                check=True,
+                capture_output=True,
+                timeout=FFMPEG_TIMEOUT_S,
+            )
     except subprocess.TimeoutExpired as error:
         raise ContinuationError(
             "ffmpeg_timeout", "ffmpeg не успел выбрать кадры клипа"

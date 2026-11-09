@@ -81,6 +81,40 @@ def _make_mp4(
     return target.read_bytes()
 
 
+def _make_mp4_black_first_frame(target: Path) -> bytes:
+    """Один чёрный кадр и белые после него: видно, какой кадр взят первым."""
+
+    command = [
+        _ffmpeg(),
+        "-nostdin",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=black:size=64x64:rate=24:duration=0.041667",
+        "-f",
+        "lavfi",
+        "-i",
+        "color=white:size=64x64:rate=24:duration=1.958333",
+        "-filter_complex",
+        "[0:v][1:v]concat=n=2:v=1:a=0",
+        "-c:v",
+        "libx264",
+        "-pix_fmt",
+        "yuv420p",
+        "-preset",
+        "ultrafast",
+        "-movflags",
+        "+faststart",
+        str(target),
+    ]
+    subprocess.run(command, check=True, capture_output=True)
+    return target.read_bytes()
+
+
 def _png() -> bytes:
     buffer = io.BytesIO()
     Image.new("RGB", (8, 8), (10, 20, 30)).save(buffer, format="PNG")
@@ -182,6 +216,24 @@ def test_compare_images_and_baseline_sampling(tmp_path: Path) -> None:
     assert len(frames) == 6
     with pytest.raises(ContinuationError):
         sample_frames(source, tmp_path / "single", count=1, duration_s=2.0)
+
+
+def test_sample_frames_starts_with_frame_zero(tmp_path: Path) -> None:
+    """Первый сэмпл — input frame 0, а не кадр 3, с которого начинает `fps`."""
+
+    source = tmp_path / "clip.mp4"
+    _make_mp4_black_first_frame(source)
+
+    frames = sample_frames(source, tmp_path / "frames", count=6, duration_s=2.0)
+    assert len(frames) == 6
+
+    exact_first = tmp_path / "exact_first.png"
+    exact_third = tmp_path / "exact_third.png"
+    extract_frame(source, exact_first, position="first")
+    extract_frame(source, exact_third, position="time_s", time_s=3 / 24)
+
+    assert compare_images(frames[0], exact_first).ssim > 0.99
+    assert compare_images(frames[0], exact_third).mean_abs_diff > 0.5
 
 
 def test_probe_video_and_last_frame_handle_vfr(tmp_path: Path) -> None:
