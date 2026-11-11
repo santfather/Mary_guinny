@@ -7,7 +7,6 @@ UI показывает этап и прогресс без SSE.
 from __future__ import annotations
 
 import uuid
-from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import or_, select
@@ -231,8 +230,7 @@ def list_job_events(
     job = session.get(Job, job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="job not found")
-    if project_id is not None and _job_project_id(session, job) != project_id:
-        raise HTTPException(status_code=404, detail="job not found")
+    _require_job_scope(session, job, project_id)
     events = list(
         session.scalars(
             select(Event)

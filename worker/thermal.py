@@ -27,7 +27,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 from memory import (  # noqa: E402 - worker/ на sys.path
-    GIB,
     LEVEL_NAMES,
     MemoryAlert,
     MemoryMonitor,

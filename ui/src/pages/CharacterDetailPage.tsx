@@ -19,6 +19,7 @@ import {
   canRejectReference,
   kindLabel,
 } from "../labels";
+import { errorMessage } from "../errorMessage";
 
 const SOURCE_LABELS: Record<string, string> = {
   manual: "вручную",
@@ -100,7 +101,7 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
       });
       library.reload();
     } catch (error) {
-      setEditError(error instanceof Error ? error.message : String(error));
+      setEditError(errorMessage(error));
     } finally {
       setEditBusy(false);
     }
@@ -119,7 +120,7 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
       references.reload();
       library.reload();
     } catch (error) {
-      setVoiceError(error instanceof Error ? error.message : String(error));
+      setVoiceError(errorMessage(error));
     } finally {
       setVoiceBusy(false);
     }

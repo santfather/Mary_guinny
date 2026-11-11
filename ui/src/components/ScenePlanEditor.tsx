@@ -18,6 +18,7 @@ import {
   planSourceLabel,
   referenceKindLabel,
 } from "../labels";
+import { errorMessage } from "../errorMessage";
 
 const ROLES: PlanRole[] = ["character", "location", "prop", "style", "storyboard"];
 const FRAMINGS: CameraFraming[] = ["wide", "medium", "close_up", "other"];
@@ -267,7 +268,7 @@ export function ScenePlanEditor({
             : "Собран детерминированный план без vision.",
       );
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }
@@ -286,7 +287,7 @@ export function ScenePlanEditor({
           : await api.updateScenePlan(shotId, plan.revision, write);
       onSaved(saved);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }

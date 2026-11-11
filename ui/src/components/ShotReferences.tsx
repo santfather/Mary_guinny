@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import type { ReferenceAsset, ShotReference } from "../api/types";
 import { purposeLabel, referenceKindLabel } from "../labels";
 import { StatusBadge } from "./StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 const PURPOSES = ["character", "location", "prop", "style", "other"] as const;
 
@@ -29,7 +30,7 @@ export function ShotReferences({ shotId, links, assets, onChanged }: ShotReferen
       await action();
       onChanged();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

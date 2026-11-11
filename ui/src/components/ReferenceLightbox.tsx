@@ -4,6 +4,7 @@ import type { ReferenceAsset } from "../api/types";
 import { canApproveReference, canRejectReference, poseLabel, viewLabel } from "../labels";
 import { AlphaBadge } from "./AlphaBadge";
 import { StatusBadge } from "./StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 interface ReferenceLightboxProps {
   asset: ReferenceAsset;
@@ -45,7 +46,7 @@ export function ReferenceLightbox({
     try {
       await onMultiViewChange(asset, checked);
     } catch (error) {
-      setMultiViewError(error instanceof Error ? error.message : String(error));
+      setMultiViewError(errorMessage(error));
     } finally {
       setMultiViewBusy(false);
     }

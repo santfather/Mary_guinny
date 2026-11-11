@@ -124,16 +124,25 @@ def evaluate_seam(
     border = float(metrics.get("border_ratio") or 0.0)
     center_offset = metrics.get("center_offset")
     confidence = str(metrics.get("confidence") or "low")
+    centroid_ok = False
+    if isinstance(centroid, list) and len(centroid) == 2:
+        centroid_ok = all(
+            abs(float(value) - 0.5) <= thresholds.centroid_max for value in centroid
+        )
+    confidence_ok = (
+        confidence == "high"
+        or (confidence == "medium" and thresholds.min_confidence in ("medium", "low"))
+        or (confidence == "low" and thresholds.min_confidence == "low")
+    )
     checks = {
         "area_in_range": thresholds.area_min <= area <= thresholds.area_max,
         "border_ok": border <= thresholds.border_max,
         "center_offset_ok": (
             center_offset is not None and float(center_offset) <= thresholds.center_offset_max
         ),
-        "confidence_ok": confidence in ("medium", "high"),
+        "centroid_axis_ok": centroid_ok,
+        "confidence_ok": confidence_ok,
     }
-    if centroid is None:
-        checks["centroid_present"] = False
     return {
         "passed": all(checks.values()),
         "checks": checks,

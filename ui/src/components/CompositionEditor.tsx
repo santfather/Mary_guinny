@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { api } from "../api/client";
 import type { Composition, ReferenceAsset } from "../api/types";
 import { referenceKindLabel } from "../labels";
+import { errorMessage } from "../errorMessage";
 
 interface LayerDraft {
   reference_asset_id: string;
@@ -122,7 +123,7 @@ export function CompositionEditor({
           : await api.updateComposition(shotId, composition.revision, body);
       onSaved(saved);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

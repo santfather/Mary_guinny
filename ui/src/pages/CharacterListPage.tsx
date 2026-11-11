@@ -6,6 +6,7 @@ import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
 import { kindLabel } from "../labels";
+import { errorMessage } from "../errorMessage";
 
 export function CharacterListPage({ projectId }: { projectId: string }) {
   const { state, reload } = useAsync(() => api.characters(projectId), [projectId]);
@@ -30,7 +31,7 @@ export function CharacterListPage({ projectId }: { projectId: string }) {
       setDescription("");
       reload();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

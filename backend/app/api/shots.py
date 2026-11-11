@@ -380,7 +380,7 @@ def _prompt_revisions(session: Session, shot: Shot) -> list[PromptRevision]:
     )
 
 
-def _current_prompt(session: Session, shot: Shot) -> PromptRevision | None:
+def current_motion_revision(session: Session, shot: Shot) -> PromptRevision | None:
     if shot.current_prompt_revision_id is not None:
         revision = session.get(PromptRevision, shot.current_prompt_revision_id)
         if revision is not None and revision.shot_id == shot.id:
@@ -388,12 +388,37 @@ def _current_prompt(session: Session, shot: Shot) -> PromptRevision | None:
     return _latest_motion_revision(session, shot.id)
 
 
-def _render_blockers(session: Session, shot: Shot) -> list[str]:
+def prompt_snapshot(
+    session: Session, shot: Shot
+) -> tuple[list[PromptRevision], PromptRevision | None]:
+    """Load prompt history once and select the current revision from it."""
+
+    revisions = _prompt_revisions(session, shot)
+    selected = next(
+        (
+            revision
+            for revision in revisions
+            if revision.id == shot.current_prompt_revision_id
+        ),
+        revisions[0] if revisions else None,
+    )
+    if selected is None and shot.current_prompt_revision_id is not None:
+        # Defensive compatibility for a malformed/non-motion current id.
+        selected = current_motion_revision(session, shot)
+    return revisions, selected
+
+
+def render_blockers(
+    session: Session,
+    shot: Shot,
+    *,
+    revision: PromptRevision | None = None,
+) -> list[str]:
     blockers: list[str] = []
     if shot.start_keyframe_artifact_id is None:
         blockers.append("missing_start_frame")
-    revision = _current_prompt(session, shot)
-    if revision is None or not revision.prompt.strip():
+    current = revision if revision is not None else current_motion_revision(session, shot)
+    if current is None or not current.prompt.strip():
         blockers.append("missing_prompt")
     return blockers
 
@@ -403,12 +428,12 @@ def list_prompts(
     shot_id: uuid.UUID, session: Session = Depends(get_session)
 ) -> list[PromptRevisionOut]:
     shot = require_shot(session, shot_id)
-    current = _current_prompt(session, shot)
+    revisions, current = prompt_snapshot(session, shot)
     return [
         PromptRevisionOut.from_revision(
             revision, current=current is not None and revision.id == current.id
         )
-        for revision in _prompt_revisions(session, shot)
+        for revision in revisions
     ]
 
 
@@ -460,9 +485,8 @@ def get_shot(shot_id: uuid.UUID, session: Session = Depends(get_session)) -> Sho
     shot = require_shot(session, shot_id)
     project_id = shot_project_id(session, shot)
     summary = ShotSummary.from_shot(shot, project_id)
-    current = _current_prompt(session, shot)
-    revisions = _prompt_revisions(session, shot)
-    blockers = _render_blockers(session, shot)
+    revisions, current = prompt_snapshot(session, shot)
+    blockers = render_blockers(session, shot, revision=current)
     return ShotDetail(
         **summary.model_dump(),
         references=reference_links(session, shot.id),
@@ -1153,7 +1177,7 @@ def build_render_payload(
             status_code=409,
             detail={"error": "missing_start_frame", "message": "start keyframe artifact is missing"},
         )
-    revision = _current_prompt(session, shot)
+    revision = current_motion_revision(session, shot)
     if revision is None or not revision.prompt.strip():
         raise HTTPException(
             status_code=409,

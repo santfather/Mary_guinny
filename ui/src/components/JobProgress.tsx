@@ -11,6 +11,7 @@ import {
 } from "../jobState";
 import { stageLabel, statusLabel } from "../labels";
 import { StatusBadge } from "./StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 const POLL_MS = 3000;
 
@@ -47,15 +48,19 @@ export function JobProgress({
   const [actionError, setActionError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const wasActive = useRef(false);
+  const requestId = useRef(0);
 
   const load = useCallback(() => {
+    const current = ++requestId.current;
     api.job(jobId).then(
       (data) => {
+        if (current !== requestId.current) return;
         setJob(data);
         setError(null);
       },
-      (failure: unknown) =>
-        setError(failure instanceof Error ? failure.message : String(failure)),
+      (failure: unknown) => {
+        if (current === requestId.current) setError(errorMessage(failure));
+      },
     );
   }, [jobId]);
 
@@ -63,6 +68,9 @@ export function JobProgress({
     setJob(null);
     wasActive.current = false;
     load();
+    return () => {
+      requestId.current += 1;
+    };
   }, [load]);
 
   const active = job !== null && isActiveJob(job.status);
@@ -94,7 +102,7 @@ export function JobProgress({
     try {
       setJob(await api.cancelJob(job.id, projectId));
     } catch (failure: unknown) {
-      setActionError(failure instanceof Error ? failure.message : String(failure));
+      setActionError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -110,7 +118,7 @@ export function JobProgress({
     try {
       setJob(await api.retryJob(job.id, projectId));
     } catch (failure: unknown) {
-      setActionError(failure instanceof Error ? failure.message : String(failure));
+      setActionError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

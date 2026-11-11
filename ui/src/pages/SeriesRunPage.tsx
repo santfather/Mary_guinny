@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import type { RenderAgentStatus, SeriesRun } from "../api/types";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 const POLL_MS = 3000;
 
@@ -20,7 +21,7 @@ export function SeriesRunPage({ runId }: { runId: string }) {
         setError(null);
       },
       (failure: unknown) =>
-        setError(failure instanceof Error ? failure.message : String(failure)),
+        setError(errorMessage(failure)),
     );
   }, [runId]);
 
@@ -42,7 +43,7 @@ export function SeriesRunPage({ runId }: { runId: string }) {
     try {
       setRun(await api.seriesAction(runId, action));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -277,7 +278,7 @@ function RenderAgentPanel() {
         },
         (failure: unknown) => {
           if (cancelled) return;
-          setError(failure instanceof Error ? failure.message : String(failure));
+          setError(errorMessage(failure));
         },
       );
     };

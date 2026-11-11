@@ -1,20 +1,43 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
+import type { JobSummary } from "../api/types";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
-import { useAsync } from "../hooks/useAsync";
+import { errorMessage } from "../errorMessage";
 
 /** STAGE 3: очередь/история job проекта (read-only, без CLI). */
 export function JobsPage({ projectId }: { projectId: string }) {
-  const jobs = useAsync(() => api.jobs(projectId, 100), [projectId]);
+  const [jobs, setJobs] = useState<JobSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const requestId = useRef(0);
+
+  const load = useCallback(async () => {
+    const current = ++requestId.current;
+    try {
+      const data = await api.jobs(projectId, 100);
+      if (current !== requestId.current) return;
+      setJobs(data);
+      setError(null);
+    } catch (failure) {
+      if (current !== requestId.current) return;
+      setError(errorMessage(failure));
+    }
+  }, [projectId]);
 
   useEffect(() => {
-    const timer = window.setInterval(jobs.reload, 5000);
-    return () => window.clearInterval(timer);
-  }, [jobs.reload]);
+    setJobs(null);
+    setError(null);
+    void load();
+    return () => {
+      requestId.current += 1;
+    };
+  }, [load]);
 
-  const data = jobs.state.status === "ready" ? jobs.state.data : [];
+  useEffect(() => {
+    const timer = window.setInterval(() => void load(), 5000);
+    return () => window.clearInterval(timer);
+  }, [load]);
 
   return (
     <section className="page">
@@ -25,27 +48,28 @@ export function JobsPage({ projectId }: { projectId: string }) {
             Job проекта: статус, попытки, lease и ошибки. Обновление каждые 5 с.
           </p>
         </div>
-        <button className="button button--small" type="button" onClick={jobs.reload}>
+        <button className="button button--small" type="button" onClick={() => void load()}>
           Обновить
         </button>
       </header>
 
-      {jobs.state.status === "loading" && <StateView kind="loading" title="Загрузка job" />}
-      {jobs.state.status === "error" && (
+      {jobs === null && error === null && <StateView kind="loading" title="Загрузка job" />}
+      {error !== null && jobs === null && (
         <StateView
           kind="error"
           title="Не удалось загрузить job"
-          message={jobs.state.error.message}
-          onRetry={jobs.reload}
+          message={error}
+          onRetry={() => void load()}
         />
       )}
-      {jobs.state.status === "ready" && data.length === 0 && (
+      {error !== null && jobs !== null && <p className="alert" role="alert">{error}</p>}
+      {jobs !== null && jobs.length === 0 && (
         <StateView kind="empty" title="Job нет" message="Здесь появятся запуски рендера и postprocess." />
       )}
 
-      {data.length > 0 && (
+      {jobs !== null && jobs.length > 0 && (
         <ul className="list">
-          {data.map((job) => (
+          {jobs.map((job) => (
             <li key={job.id}>
               <div className="list__item">
                 <div className="list__main">

@@ -11,11 +11,11 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
-from app.api.worker import _append_event, _expire_leases
+from app.api.worker import _expire_leases
 from app.models import Job, RenderAttempt
 
 

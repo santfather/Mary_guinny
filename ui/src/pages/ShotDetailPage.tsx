@@ -21,6 +21,7 @@ import { ShotReferences } from "../components/ShotReferences";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
+import { errorMessage } from "../errorMessage";
 
 // WP-M8: панель lip sync видна только при включённом флаге сборки.
 const LIPSYNC_ENABLED = import.meta.env.VITE_FEATURE_LIPSYNC === "true";
@@ -124,7 +125,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
       after?.(result);
       onReload();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }

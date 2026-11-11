@@ -5,6 +5,7 @@ import { ApiError, api } from "../api/client";
 import type { PlanWarning, ProductionPlan, ProjectAudio, Timeline } from "../api/types";
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
+import { errorMessage } from "../errorMessage";
 
 const SOURCE_LABELS: Record<string, string> = {
   llm: "LLM",
@@ -143,7 +144,7 @@ export function PlanPage({ projectId }: { projectId: string }) {
       .catch((failure: unknown) => {
         if (cancelled) return;
         if (failure instanceof ApiError && failure.status === 409) return;
-        setError(failure instanceof Error ? failure.message : String(failure));
+        setError(errorMessage(failure));
       })
       .finally(() => {
         if (!cancelled) setLoadingAudio(false);
@@ -164,7 +165,7 @@ export function PlanPage({ projectId }: { projectId: string }) {
       setAudio(attached);
       setTimeline(await api.projectTimeline(projectId));
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
       event.target.value = "";
@@ -182,7 +183,7 @@ export function PlanPage({ projectId }: { projectId: string }) {
       setSelectedId(created.id);
       plans.reload();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

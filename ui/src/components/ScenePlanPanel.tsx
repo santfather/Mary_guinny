@@ -13,6 +13,7 @@ import {
 import { ScenePlanEditor } from "./ScenePlanEditor";
 import { StateView } from "./StateView";
 import { StatusBadge } from "./StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 interface ScenePlanPanelProps {
   shotId: string;
@@ -40,7 +41,7 @@ export function ScenePlanPanel({ shotId, assets, onChanged }: ScenePlanPanelProp
       onChanged();
       setNotice(success);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }

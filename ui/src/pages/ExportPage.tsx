@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { ExportResult, ProjectAudio } from "../api/types";
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
+import { errorMessage } from "../errorMessage";
 
 interface Candidate {
   shotId: string;
@@ -69,10 +70,18 @@ export function ExportPage({ projectId }: { projectId: string }) {
     setAudio(null);
     setResult(null);
     setProjectTrack(null);
+    let active = true;
     api.projectAudio(projectId).then(
-      (track) => setProjectTrack(track),
-      () => setProjectTrack(null),
+      (track) => {
+        if (active) setProjectTrack(track);
+      },
+      () => {
+        if (active) setProjectTrack(null);
+      },
     );
+    return () => {
+      active = false;
+    };
   }, [projectId]);
 
   useEffect(() => {
@@ -98,7 +107,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
       const artifact = await api.uploadArtifact(file, "export_audio");
       setAudio({ id: artifact.id, name: file.name });
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
       event.target.value = "";
@@ -120,7 +129,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
       setResult(created);
       exportsList.reload();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

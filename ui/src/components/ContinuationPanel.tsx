@@ -10,6 +10,7 @@ import type {
 import { useAsync } from "../hooks/useAsync";
 import { canApproveReference, canRejectReference } from "../labels";
 import { StatusBadge } from "./StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 const POSITIONS: FramePosition[] = ["last", "first", "time_s"];
 
@@ -157,7 +158,7 @@ export function ContinuationPanel({ shot, onChanged }: ContinuationPanelProps) {
     try {
       await action();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }

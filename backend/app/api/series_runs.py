@@ -20,7 +20,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session, require_project
-from app.api.shots import build_render_payload
+from app.api.shots import (
+    build_render_payload,
+    current_motion_revision,
+    render_blockers,
+)
 from app.api.worker import (
     ACTIVE_LEASE_STATUSES,
     acquire_render_guard,
@@ -30,7 +34,6 @@ from app.models import (
     ACTIVE_JOB_STATUSES,
     Event,
     Job,
-    PromptRevision,
     Scene,
     SeriesItem,
     SeriesRun,
@@ -76,18 +79,6 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value is not None else None
 
 
-def _motion_revision(session: Session, shot_id: uuid.UUID) -> PromptRevision | None:
-    return session.scalar(
-        select(PromptRevision)
-        .where(
-            PromptRevision.shot_id == shot_id,
-            PromptRevision.prompt_type == "motion",
-        )
-        .order_by(PromptRevision.version.desc())
-        .limit(1)
-    )
-
-
 def _has_reference(session: Session, shot_id: uuid.UUID) -> bool:
     return (
         session.scalar(
@@ -103,10 +94,11 @@ def blocked_reason(session: Session, shot: Shot) -> str | None:
     Блокировки выводятся из данных, а не из enum `Shot.status` (схема не меняется).
     """
 
-    if shot.start_keyframe_artifact_id is None:
-        return "missing_start_frame"
-    revision = _motion_revision(session, shot.id)
-    if revision is None or not revision.prompt.strip():
+    revision = current_motion_revision(session, shot)
+    blockers = render_blockers(session, shot, revision=revision)
+    if blockers:
+        return blockers[0]
+    if revision is None:
         return "missing_prompt"
     parameters = revision.parameters_json or {}
     if parameters.get("reference_filename") and not _has_reference(session, shot.id):

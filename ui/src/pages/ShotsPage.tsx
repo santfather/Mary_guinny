@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
+import { errorMessage } from "../errorMessage";
 
 export function ShotsPage({ projectId }: { projectId: string }) {
   const scenes = useAsync(() => api.scenes(projectId), [projectId]);
@@ -27,7 +28,7 @@ export function ShotsPage({ projectId }: { projectId: string }) {
       scenes.reload();
       runs.reload();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

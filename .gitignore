@@ -26,3 +26,7 @@ comfyui-input/**
 exports/*
 !exports/.gitkeep
 export/
+
+# Playwright local artifacts
+ui/test-results/
+ui/playwright-report/

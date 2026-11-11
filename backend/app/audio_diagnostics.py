@@ -12,12 +12,12 @@ import sys
 from collections import defaultdict
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.db import build_engine
 from app.models import Artifact
 from app.storage import BlobStore, StorageError
-from sqlalchemy.orm import Session
 
 
 def diagnose(settings: Settings | None = None) -> dict[str, object]:

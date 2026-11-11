@@ -612,3 +612,40 @@ def test_series_job_payload_is_immutable_snapshot(
     assert str(attempt.prompt_revision_id) == payload["prompt_revision_id"]
     assert attempt.parameters["provenance"] == "snapshot_v1"
     assert attempt.parameters["prompt_sha256"] == payload["prompt_sha256"]
+
+
+def test_series_uses_current_prompt_revision_snapshot(
+    api_client, conn: Connection, project_id, scene_id, make_shot
+) -> None:
+    shot = _make_shot(conn, make_shot, scene_id, sequence_no=42)
+    v1 = conn.execute(
+        text(
+            "SELECT id FROM prompt_revisions"
+            " WHERE shot_id = :id AND prompt_type = 'motion' AND version = 1"
+        ),
+        {"id": shot},
+    ).scalar_one()
+    conn.execute(
+        text(
+            "INSERT INTO prompt_revisions"
+            " (shot_id, prompt_type, version, prompt)"
+            " VALUES (:id, 'motion', 2, 'newer but not selected')"
+        ),
+        {"id": shot},
+    )
+    conn.execute(
+        text("UPDATE shots SET current_prompt_revision_id = :r WHERE id = :id"),
+        {"r": v1, "id": shot},
+    )
+    run = _create_run(api_client, project_id, {"shot_ids": [str(shot)]})
+    assert api_client.post(f"/api/series/{run['run_id']}/start").status_code == 200
+    reply = _next(api_client, run["run_id"])
+    assert reply["status"] == "queued"
+    payload = conn.execute(
+        text("SELECT payload FROM jobs WHERE id = :id"), {"id": reply["job_id"]}
+    ).scalar_one()
+    if isinstance(payload, str):
+        payload = json.loads(payload)
+    assert payload["prompt"] == "the cat blinks slowly"
+    assert payload["prompt_revision_id"] == str(v1)
+    assert payload["prompt_revision_version"] == 1

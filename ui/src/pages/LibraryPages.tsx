@@ -15,6 +15,7 @@ import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
 import { useReferenceReview } from "../hooks/useReferenceReview";
 import { canApproveReference } from "../labels";
+import { errorMessage } from "../errorMessage";
 
 interface LibraryCopy {
   title: string;
@@ -50,7 +51,7 @@ const BASE_HASH: Record<LibraryKind, string> = {
 };
 
 function errorText(failure: unknown): string {
-  return failure instanceof Error ? failure.message : String(failure);
+  return errorMessage(failure);
 }
 
 export function LibraryListPage({

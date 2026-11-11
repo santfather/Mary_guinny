@@ -17,6 +17,7 @@ import {
   purposeLabel,
 } from "../labels";
 import { StatusBadge } from "./StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 /** Один approved-кадр, к которому можно привязать калибровку рта. */
 interface MouthSource {
@@ -326,7 +327,7 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
     try {
       await action();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }

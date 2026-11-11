@@ -6,6 +6,7 @@ import { attemptMeta, isPreviewAttempt } from "../attemptMeta";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
+import { errorMessage } from "../errorMessage";
 
 const PAGE_SIZE = 20;
 
@@ -113,7 +114,7 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
       setNotice(`Дубль шота ${attempt.shot_sequence_no} стал текущим.`);
       attempts.reload();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }

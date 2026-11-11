@@ -11,6 +11,7 @@ import {
   viewLabel,
 } from "../labels";
 import { ReferenceCard } from "./ReferenceCard";
+import { errorMessage } from "../errorMessage";
 
 const VIEWS = ["front", "side", "three_quarter", "back", "other"] as const;
 const POSES = ["stand", "sit", "walk", "lie", "sleep", "custom"] as const;
@@ -94,7 +95,7 @@ export function ReferencePicker({ projectId, assets, onChanged }: ReferencePicke
       onChanged();
       setNotice(success);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }
@@ -139,7 +140,7 @@ export function ReferencePicker({ projectId, assets, onChanged }: ReferencePicke
           : "Файл загружен как черновик. Отметьте front при необходимости и утвердите вручную.",
       );
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
+      setError(errorMessage(failure));
     } finally {
       setBusy(null);
     }

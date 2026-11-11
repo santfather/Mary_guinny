@@ -295,6 +295,46 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
     return inputs
 
 
+def _uuid_or_none(value: object) -> uuid.UUID | None:
+    if value is None:
+        return None
+    try:
+        return uuid.UUID(str(value))
+    except (TypeError, ValueError):
+        return None
+
+
+def _attempt_parameters(
+    inputs: dict[str, object],
+    *,
+    worker_name: str,
+    attempt_number: int,
+) -> tuple[dict[str, object], uuid.UUID | None]:
+    """Build attempt provenance from the same inputs served to the worker.
+
+    Keeping this in one place avoids claim/_job_inputs drift for snapshot and
+    legacy-fallback prompt provenance.
+    """
+
+    prompt_revision_id = _uuid_or_none(inputs.get("prompt_revision_id"))
+    parameters: dict[str, object] = {
+        "worker_name": worker_name,
+        "job_attempt": attempt_number,
+        "provenance": inputs.get("provenance"),
+    }
+    if inputs.get("preview"):
+        parameters["preview"] = True
+    if prompt_revision_id is not None:
+        parameters["prompt_revision_id"] = str(prompt_revision_id)
+        version = inputs.get("prompt_revision_version")
+        if isinstance(version, int):
+            parameters["prompt_revision_version"] = version
+        checksum = inputs.get("prompt_sha256")
+        if isinstance(checksum, str) and checksum:
+            parameters["prompt_sha256"] = checksum
+    return parameters, prompt_revision_id
+
+
 def _output_prefix(session: Session, job: Job, attempt_id: uuid.UUID) -> str:
     if job.shot_id is not None:
         shot = session.get(Shot, job.shot_id)
@@ -418,42 +458,13 @@ def claim(
 
     job_payload = job.payload or {}
     inputs = _job_inputs(session, job)
-    attempt_parameters: dict[str, object] = {
-        "worker_name": payload.worker_name,
-        "job_attempt": job.attempts,
-        "provenance": inputs.get("provenance"),
-    }
-    if job_payload.get("preview"):
-        # Preview фиксируется уже на claim: статус попытки не должен зависеть от
-        # того, что воркер пришлёт в `complete`.
-        attempt_parameters["preview"] = True
-    # WPC-03: фактическая ревизия промпта и seed фиксируются на попытке, а не
-    # восстанавливаются из «последней» ревизии после рендера.
-    prompt_revision_id: uuid.UUID | None = None
-    if job_payload.get("prompt_revision_id"):
-        try:
-            prompt_revision_id = uuid.UUID(str(job_payload["prompt_revision_id"]))
-        except ValueError:
-            prompt_revision_id = None
-    if prompt_revision_id is None and inputs.get("prompt_revision_id"):
-        try:
-            prompt_revision_id = uuid.UUID(str(inputs["prompt_revision_id"]))
-        except ValueError:
-            prompt_revision_id = None
-    if prompt_revision_id is not None:
-        attempt_parameters["prompt_revision_id"] = str(prompt_revision_id)
-        raw_version = job_payload.get("prompt_revision_version")
-        if not isinstance(raw_version, int):
-            raw_version = inputs.get("prompt_revision_version")
-        if isinstance(raw_version, int):
-            attempt_parameters["prompt_revision_version"] = raw_version
-        raw_sha = job_payload.get("prompt_sha256")
-        if not isinstance(raw_sha, str) or not raw_sha:
-            raw_sha = inputs.get("prompt_sha256")
-        if isinstance(raw_sha, str) and raw_sha:
-            attempt_parameters["prompt_sha256"] = raw_sha
-    seed = job_payload.get("seed")
-    if not isinstance(seed, int):
+    attempt_parameters, prompt_revision_id = _attempt_parameters(
+        inputs,
+        worker_name=payload.worker_name,
+        attempt_number=job.attempts,
+    )
+    seed = inputs.get("seed")
+    if not isinstance(seed, int) or isinstance(seed, bool):
         seed = None
     input_ids: list[str] = []
     if job_payload:
@@ -508,7 +519,7 @@ def claim(
         lease_until=_lease_until(job),
         workflow_id=(job.payload or {}).get("workflow_id", "fake_i2v_v1"),
         workflow_version=(job.payload or {}).get("workflow_version"),
-        inputs=_job_inputs(session, job),
+        inputs=inputs,
         output_prefix=_output_prefix(session, job, attempt.id),
     )
 

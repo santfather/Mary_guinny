@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { Project } from "../api/types";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
+import { errorMessage } from "../errorMessage";
 
 export function ProjectsPage({
   projects,
@@ -39,7 +40,7 @@ export function ProjectsPage({
       onReload();
       onSelect(project.id);
     } catch (failure) {
-      setActionError(failure instanceof Error ? failure.message : String(failure));
+      setActionError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -58,7 +59,7 @@ export function ProjectsPage({
       setEditing(null);
       onReload();
     } catch (failure) {
-      setActionError(failure instanceof Error ? failure.message : String(failure));
+      setActionError(errorMessage(failure));
     } finally {
       setBusy(false);
     }

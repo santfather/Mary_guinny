@@ -2,6 +2,7 @@ import { useState } from "react";
 
 import { api } from "../api/client";
 import type { ReferenceAsset } from "../api/types";
+import { errorMessage } from "../errorMessage";
 
 export interface ReferenceReview {
   pendingId: string | null;
@@ -28,7 +29,7 @@ export function useReferenceReview(): ReferenceReview {
         ? await api.approve(asset.id, asset.project_id)
         : await api.reject(asset.id, asset.project_id);
     } catch (error) {
-      setActionError(error instanceof Error ? error.message : String(error));
+      setActionError(errorMessage(error));
       return null;
     } finally {
       setPendingId(null);
