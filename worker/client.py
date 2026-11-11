@@ -72,7 +72,7 @@ class WorkerClient:
     ) -> ClaimedJob | None:
         body = {
             "worker_name": worker_name,
-            "kinds": kinds or ["render_video"],
+            "kinds": kinds or ["render_video", "quick_generate"],
             "lease_seconds": lease_seconds,
         }
         result = self._request("POST", "/api/worker/claim", body=body)

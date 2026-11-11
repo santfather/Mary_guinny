@@ -25,6 +25,7 @@ EXPECTED_TABLES = {
     "series_items",
     "production_plans",
     "mouth_calibrations",
+    "quick_generations",
 }
 
 
@@ -39,6 +40,7 @@ def test_jobs_single_target_and_active_render_guard() -> None:
 
     assert "ck_jobs_single_target" in check_names
     assert "one_active_render_per_shot" in index_names
+    assert "quick_generation_id" in jobs.columns
     assert "uq_jobs_idempotency_key" in index_names
 
 

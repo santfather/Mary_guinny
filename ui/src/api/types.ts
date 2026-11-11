@@ -831,3 +831,81 @@ export interface JobSummary {
   created_at: string;
   updated_at: string;
 }
+
+export interface PresetInfo {
+  name: string;
+  label: string;
+  aspect_ratio: string;
+  long_side: number;
+  width: number;
+  height: number;
+  cfg_scale: number;
+  measured: boolean;
+  measured_runs: number;
+  avg_render_seconds: number | null;
+  note: string;
+}
+
+export interface PresetsResponse {
+  hardware: {
+    system: string;
+    machine: string;
+    model: string | null;
+    chip: string | null;
+    cpu_count: number | null;
+    total_memory_bytes: number | null;
+    available_memory_bytes: number | null;
+    apple_silicon: boolean;
+    control_plane_only: boolean;
+  };
+  presets: PresetInfo[];
+  recommended: string | null;
+  reason: string;
+}
+
+export interface QuickInput {
+  id: string;
+  content_url: string;
+  sha256: string;
+  bytes: number;
+  mime_type: string;
+  width: number;
+  height: number;
+}
+
+export interface QuickGeneration {
+  id: string;
+  job_id: string;
+  status: string;
+  error_code: string | null;
+  prompt: string;
+  workflow: string;
+  preset: string | null;
+  seed: number;
+  width: number;
+  height: number;
+  frames: number;
+  fps: number;
+  cfg_scale: number;
+  input_artifact_id: string | null;
+  input_content_url: string | null;
+  attempt_id: string | null;
+  output_artifact_id: string | null;
+  output_content_url: string | null;
+  created_at: string;
+}
+
+export interface QuickGenerateRequest {
+  prompt: string;
+  input_artifact_id?: string;
+  input_reference_id?: string;
+  input_project_id?: string;
+  workflow: "ltx23_mlx_q4_i2v";
+  preset: "safe" | "wide" | "legacy_512";
+  seed?: number;
+  width?: number;
+  height?: number;
+  frames?: number;
+  fps?: number;
+  cfg_scale?: number;
+}

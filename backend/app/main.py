@@ -20,6 +20,7 @@ from app.api.lipsync import router as lipsync_router
 from app.api.mouth_animation import router as mouth_animation_router
 from app.api.mouth_calibrations import router as mouth_calibrations_router
 from app.api.presets import router as presets_router
+from app.api.quick_generations import router as quick_generations_router
 from app.api.production_plans import router as production_plans_router
 from app.api.projects import router as projects_router
 from app.api.reference_assets import router as reference_assets_router
@@ -150,6 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(exports_router)
     app.include_router(production_plans_router)
     app.include_router(presets_router)
+    app.include_router(quick_generations_router)
     app.include_router(render_agent_router)
     app.include_router(series_router)
     app.include_router(series_runs_project_router)

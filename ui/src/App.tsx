@@ -13,6 +13,7 @@ import { JobsPage } from "./pages/JobsPage";
 import { LibraryDetailPage, LibraryListPage } from "./pages/LibraryPages";
 import { PlanPage } from "./pages/PlanPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
+import { QuickGeneratePage } from "./pages/QuickGeneratePage";
 import { SeriesRunPage } from "./pages/SeriesRunPage";
 import { ShotDetailPage } from "./pages/ShotDetailPage";
 import { ShotsPage } from "./pages/ShotsPage";
@@ -24,6 +25,7 @@ export function App() {
   const list = projects.state.status === "ready" ? projects.state.data : [];
   const { project: active, selectProject } = useProjectSelection(route, list);
   const inProjects = route.name === "projects";
+  const inQuick = route.name === "quick";
   const inCharacters = route.name === "characters" || route.name === "character";
   const inShots = route.name === "shots" || route.name === "shot";
   const inAttempts = route.name === "attempts";
@@ -47,6 +49,9 @@ export function App() {
     }
     if (route.name === "series") {
       return <SeriesRunPage runId={route.id} />;
+    }
+    if (route.name === "quick") {
+      return <QuickGeneratePage projectId={active?.id ?? null} />;
     }
     if (route.name === "projects") {
       return (
@@ -137,6 +142,12 @@ export function App() {
             className={inProjects ? "nav__link nav__link--active" : "nav__link"}
           >
             Проекты
+          </a>
+          <a
+            href="#/quick"
+            className={inQuick ? "nav__link nav__link--active" : "nav__link"}
+          >
+            Быстрая генерация
           </a>
           <a
             href="#/characters"

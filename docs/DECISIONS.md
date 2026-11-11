@@ -1334,6 +1334,58 @@ acceptance — NOT VERIFIED (ComfyUI не запускался).
   Правка `runtime/ComfyUI/custom_nodes/**` и GPU preview требуют отдельного GO.
 - Тесты: backend 399, root 124, UI 14, build PASS; alembic `0011`, no new operations.
 
+### 4.28. STAGE 6F — Quick Generate (one-off image-to-video)
+
+**Дата:** 2026-11-09. **Статус:** код и миграция подготовлены, production migration
+не применена.
+
+#### 4.28.1. Ownership and queue
+- Quick Generate не создаёт скрытый project/scene/shot. Новый владелец —
+  `quick_generations`; job имеет `kind='quick_generate'` и
+  `quick_generation_id`, `shot_id/scene_id = NULL`.
+- Все генерации проходят через существующие `worker`, singleton advisory lock,
+  ComfyUI preclaim, memory/thermal admission, lease/cancel/retry/reaper,
+  `events`, content-addressed storage и provenance. Второй worker/queue не
+  создаётся.
+- Внешний ComfyUI UI может обойти Mary Studio queue; глобальная
+  GPU-эксклюзивность не обещается. Preclaim видит внешние `/queue` prompts и
+  fail-closed, но чужие jobs не отменяются.
+
+#### 4.28.2. DB migration `0012_quick_generations`
+- Таблица `quick_generations` (input artifact, prompt, workflow, preset, seed,
+  width/height/frames/fps/cfg, parameters, created_at).
+- `jobs.quick_generation_id` FK + unique; `ck_jobs_single_target` разрешает
+  quick job без shot/scene и требует quick_generation_id.
+- `render_attempts.shot_id` становится nullable; quick attempt принадлежит
+  quick job (job_id not null), keyframe/legacy constraints сохранены.
+- Миграция применяется только к isolated Test DB; production 0011 остаётся до
+  отдельного deployment gate. **Production Alembic check ожидаемо сообщает
+  unapplied 0012.**
+
+#### 4.28.3. API/UI
+- `POST /api/quick-generations/inputs` — PNG/JPEG upload (probe, pixel/size
+  limits, sha256, content-addressed storage).
+- `POST /api/quick-generations` — I2V request; требует image artifact XOR
+  library reference + project; workflow только `ltx23_mlx_q4_i2v` (negative/steps
+  не поддерживаются), preset `safe|wide|legacy_512`, seed, width/height
+  (кратность 8), frames 8k+1, fps 1..60.
+- `GET /api/quick-generations[/{id}]` — history/result.
+- UI `#/quick`: upload/library image, prompt, preset, resolution, frames/fps,
+  random/fixed seed, admission warning, JobProgress cancel/retry, preview,
+  download, repeat, history. Text-to-video/negative/steps не показываются, пока
+  workflow их не поддерживает.
+- Quick result не привязан к проекту; будущее «attach to project» — отдельная
+  функция, без копирования/перезаписи blob.
+
+#### 4.28.4. Worker/provenance
+- Payload immutable: prompt, input artifact+sha, seed, frames/fps, width/height,
+  cfg, preset, workflow, `provenance='quick_snapshot_v1'`; worker вычисляет
+  workflow/model version из шаблона.
+- `LTX2MLXGenerate` получает явные width/height/cfg; adapter получил optional
+  explicit size. Existing project/shot jobs continue to use settings/global
+  preset.
+- No True Extend, GPU inference, model/node updates in this work.
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1443,3 +1495,4 @@ acceptance — NOT VERIFIED (ComfyUI не запускался).
 | 2026-11-09 | §4.24: стабилизация MVP продолжения (WP-VIDEO-CONTINUATION-03) — снапшот промпта в `jobs.payload` и `render_attempts.prompt_revision_id`, необязательный `seed` в API/payload/attempt/UI, origin/target провенанс с серверной сверкой sha256 (`origin_shot_mismatch` 422, `continuation_provenance_mismatch` 409), наследование `origin_shot_id` из исходника в кадр; миграций и backfill нет, GPU-preview не запускался (этап D остановлен по питанию/LPM) |
 | 2026-11-09 | §4.26: STAGE 2 — memory/swap monitor и admission без SIGKILL, job cancel/retry/reaper (`cancel_requested`, идемпотентные действия, no `/interrupt`), immutable render payload/seed/series deadlock, UI recovery/cancel/retry и thermal/swap metadata; схема БД и миграции не менялись |
 | 2026-11-09 | §4.27: STAGE 3 — lifecycle проектов/персонажей/сцен/шотов/промптов, 24/30/source FPS export, security headers, experimental approval guard, job history/ErrorBoundary, CPU E2E, seam metrics и continuation feasibility; без миграций/GPU |
+| 2026-11-09 | §4.28: STAGE 6F — Quick Generate без скрытого проекта/шота: `quick_generations`, `jobs.quick_generation_id`, nullable attempt.shot_id, единый worker/queue/storage; migration 0012 только Test DB, production deployment gate; UI `#/quick`; GPU/True Extend не запускались |

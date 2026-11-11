@@ -32,10 +32,14 @@ import type {
   MouthCalibrationInput,
   PlanGenerateRequest,
   ProductionPlan,
+  PresetsResponse,
   Project,
   ProjectAudio,
   ProjectCreate,
   ProjectUpdate,
+  QuickGenerateRequest,
+  QuickGeneration,
+  QuickInput,
   ReferenceAsset,
   ReferenceFilters,
   RenderAgentStatus,
@@ -776,6 +780,17 @@ export const api = {
   jobEvents: (jobId: string) =>
     request<JobEvent[]>(`/api/jobs/${jobId}/events`),
 
+  presets: () => request<PresetsResponse>("/api/presets"),
+
+  quickGenerations: (limit = 30) =>
+    request<QuickGeneration[]>(`/api/quick-generations?limit=${limit}`),
+
+  quickGeneration: (generationId: string) =>
+    request<QuickGeneration>(`/api/quick-generations/${generationId}`),
+
+  createQuickGeneration: (body: QuickGenerateRequest) =>
+    send<QuickGeneration>("/api/quick-generations", "POST", body),
+
   cancelJob: (jobId: string, projectId?: string) =>
     request<JobDetail>(
       `/api/jobs/${jobId}/cancel${projectId ? `?project_id=${encodeURIComponent(projectId)}` : ""}`,
@@ -815,6 +830,22 @@ export const api = {
     send<ExportResult>(`/api/projects/${projectId}/exports`, "POST", body),
 
   uploadArtifact,
+
+  uploadQuickInput: async (file: File): Promise<QuickInput> => {
+    const response = await fetch("/api/quick-generations/inputs", {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        "Content-Type": file.type || "application/octet-stream",
+      },
+      body: file,
+    });
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      throw new ApiError(response.status, payload.detail ?? `HTTP ${response.status}`);
+    }
+    return response.json();
+  },
 
   projectAudio: (projectId: string) =>
     request<ProjectAudio>(`/api/projects/${projectId}/audio`),

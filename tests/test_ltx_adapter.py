@@ -167,3 +167,16 @@ def test_describe_reports_node_ids_and_unverified_render(template) -> None:
     }
     assert report["inputs"]["num_frames"] == 193
     assert report["workflow_version"] == workflow_version(template)
+
+
+def test_quick_explicit_size_overrides_aspect_ratio() -> None:
+    binding = _binding(width=576, height=1024, seconds=3, fps=24)
+    assert (binding.width, binding.height) == (576, 1024)
+    assert binding.num_frames == 73
+
+
+def test_quick_size_must_be_complete_and_aligned() -> None:
+    with pytest.raises(BindingError, match="together"):
+        _binding(width=576)
+    with pytest.raises(BindingError, match="кратность 8"):
+        _binding(width=577, height=1024)

@@ -254,9 +254,14 @@ class Job(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint(_in_list("status", JOB_STATUSES), name="ck_jobs_status"),
         CheckConstraint(
-            "(scene_id IS NOT NULL)::int + (shot_id IS NOT NULL)::int = 1",
+            "((kind = 'quick_generate' AND scene_id IS NULL AND shot_id IS NULL"
+            "  AND quick_generation_id IS NOT NULL)"
+            " OR (kind <> 'quick_generate'"
+            "  AND (scene_id IS NOT NULL)::int + (shot_id IS NOT NULL)::int = 1"
+            "  AND quick_generation_id IS NULL))",
             name="ck_jobs_single_target",
         ),
+        UniqueConstraint("quick_generation_id", name="uq_jobs_quick_generation"),
         CheckConstraint("attempts >= 0", name="ck_jobs_attempts_non_negative"),
         CheckConstraint("max_attempts > 0", name="ck_jobs_max_attempts_positive"),
         Index(
@@ -284,6 +289,9 @@ class Job(TimestampMixin, Base):
     )
     shot_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("shots.id")
+    )
+    quick_generation_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("quick_generations.id")
     )
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     priority: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
@@ -341,8 +349,8 @@ class RenderAttempt(Base):
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
-    shot_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("shots.id"), nullable=False
+    shot_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("shots.id")
     )
     job_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("jobs.id")
@@ -458,6 +466,30 @@ class Artifact(Base):
     metadata_json: Mapped[dict[str, Any]] = mapped_column(
         "metadata", JSONB, nullable=False, server_default=text("'{}'::jsonb")
     )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class QuickGeneration(Base):
+    """STAGE 6F: one-off generation outside project/shot ownership."""
+
+    __tablename__ = "quick_generations"
+
+    id: Mapped[uuid.UUID] = _uuid_pk()
+    input_artifact_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("artifacts.id")
+    )
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    workflow: Mapped[str] = mapped_column(Text, nullable=False)
+    preset: Mapped[str | None] = mapped_column(Text)
+    seed: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    width: Mapped[int] = mapped_column(Integer, nullable=False)
+    height: Mapped[int] = mapped_column(Integer, nullable=False)
+    frames: Mapped[int] = mapped_column(Integer, nullable=False)
+    fps: Mapped[Decimal] = mapped_column(Numeric(8, 3), nullable=False)
+    cfg_scale: Mapped[Decimal] = mapped_column(Numeric(6, 3), nullable=False)
+    parameters: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

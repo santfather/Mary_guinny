@@ -145,6 +145,8 @@ def build_shot_binding(
     fps: int,
     cfg_scale: float = DEFAULT_CFG_SCALE,
     long_side: int = DEFAULT_LONG_SIDE,
+    width: int | None = None,
+    height: int | None = None,
 ) -> ShotBinding:
     """Собирает параметры шота; всё спорное — ошибка, а не молчаливая подстановка."""
 
@@ -161,7 +163,10 @@ def build_shot_binding(
     if not FRAME_RATE_LIMITS[0] <= fps <= FRAME_RATE_LIMITS[1]:
         raise BindingError(f"fps={fps} вне {FRAME_RATE_LIMITS[0]}..{FRAME_RATE_LIMITS[1]}")
 
-    width, height = resolve_size(aspect_ratio, long_side)
+    if (width is None) != (height is None):
+        raise BindingError("width and height must be provided together")
+    if width is None or height is None:
+        width, height = resolve_size(aspect_ratio, long_side)
     _require_size("width", width)
     _require_size("height", height)
 

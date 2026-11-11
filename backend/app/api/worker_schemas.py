@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class WorkerClaimRequest(BaseModel):
     worker_name: str = Field(min_length=1, max_length=128)
     kinds: list[str] = Field(
-        default_factory=lambda: ["render_video"], min_length=1, max_length=8
+        default_factory=lambda: ["render_video", "quick_generate"], min_length=1, max_length=8
     )
     lease_seconds: int | None = Field(default=None, ge=5, le=3600)
 

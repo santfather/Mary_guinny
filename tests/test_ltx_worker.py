@@ -262,6 +262,27 @@ def test_process_one_handles_cancel_signal_without_interrupt() -> None:
     assert not any(call[0] == "complete" for call in api.calls)
 
 
+def test_process_one_honours_quick_explicit_dimensions() -> None:
+    api = StubApi()
+    comfy = FakeComfy()
+    job = _job(
+        width=576,
+        height=1024,
+        cfg_scale=3.0,
+        frames=73,
+        shot_key="quick-test",
+    )
+
+    result = ltx_worker.process_one(api, job, "ltx-1", comfy=comfy)
+
+    assert result["status"] == "completed"
+    assert _node_inputs(comfy.queued, "LTX2MLXGenerate")["width"] == 576
+    assert _node_inputs(comfy.queued, "LTX2MLXGenerate")["height"] == 1024
+    complete = next(call for call in api.calls if call[0] == "complete")
+    assert complete[1]["parameters"]["width"] == 576
+    assert complete[1]["parameters"]["height"] == 1024
+
+
 def test_process_one_requires_start_image() -> None:
     api = StubApi()
     comfy = FakeComfy()

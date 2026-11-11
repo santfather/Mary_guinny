@@ -375,6 +375,13 @@ def _render(
     start = _start_image(inputs)
     shot_key = str(inputs.get("shot_key") or f"job-{job.job_id[:8]}")
     seed = render_seed(job.attempt_id, inputs.get("seed"))
+    raw_width = inputs.get("width")
+    raw_height = inputs.get("height")
+    binding_width = raw_width if isinstance(raw_width, int) and not isinstance(raw_width, bool) else None
+    binding_height = raw_height if isinstance(raw_height, int) and not isinstance(raw_height, bool) else None
+    raw_cfg = inputs.get("cfg_scale")
+    cfg_scale = float(raw_cfg) if isinstance(raw_cfg, (int, float)) and not isinstance(raw_cfg, bool) else settings.cfg_scale
+    quick_preset = inputs.get("preset")
 
     try:
         template = ltx_adapter.load_template(settings.workflow_path)
@@ -387,8 +394,10 @@ def _render(
             aspect_ratio=settings.aspect_ratio,
             seconds=frames / fps,
             fps=fps,
-            cfg_scale=settings.cfg_scale,
+            cfg_scale=cfg_scale,
             long_side=settings.long_side,
+            width=binding_width,
+            height=binding_height,
         )
     except (OSError, ValueError) as error:
         raise RenderError("invalid_workflow", str(error)) from error
@@ -408,8 +417,8 @@ def _render(
         "aspect_ratio": settings.aspect_ratio,
         "long_side": settings.long_side,
         # WP-M7: явно фиксируем, какой пресет и откуда применён.
-        "preset": settings.preset,
-        "preset_source": settings.preset_source,
+        "preset": quick_preset or settings.preset,
+        "preset_source": "quick" if quick_preset else settings.preset_source,
     }
     # WP-THERMAL-03 (T-07): preview — отдельная попытка, а не замена production.
     if inputs.get("preview"):

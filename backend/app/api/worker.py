@@ -56,6 +56,7 @@ FINALIZABLE_STATUSES = (*ACTIVE_LEASE_STATUSES, "lease_expired")
 
 _ATTEMPT_KIND = {
     "render_video": "video",
+    "quick_generate": "video",
     "postprocess": "postprocess",
     "tts": "postprocess",
 }
@@ -223,6 +224,10 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
     # `render_attempts.parameters.preview`.
     if payload.get("preview"):
         inputs["preview"] = True
+    for key in ("width", "height", "cfg_scale", "preset", "quick_generation_id"):
+        value = payload.get(key)
+        if value is not None:
+            inputs[key] = value
     provenance = "legacy_no_prompt"
     if payload.get("prompt") is not None:
         # WPC-03: снапшот промпта из момента постановки job. Fallback ниже —
@@ -322,6 +327,9 @@ def _attempt_parameters(
         "job_attempt": attempt_number,
         "provenance": inputs.get("provenance"),
     }
+    quick_generation_id = inputs.get("quick_generation_id")
+    if isinstance(quick_generation_id, str) and quick_generation_id:
+        parameters["quick_generation_id"] = quick_generation_id
     if inputs.get("preview"):
         parameters["preview"] = True
     if prompt_revision_id is not None:
@@ -346,6 +354,8 @@ def _output_prefix(session: Session, job: Job, attempt_id: uuid.UUID) -> str:
         if project_id is None:
             raise HTTPException(status_code=409, detail="shot scene is missing")
         return f"projects/{project_id}/shots/{shot.id}/attempts/{attempt_id}/"
+    if job.quick_generation_id is not None:
+        return f"quick/{job.quick_generation_id}/attempts/{attempt_id}/"
     if job.scene_id is not None:
         scene = session.get(Scene, job.scene_id)
         if scene is None:
@@ -368,7 +378,7 @@ WITH next AS (
           OR NOT EXISTS (
               SELECT 1
               FROM jobs a
-              WHERE a.kind = 'render_video'
+              WHERE a.kind IN ('render_video', 'quick_generate')
                 AND a.status IN ('leased', 'running', 'cancel_requested')))
       AND NOT EXISTS (
           SELECT 1
@@ -419,7 +429,7 @@ def claim(
     _expire_leases(session)
     worker = _register_worker(session, payload.worker_name)
     lease_seconds = payload.lease_seconds or 60
-    guard_render = "render_video" in payload.kinds
+    guard_render = any(kind in ("render_video", "quick_generate") for kind in payload.kinds)
     if guard_render:
         acquire_render_guard(session)
 
@@ -440,8 +450,8 @@ def claim(
     if job is None:
         session.rollback()
         raise HTTPException(status_code=409, detail="claimed job disappeared")
-    if job.shot_id is None:
-        # WP-06 поддерживает только шотовые job; сценовые — отдельный пакет.
+    if job.shot_id is None and job.quick_generation_id is None:
+        # Project jobs still require a shot; quick jobs have an explicit owner.
         job.status = "failed"
         job.error_code = "unsupported_job_target"
         job.lease_until = None
@@ -453,7 +463,7 @@ def claim(
         )
         session.commit()
         raise HTTPException(
-            status_code=409, detail="only shot jobs are supported by the worker API"
+            status_code=409, detail="only shot or quick-generation jobs are supported"
         )
 
     job_payload = job.payload or {}

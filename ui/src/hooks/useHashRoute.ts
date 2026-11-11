@@ -4,6 +4,7 @@ import type { LibraryKind } from "../api/types";
 
 export type Route =
   | { name: "projects" }
+  | { name: "quick" }
   | { name: "characters" }
   | { name: "character"; id: string }
   | { name: "locations" }
@@ -22,6 +23,7 @@ export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "").replace(/\/+$/, "");
   const [head, id] = path.split("/");
   if (head === "projects") return { name: "projects" };
+  if (head === "quick") return { name: "quick" };
   if (head === "characters" && id) return { name: "character", id };
   if (head === "locations" && id) return { name: "location", id };
   if (head === "locations") return { name: "locations" };
