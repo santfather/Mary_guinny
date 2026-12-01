@@ -1,0 +1,9 @@
+configuration,run_id,frames,steps,low_ram,time_s,speedup_vs_safe,peak_metal_gb,peak_rss_gb,swap_before_gb,swap_after_gb,swap_delta_gb,quality,status,notes
+SAFE direct baseline,updated-safe-8-3-97f-lowram-576x1024,97,8+3,true,411.8,1.00,11.71,4.45,3.86,3.61,-0.25,"PASS (visual stable)","PASS","reference; MLX 0.32.5; direct pipeline"
+SAFE ComfyUI,comfy-safe-97,97,8+3,true,602.4,0.68,NOT MEASURED,NOT MEASURED,4.13,NOT MEASURED,NOT MEASURED,"PASS visual (contact sheet)","PASS","ComfyUI 0.47; VAE peak 10.90 GB; min available 1.23 GB; swap peak 10.74 GB"
+SAFE FP16,mem02-safe-fp16-97f-576x1024,97,8+3,true,577.7,0.71,11.71,3.42,2.84,7.31,4.48,"NOT REVIEWED","REJECTED","FP16 slower; VAE 106 s; swap +4.48 GB"
+FAST 8+2,updated-fast-8-2-97f-lowram-576x1024,97,8+2,true,330.2,1.25,11.71,3.99,4.42,3.89,-0.53,"FAIL (last-frame distortion)","REJECTED for production","visual regression; human review required"
+SAFE 6+3 repeat A,mem02-safe6-3-49f-lowram-576x1024,49,6+3,true,400.7,NOT COMPARABLE,9.26,3.57,3.89,5.39,1.50,"NOT REVIEWED","NOT RECOMMENDED","under current memory pressure; slower than prior 8+3 49"
+SAFE 6+3 repeat B,mem02-safe6-3-49f-lowram-576x1024,49,6+3,true,394.6,NOT COMPARABLE,9.26,3.68,4.12,5.32,1.21,"NOT REVIEWED","NOT RECOMMENDED","repeat; similar range; no <350 evidence"
+ORIGINAL 97 low_ram=false,baseline-distilled-97f-576x1024,97,8+3,false,BLOCKED,NOT MEASURED,NOT MEASURED,NOT MEASURED,0.57,10.44,9.87,"NOT REVIEWED","BLOCKED","84% pressure, ~3 GB available before first denoise"
+9f smoke,smoke-9f-256,9,8+3,false,637.1,NOT COMPARABLE,3.83,4.99,0.60,5.94,5.34,"NOT REPRESENTATIVE","SMOKE","9f/256px; model overhead dominates"

@@ -41,6 +41,14 @@ def test_fast_and_quality_profiles_are_explicit() -> None:
     assert PROFILES["experimental"].compute_dtype == "float16"
 
 
+def test_default_profile_can_be_selected_explicitly(monkeypatch) -> None:
+    monkeypatch.setenv("MARY_LTX_DEFAULT_PROFILE", "safe")
+    assert resolve_profile(None).name == "safe"
+    monkeypatch.setenv("MARY_LTX_DEFAULT_PROFILE", "unknown")
+    with pytest.raises(ProfileError):
+        resolve_profile(None)
+
+
 def test_unknown_profile_fails_closed() -> None:
     with pytest.raises(ProfileError):
         resolve_profile("turbo")

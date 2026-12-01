@@ -7,6 +7,7 @@ Unsupported parameters must fail before a GPU job is queued.
 
 from __future__ import annotations
 
+import os
 from dataclasses import asdict, dataclass
 from typing import Any
 
@@ -90,7 +91,9 @@ PROFILES: dict[str, RenderProfile] = {
 
 def resolve_profile(name: str | None) -> RenderProfile:
     if name is None or name == "":
-        return PROFILES["baseline"]
+        # Deployment may opt into SAFE for new/unlabelled jobs, e.g.
+        # MARY_LTX_DEFAULT_PROFILE=safe. Without it, backward-compatible baseline.
+        name = os.environ.get("MARY_LTX_DEFAULT_PROFILE", "baseline")
     profile = PROFILES.get(name)
     if profile is None:
         raise ProfileError(f"unknown render_profile: {name!r}; expected one of {PROFILE_NAMES}")
