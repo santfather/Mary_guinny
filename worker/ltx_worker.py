@@ -43,6 +43,13 @@ import httpx  # noqa: E402
 from app.notify import notify  # noqa: E402
 from client import ClaimedJob, WorkerClient, WorkerError, probe_duration  # noqa: E402
 from pipeline.comfyui import ltx_adapter  # noqa: E402
+from worker.render_metrics import record as record_render_metric  # noqa: E402
+from worker.render_profiles import (  # noqa: E402
+    ProfileError,
+    apply_profile,
+    resolve_profile,
+    validate_for_pipeline,
+)
 from pipeline.comfyui.client import ComfyUIClient  # noqa: E402
 from memory import MemoryPolicy  # noqa: E402
 from thermal import (  # noqa: E402
@@ -330,6 +337,8 @@ def process_one(
     """Обрабатывает один job; возвращает ответ complete/fail."""
 
     settings = settings or RenderSettings()
+    started = time.monotonic()
+    swap_before = __import__('worker.render_metrics', fromlist=['_swap_mb'])._swap_mb()
     try:
         return _render(
             api,
@@ -340,6 +349,21 @@ def process_one(
             gate or THERMAL_OFF,
         )
     except RenderError as error:
+        try:
+            record_render_metric({
+                'job_id': job.job_id,
+                'attempt_id': job.attempt_id,
+                'profile': str(job.inputs.get('render_profile') or 'baseline'),
+                'model': 'dgrauet/ltx-2.3-mlx-q4',
+                'width': job.inputs.get('width'), 'height': job.inputs.get('height'),
+                'frames': job.inputs.get('frames'), 'fps': job.inputs.get('fps'),
+                'total_s': round(time.monotonic() - started, 3),
+                'swap_before_mb': swap_before,
+                'success': False,
+                'error_code': error.error_code,
+            })
+        except OSError:
+            pass
         result = api.fail(
             job.job_id,
             worker_name,
@@ -385,6 +409,23 @@ def _render(
 
     try:
         template = ltx_adapter.load_template(settings.workflow_path)
+        try:
+            render_profile = resolve_profile(
+                str(inputs["render_profile"]) if inputs.get("render_profile") else None
+            )
+            validate_for_pipeline(render_profile)
+        except ProfileError as error:
+            raise RenderError("invalid_render_profile", str(error)) from error
+        if (
+            render_profile.compute_dtype is not None
+            and os.environ.get("LTX2_COMPUTE_DTYPE") != render_profile.compute_dtype
+        ):
+            raise RenderError(
+                "compute_dtype_not_configured",
+                f"profile {render_profile.name} requires LTX2_COMPUTE_DTYPE="
+                f"{render_profile.compute_dtype} in the ComfyUI process",
+            )
+        template = apply_profile(template, render_profile)
         binding = ltx_adapter.build_shot_binding(
             shot_key=shot_key,
             prompt=prompt,
@@ -419,6 +460,13 @@ def _render(
         # WP-M7: явно фиксируем, какой пресет и откуда применён.
         "preset": quick_preset or settings.preset,
         "preset_source": "quick" if quick_preset else settings.preset_source,
+        "render_profile": render_profile.name,
+        "pipeline_type": render_profile.pipeline_type,
+        "stage1_steps": render_profile.stage1_steps,
+        "stage2_steps": render_profile.stage2_steps,
+        "teacache": render_profile.teacache,
+        "low_ram": render_profile.low_ram,
+        "compute_dtype": render_profile.compute_dtype,
     }
     # WP-THERMAL-03 (T-07): preview — отдельная попытка, а не замена production.
     if inputs.get("preview"):
@@ -532,6 +580,29 @@ def _render(
             parameters=final_parameters,
             peak_mem_mb=peak_mem_mb,
         )
+        try:
+            record_render_metric({
+                "job_id": job.job_id,
+                "attempt_id": job.attempt_id,
+                "profile": render_profile.name,
+                "model": "dgrauet/ltx-2.3-mlx-q4",
+                "model_hash": model_hash,
+                "workflow_version": workflow_version,
+                "seed": seed,
+                "width": binding.width, "height": binding.height,
+                "frames": binding.num_frames, "fps": binding.frame_rate,
+                "stage1_steps": render_profile.stage1_steps,
+                "stage2_steps": render_profile.stage2_steps,
+                "quantization": "int4-g64",
+                "compute_dtype": render_profile.compute_dtype,
+                "low_ram": render_profile.low_ram,
+                "teacache": render_profile.teacache,
+                "total_s": round(time.monotonic() - render_started, 3),
+                "output_bytes": artifact.get("bytes"),
+                "success": True,
+            })
+        except OSError:
+            pass
         _forget_prompt(settings.state_path, job.job_id)
         return result | {"artifact_id": artifact.get("id")}
 

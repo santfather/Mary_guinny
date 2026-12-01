@@ -26,7 +26,10 @@
       "seed": 42,
       "cfg_scale": 3.0,
       "frame_rate": 24.0,
-      "filename_prefix": "ltx2mlx/poc_i2v"
+      "filename_prefix": "ltx2mlx/poc_i2v",
+      "stage1_steps": 8,
+      "stage2_steps": 3,
+      "enable_teacache": false
     }
   }
 }

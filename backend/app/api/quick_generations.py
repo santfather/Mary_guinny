@@ -58,6 +58,7 @@ class QuickGenerateRequest(BaseModel):
     frames: int = Field(default=73, ge=9, le=257)
     fps: int = Field(default=24, ge=1, le=60)
     cfg_scale: float | None = Field(default=None, ge=0, le=20)
+    render_profile: Literal["baseline", "safe", "fast", "quality", "experimental"] | None = None
 
 
 class QuickGenerationOut(BaseModel):
@@ -321,6 +322,7 @@ def create_quick_generation(
         "cfg_scale": cfg_scale,
         "preset": payload.preset,
         "workflow": payload.workflow,
+        "render_profile": payload.render_profile,
         "queued_at": datetime.now().astimezone().isoformat(),
     }
     job = Job(

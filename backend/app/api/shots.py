@@ -1157,6 +1157,7 @@ def build_render_payload(
     *,
     seed: int | None = None,
     preview: bool = False,
+    render_profile: str | None = None,
     series_run_id: uuid.UUID | None = None,
     series_order: int | None = None,
 ) -> dict[str, object]:
@@ -1212,6 +1213,8 @@ def build_render_payload(
     }
     if preview:
         payload["preview"] = True
+    if render_profile is not None:
+        payload["render_profile"] = render_profile
     if series_run_id is not None:
         payload["series_run_id"] = str(series_run_id)
     if series_order is not None:
@@ -1241,6 +1244,7 @@ def queue_render(
     shot = require_shot(session, shot_id)
     preview = bool(body.preview) if body is not None else False
     seed = body.seed if body is not None else None
+    render_profile = body.render_profile if body is not None else None
 
     key: str | None = None
     if idempotency_key is not None:
@@ -1267,6 +1271,11 @@ def queue_render(
                     status_code=409,
                     detail={"error": "idempotency_key_conflict", "field": "seed"},
                 )
+            if render_profile is not None and existing_payload.get("render_profile") != render_profile:
+                raise HTTPException(
+                    status_code=409,
+                    detail={"error": "idempotency_key_conflict", "field": "render_profile"},
+                )
             return _queued_out(existing, shot)
 
     active = session.scalar(
@@ -1283,7 +1292,7 @@ def queue_render(
         )
 
     job_payload = build_render_payload(
-        session, shot, seed=seed, preview=preview
+        session, shot, seed=seed, preview=preview, render_profile=render_profile
     )
     job = Job(
         kind="render_video",

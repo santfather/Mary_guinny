@@ -1386,6 +1386,47 @@ acceptance — NOT VERIFIED (ComfyUI не запускался).
   preset.
 - No True Extend, GPU inference, model/node updates in this work.
 
+### 4.29. WP-LTX-FAST-01 — explicit LTX render profiles and measured GPU optimization
+
+**Дата:** 2026-11-09. **Статус:** профили и runtime-параметры подготовлены; production
+default не переключён, GPU-прогоны выполнены на изолированном benchmark start frame.
+
+#### 4.29.1. Profiles
+- `baseline` сохраняет прежний distilled 8+3, `low_ram=false`; это default для
+  legacy jobs без явного `render_profile`.
+- `safe` — distilled 8+3, `low_ram=true`, измеренный memory-safe режим.
+- `fast` — distilled 8+2, `low_ram=true`; ускорение получено, но качество требует
+  human approval (наблюдаемая деформация последнего кадра).
+- `quality` — two-stage 30+3, `low_ram=true`; **NOT GPU-validated** в этом WP.
+- `experimental` — two-stage 15+3, `low_ram=true`, TeaCache, FP16 env requirement;
+  изолированный режим, не production default.
+- TeaCache для distilled отклоняется; distilled его не использует.
+- Explicit profile можно передать в `POST /api/shots/{id}/render` и
+  `POST /api/quick-generations`; payload immutable.
+
+#### 4.29.2. Workflow/runtime
+- `LTX2MLXModelLoader` получает `pipeline_type`/`low_ram`; `LTX2MLXGenerate`
+  получил optional `stage1_steps`, `stage2_steps`, `enable_teacache`.
+- Изменён runtime custom node `tanis2000/comfyui-ltx2-mlx` (backup
+  `generate.py.bak-wp-ltx-fast-01`); это **runtime patch**, не upstream update.
+- Template `ltx23_mlx_q4_i2v.api.json` содержит новые поля; без runtime patch
+  новый ComfyUI workflow несовместим. Deployment gate обязателен.
+- Профили добавляют provenance (`render_profile`, pipeline/steps/low_ram/teacache,
+  compute dtype metadata) в `render_attempts.parameters`.
+
+#### 4.29.3. Measurements
+- Реальные MLX GPU прогоны: 49/97 frames, 576×1024, fixed approved start frame,
+  seed 42; память/swap через psutil + `sysctl` + MLX Metal memory.
+- Текущий 97f `low_ram=false` baseline остановлен при critical memory pressure;
+  результат помечен BLOCKED, не PASS.
+- Модели/веса не удалялись; новых тяжёлых паков не скачивали.
+- Production DB/API schema не менялись; queue/lease/storage не менялись.
+
+#### 4.29.4. Deployment
+- Автоматического переключения production на FAST нет.
+- `safe`/`fast`/`quality` выбираются явно; default остаётся `baseline` до review.
+- Live ComfyUI smoke и quality approval — отдельный gate.
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1496,3 +1537,4 @@ acceptance — NOT VERIFIED (ComfyUI не запускался).
 | 2026-11-09 | §4.26: STAGE 2 — memory/swap monitor и admission без SIGKILL, job cancel/retry/reaper (`cancel_requested`, идемпотентные действия, no `/interrupt`), immutable render payload/seed/series deadlock, UI recovery/cancel/retry и thermal/swap metadata; схема БД и миграции не менялись |
 | 2026-11-09 | §4.27: STAGE 3 — lifecycle проектов/персонажей/сцен/шотов/промптов, 24/30/source FPS export, security headers, experimental approval guard, job history/ErrorBoundary, CPU E2E, seam metrics и continuation feasibility; без миграций/GPU |
 | 2026-11-09 | §4.28: STAGE 6F — Quick Generate без скрытого проекта/шота: `quick_generations`, `jobs.quick_generation_id`, nullable attempt.shot_id, единый worker/queue/storage; migration 0012 только Test DB, production deployment gate; UI `#/quick`; GPU/True Extend не запускались |
+| 2026-11-09 | §4.29: LTX-FAST — explicit render profiles, workflow stage/low_ram/teacache parameters, runtime custom-node patch, real MLX GPU measurements; production default baseline, no automatic FAST switch |

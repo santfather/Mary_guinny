@@ -416,6 +416,7 @@ class ShotRenderRequest(BaseModel):
 
     preview: bool = False
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
+    render_profile: Literal["baseline", "safe", "fast", "quality", "experimental"] | None = None
 
 
 class RenderQueuedOut(BaseModel):
