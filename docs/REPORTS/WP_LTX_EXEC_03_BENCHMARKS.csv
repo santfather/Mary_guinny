@@ -1,0 +1,11 @@
+backend,configuration,run_id,frames,time_s,speedup_vs_new_direct_97,peak_metal_gb,peak_rss_gb,swap_before_gb,swap_after_gb,swap_delta_gb,swap_peak_gb,min_available_gb,quality,status,notes
+direct,historical SAFE 8+3,updated-safe-8-3-97f-lowram-576x1024,97,411.8,0.97,11.71,4.45,3.86,3.61,-0.25,NOT MEASURED,NOT MEASURED,PASS visual,HISTORICAL,"WP-FAST-01; not a new EXEC-03 measurement"
+comfyui,historical SAFE 8+3,comfy-safe-97-historical,97,602.4,0.70,10.90 VAE,NOT MEASURED,4.13,NOT MEASURED,NOT MEASURED,10.74,1.23,PASS visual,HISTORICAL,"MEM-02 under memory pressure; not comparable to controlled EXEC-03"
+direct,new SAFE 8+3,exec03-direct-97f-8-3-lowram,97,424.3,1.00,11.71,2.08,4.24,3.39,-0.85,NOT MEASURED,NOT MEASURED,PASS visual,NEW,"10 s memory sampling under-reports RSS peak; Metal peak recorded"
+comfyui,new SAFE 8+3,comfy-safe-97-run1,97,425.7,1.00,10.90 VAE,NOT MEASURED,3.36,NOT MEASURED,NOT MEASURED,7.29,2.07,PASS visual,NEW,"controlled pair with direct; VAE peak only"
+direct,SAFE 8+3,exec03-direct-49f-8-3-lowram,49,238.0,NOT COMPARABLE,9.26,3.98,3.60,4.28,0.68,NOT MEASURED,NOT MEASURED,PASS visual,NEW,"49f direct; paired with Comfy 49"
+comfyui,SAFE 8+3,comfy-safe-49-run1,49,231.3,NOT COMPARABLE,8.63 VAE,NOT MEASURED,2.50,NOT MEASURED,NOT MEASURED,7.24,2.67,PASS visual,NEW,"49f Comfy first of sequence"
+comfyui,SAFE 8+3 sequential second,comfy-safe-49-run2,49,230.7,NOT COMPARABLE,8.63 VAE,NOT MEASURED,3.90,NOT MEASURED,NOT MEASURED,6.17,3.08,PASS visual,NEW,"second job after 97f; execution_cached nodes 1,2; no degradation"
+direct,FAST 8+2 historical,updated-fast-8-2-97f-lowram-576x1024,97,330.2,1.28,11.71,3.99,4.42,3.89,-0.53,NOT MEASURED,NOT MEASURED,FAIL last frame,HISTORICAL,"not production-approved"
+direct,FP16 SAFE historical,mem02-safe-fp16-97f,97,577.7,0.73,11.71,3.42,2.84,7.31,4.48,NOT MEASURED,NOT MEASURED,NOT REVIEWED,HISTORICAL,"rejected regression"
+direct,original low_ram=false,baseline-distilled-97f-576x1024,97,BLOCKED,NOT COMPARABLE,NOT MEASURED,NOT MEASURED,0.57,10.44,9.87,NOT MEASURED,NOT MEASURED,NOT REVIEWED,BLOCKED,"critical memory pressure before first denoise"
