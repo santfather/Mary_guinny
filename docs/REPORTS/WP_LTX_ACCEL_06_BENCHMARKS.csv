@@ -1,0 +1,13 @@
+experiment,run_id,backend,frames,steps,dtype,time_s,speedup_vs_reference,peak_metal_gb,peak_rss_gb,swap_delta_gb,min_available_gb,quality,status,notes
+BF16 clean 97f,accel06-bf16-clean-97f,direct,97,8+3,bfloat16,348.4,1.035 vs 360.7 Comfy baseline,11.71,3.02,0.40,NOT MEASURED,PASS visual/HUMAN,CONTROL,"stage1 135.8 s; stage2 175.8 s; VAE 34.6 s; clean post-stale-process"
+BF16 clean 49f,accel06-bf16-clean-49f,direct,49,8+3,bfloat16,196.4,1.139 vs 223.6 FP32,9.26,5.87,-0.95,NOT MEASURED,PASS visual/HUMAN,CONTROL,"stage1 86.2 s; stage2 89.7 s; VAE 19.1 s"
+BF16 + VAE budget12 49f,accel06-bf16-vae12-clean-49f,direct,49,8+3,bfloat16,195.8,1.003 vs BF16 49,10.05,5.48,-1.03,NOT MEASURED,NOT REVIEWED,NO GAIN,"VAE 17.0 vs 19.1 s; output changed; 0.3% total"
+BF16 ComfyUI 97f (prior),comfy-bf16-97,comfyui,97,8+3,bfloat16,360.7,1.000,10.90 VAE,NOT MEASURED,NOT MEASURED,2.78,PASS visual/HUMAN,HISTORICAL BASELINE,"COMPUTE-05; not clean-rerun in ACCEL-06"
+FP32 direct 97f,exec03-direct-97f-8-3-lowram,direct,97,8+3,float32,424.3,0.821 vs BF16 348.4,11.71,2.08,-0.85,NOT MEASURED,PASS visual,HISTORICAL CONTROL,"EXEC-03"
+FP32 ComfyUI 97f,comfy-safe-97-run1,comfyui,97,8+3,float32,425.7,0.819 vs BF16 348.4,10.90 VAE,NOT MEASURED,NOT MEASURED,2.07,PASS visual,HISTORICAL CONTROL,"EXEC-03"
+BF16 sequential 49f (prior),comfy-bf16-49-seq2,comfyui,49,8+3,bfloat16,200.6,1.150 vs 230.7 FP32,8.63 VAE,NOT MEASURED,NOT MEASURED,2.77,PASS visual/HUMAN,HISTORICAL,"COMPUTE-05; prior to stale-process discovery"
+FP16 historical,mem02-safe-fp16-97f,direct,97,8+3,float16,577.7,0.603 vs BF16 348.4,11.71,3.42,4.48,NOT MEASURED,NOT REVIEWED,REJECTED,"regression"
+FAST 8+2 historical,updated-fast-8-2-97f-lowram,direct,97,8+2,float32,330.2,1.055 vs BF16 348.4,11.71,3.99,-0.53,NOT MEASURED,FAIL last frame,REJECTED,"quality failure"
+Q4 QKV 7488 micro,compute05-micro-qkv,MLX,NOT APPLICABLE,NOT APPLICABLE,int4,0.1685,NOT COMPARABLE,NOT MEASURED,NOT MEASURED,NOT MEASURED,NOT MEASURED,MICRO,MICRO,"three projections per block"
+Q4 FFN 7488 micro,compute05-micro-ffn,MLX,NOT APPLICABLE,NOT APPLICABLE,int4,0.4934,NOT COMPARABLE,NOT MEASURED,NOT MEASURED,NOT MEASURED,NOT MEASURED,MICRO,MICRO,"proj_in + gelu + proj_out"
+attention 7488 micro,compute05-micro-attn,MLX,NOT APPLICABLE,NOT APPLICABLE,float32,0.2904,NOT COMPARABLE,NOT MEASURED,NOT MEASURED,NOT MEASURED,NOT MEASURED,MICRO,MICRO,"fused SDPA"
