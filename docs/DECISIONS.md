@@ -1427,6 +1427,25 @@ default не переключён, GPU-прогоны выполнены на и
 - `safe`/`fast`/`quality` выбираются явно; default остаётся `baseline` до review.
 - Live ComfyUI smoke и quality approval — отдельный gate.
 
+### 4.30. WP-LTX-COMPUTE-05 — BF16 internal compute profile
+
+**Дата:** 2026-11-09. **Статус:** opt-in профиль; production default не изменён.
+
+- `LTX2_COMPUTE_DTYPE=bfloat16` применяется только к внутренностям attention/FFN;
+  residual stream и AdaLN остаются float32. Это upstream-совместимый precision,
+  не FP16.
+- Новый opt-in `render_profile="bf16"`: distilled 8+3, low_ram=true, 576×1024.
+  При выборе профиля worker требует, чтобы ComfyUI был запущен с
+  `LTX2_COMPUTE_DTYPE=bfloat16`; иначе fail-closed.
+- Измерено: direct 97f **354.1 s** vs 424.3 s (1.198×), ComfyUI **360.7 s** vs
+  425.7 s (1.180×); stage2 180.1 s vs 223.4 s. Peak Metal не вырос; swap не вырос.
+- Output numerically отличается от float32-internals: PSNR 25.2 dB / SSIM 0.872
+  against baseline; contact sheet visually coherent, **HUMAN REVIEW REQUIRED**.
+- Default остаётся `baseline`; автоматического переключения нет. BF16 — только
+  явный профиль после визуального approval.
+- Никаких custom Metal kernels, QKV fusion, approximation attention или изменения
+  шагов/checkpoint/scheduler не внедрено.
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1538,3 +1557,4 @@ default не переключён, GPU-прогоны выполнены на и
 | 2026-11-09 | §4.27: STAGE 3 — lifecycle проектов/персонажей/сцен/шотов/промптов, 24/30/source FPS export, security headers, experimental approval guard, job history/ErrorBoundary, CPU E2E, seam metrics и continuation feasibility; без миграций/GPU |
 | 2026-11-09 | §4.28: STAGE 6F — Quick Generate без скрытого проекта/шота: `quick_generations`, `jobs.quick_generation_id`, nullable attempt.shot_id, единый worker/queue/storage; migration 0012 только Test DB, production deployment gate; UI `#/quick`; GPU/True Extend не запускались |
 | 2026-11-09 | §4.29: LTX-FAST — explicit render profiles, workflow stage/low_ram/teacache parameters, runtime custom-node patch, real MLX GPU measurements; production default baseline, no automatic FAST switch |
+| 2026-11-09 | §4.30: LTX-COMPUTE-05 — opt-in BF16 internal compute profile (distilled 8+3, low_ram, 15–17% measured speedup); output requires human visual approval; default baseline unchanged |

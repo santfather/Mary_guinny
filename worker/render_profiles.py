@@ -11,7 +11,7 @@ import os
 from dataclasses import asdict, dataclass
 from typing import Any
 
-PROFILE_NAMES = ("baseline", "safe", "fast", "quality", "experimental")
+PROFILE_NAMES = ("baseline", "safe", "bf16", "fast", "quality", "experimental")
 
 
 class ProfileError(ValueError):
@@ -55,6 +55,16 @@ PROFILES: dict[str, RenderProfile] = {
         teacache=False,
         compute_dtype=None,
         description="measured memory-safe distilled 8+3 with block streaming",
+    ),
+    "bf16": RenderProfile(
+        name="bf16",
+        pipeline_type="distilled",
+        low_ram=True,
+        stage1_steps=8,
+        stage2_steps=3,
+        teacache=False,
+        compute_dtype="bfloat16",
+        description="measured SAFE 8+3 with BF16 attention/FFN internals; opt-in, ComfyUI env required",
     ),
     "fast": RenderProfile(
         name="fast",

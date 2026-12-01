@@ -50,3 +50,9 @@ def test_unknown_render_profile_is_422(
         json={"render_profile": "turbo"},
     )
     assert response.status_code == 422
+
+
+def test_bf16_profile_is_accepted_by_schema() -> None:
+    from app.api.shot_schemas import ShotRenderRequest
+
+    assert ShotRenderRequest(render_profile="bf16").render_profile == "bf16"

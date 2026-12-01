@@ -35,6 +35,8 @@ def test_fast_and_quality_profiles_are_explicit() -> None:
     assert PROFILES["fast"].stage1_steps == 8
     assert PROFILES["fast"].stage2_steps == 2
     assert PROFILES["safe"].low_ram is True
+    assert PROFILES["bf16"].compute_dtype == "bfloat16"
+    assert PROFILES["bf16"].low_ram is True
     assert PROFILES["quality"].pipeline_type == "two_stage"
     assert PROFILES["quality"].teacache is False
     assert PROFILES["experimental"].teacache is True
