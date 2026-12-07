@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.artifacts import read_body_with_limit
+from app.api.artifacts import read_body_sync
 from app.api.deps import get_session, get_settings, get_store
 from app.api.shots import completed_video_shas, require_shot, shot_project_id
 from app.config import Settings
@@ -240,7 +240,7 @@ def _ensure_link(
     response_model=ContinuationSourceOut,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_continuation_source(
+def upload_continuation_source(
     shot_id: uuid.UUID,
     request: Request,
     response: Response,
@@ -269,7 +269,7 @@ async def upload_continuation_source(
             },
         )
 
-    body = await read_body_with_limit(request, settings.continuation_video_max_bytes)
+    body = read_body_sync(request, settings.continuation_video_max_bytes)
     if not body:
         raise HTTPException(status_code=422, detail={"error": "empty_body"})
     digest = hashlib.sha256(body).hexdigest()

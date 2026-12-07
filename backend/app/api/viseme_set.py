@@ -17,7 +17,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.artifacts import read_body_with_limit
+from app.api.artifacts import read_body_sync
 from app.api.deps import get_session, get_settings, get_store
 from app.api.mouth_animation import resolve_calibration
 from app.api.mouth_sources import region_from_calibration, resolve_source_image
@@ -229,7 +229,7 @@ def get_viseme_set_preview(
     response_model=VisemeVariantOut,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_viseme_variant(
+def upload_viseme_variant(
     shot_id: uuid.UUID,
     state: str,
     request: Request,
@@ -251,7 +251,7 @@ async def upload_viseme_variant(
 
     shot = require_shot(session, shot_id)
     project_id = shot_project_id(session, shot)
-    body = await read_body_with_limit(request, settings.viseme_upload_max_bytes)
+    body = read_body_sync(request, settings.viseme_upload_max_bytes)
     if not body:
         raise HTTPException(
             status_code=422,

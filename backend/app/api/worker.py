@@ -19,7 +19,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.artifacts import ArtifactOut, read_body_with_limit
+from app.api.artifacts import ArtifactOut, read_body_sync
 from app.api.deps import get_session
 from app.api.worker_schemas import (
     WorkerClaimOut,
@@ -634,7 +634,7 @@ def link_external(
 
 
 @router.post("/jobs/{job_id}/artifacts", response_model=ArtifactOut, status_code=201)
-async def upload_artifact(
+def upload_artifact(
     job_id: uuid.UUID,
     request: Request,
     worker_name: str = Query(..., min_length=1, max_length=128),
@@ -646,6 +646,9 @@ async def upload_artifact(
     """Загрузка результата воркера: sha256 сверяется, MP4 проверяется по структуре."""
 
     settings = request.app.state.settings
+    # Тело читается до блокировки строки job: медленная загрузка не должна
+    # держать `FOR UPDATE` и задерживать heartbeat/cancel этой же job.
+    body = read_body_sync(request, settings.worker_max_artifact_bytes)
     job = _lock_job(session, job_id)
     _require_lease(job, worker_name)
     if job.status not in ACTIVE_LEASE_STATUSES:
@@ -656,7 +659,6 @@ async def upload_artifact(
     attempt = _active_attempt(session, job.id)
     # Блокировка строки job удерживается до commit: параллельная загрузка
     # того же хэша не создаст дубль, а claim этого job не начнётся заново.
-    body = await read_body_with_limit(request, settings.worker_max_artifact_bytes)
     if not body:
         raise HTTPException(status_code=422, detail="empty body")
     digest = hashlib.sha256(body).hexdigest()

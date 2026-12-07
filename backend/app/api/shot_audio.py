@@ -21,7 +21,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.artifacts import read_body_with_limit
+from app.api.artifacts import read_body_sync
 from app.api.deps import get_session, get_settings, get_store
 from app.api.shots import require_shot, shot_project_id
 from app.config import Settings
@@ -240,7 +240,7 @@ def _prepare(body: bytes, suffix: str, settings: Settings) -> tuple[dict[str, ob
     response_model=ShotAudioOut,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_shot_audio(
+def upload_shot_audio(
     shot_id: uuid.UUID,
     request: Request,
     response: Response,
@@ -263,7 +263,7 @@ async def upload_shot_audio(
             },
         )
 
-    body = await read_body_with_limit(request, settings.shot_audio_upload_max_bytes)
+    body = read_body_sync(request, settings.shot_audio_upload_max_bytes)
     if not body:
         raise HTTPException(status_code=422, detail={"error": "empty_body"})
 

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.artifacts import read_body_with_limit
+from app.api.artifacts import read_body_sync
 from app.api.deps import get_session, get_settings, get_store, require_project
 from app.api.schemas import (
     ProjectCreate,
@@ -106,7 +106,7 @@ def _check_owner(
     response_model=ReferenceOut,
     status_code=status.HTTP_201_CREATED,
 )
-async def upload_project_reference(
+def upload_project_reference(
     project_id: uuid.UUID,
     request: Request,
     response: Response,
@@ -127,7 +127,7 @@ async def upload_project_reference(
     require_project(session, project_id)
     _check_owner(session, project_id, kind, character_id, location_id, prop_id)
 
-    body = await read_body_with_limit(request, settings.reference_upload_max_bytes)
+    body = read_body_sync(request, settings.reference_upload_max_bytes)
     if not body:
         raise HTTPException(status_code=422, detail="empty body")
     try:
