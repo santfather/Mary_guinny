@@ -1,6 +1,9 @@
-httpx>=0.27.0
-python-dotenv>=1.0.0
-litellm>=1.40.0
-pytest>=8.0.0
-pytest-asyncio>=0.23.0
-pytest-mock>=3.12.0
+# Legacy CLI (pipeline/, main.py) и root-тесты. Версии закреплены точно:
+# свободные `>=` ставили в CI свежий релиз на каждом прогоне (аудит 2026-12-07).
+# litellm удалён: нигде не импортировался, а в 2026 г. его релизы на PyPI
+# компрометировались (supply-chain).
+httpx==0.28.1
+python-dotenv==1.2.2
+pytest==9.1.1
+pytest-asyncio==1.4.0
+pytest-mock==3.15.1
