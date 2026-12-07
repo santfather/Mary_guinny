@@ -19,7 +19,20 @@ from pathlib import Path
 
 
 class WorkerError(RuntimeError):
-    pass
+    """Ошибка вызова worker API; `status` — HTTP-код или `None` (сеть/таймаут)."""
+
+    def __init__(self, message: str, *, status: int | None = None) -> None:
+        super().__init__(message)
+        self.status = status
+
+    @property
+    def transient(self) -> bool:
+        """Сеть, таймаут или 5xx: backend может ответить на следующем опросе.
+
+        4xx (409 lease_not_owned, 401, 404) — окончательный ответ сервера.
+        """
+
+        return self.status is None or self.status >= 500
 
 
 @dataclass(frozen=True)
@@ -62,7 +75,9 @@ class WorkerClient:
                 raw = response.read()
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")
-            raise WorkerError(f"{method} {path} -> {error.code}: {detail}") from error
+            raise WorkerError(
+                f"{method} {path} -> {error.code}: {detail}", status=error.code
+            ) from error
         except urllib.error.URLError as error:
             raise WorkerError(f"{method} {path} failed: {error.reason}") from error
         except TimeoutError as error:
@@ -250,7 +265,9 @@ class WorkerClient:
                     handle.write(chunk)
         except urllib.error.HTTPError as error:
             detail = error.read().decode("utf-8", errors="replace")
-            raise WorkerError(f"GET {content_url} -> {error.code}: {detail}") from error
+            raise WorkerError(
+                f"GET {content_url} -> {error.code}: {detail}", status=error.code
+            ) from error
         except (urllib.error.URLError, TimeoutError) as error:
             reason = getattr(error, "reason", error)
             raise WorkerError(f"GET {content_url} failed: {reason}") from error

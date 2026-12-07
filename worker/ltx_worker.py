@@ -517,6 +517,7 @@ def _render(
         _beat(api, job, worker_name, settings, 0.05, "prepare")
 
         polls = {"count": 0}
+        guard = _HeartbeatGuard(settings.lease_seconds)
 
         def on_poll() -> None:
             # Lease продлевается на каждом опросе: иначе долгий рендер
@@ -524,13 +525,15 @@ def _render(
             polls["count"] += 1
             gate.touch(job_id=job.job_id)
             gate.sample(telemetry)
-            heartbeat = _beat(
-                api,
-                job,
-                worker_name,
-                settings,
-                min(0.9, 0.2 + polls["count"] * 0.02),
-                "sampling",
+            heartbeat = guard.beat(
+                lambda: _beat(
+                    api,
+                    job,
+                    worker_name,
+                    settings,
+                    min(0.9, 0.2 + polls["count"] * 0.02),
+                    "sampling",
+                )
             )
             # STAGE 2: cancel signal приходит в ответе heartbeat. Мы не вызываем
             # глобальный /interrupt; прекращаем polling и фиксируем failed-attempt.
@@ -724,17 +727,28 @@ def _finish_recovered(
     settings: RenderSettings,
     comfy: ComfyUIClient,
 ) -> dict[str, object]:
+    guard = _HeartbeatGuard(settings.lease_seconds)
+
     def on_poll() -> None:
         # Пока воркер лежал, lease мог истечь: heartbeat забирает job обратно.
-        api.heartbeat(
-            job_id,
-            worker_name,
-            progress=0.9,
-            stage="recover",
-            lease_seconds=settings.lease_seconds,
+        guard.beat(
+            lambda: api.heartbeat(
+                job_id,
+                worker_name,
+                progress=0.9,
+                stage="recover",
+                lease_seconds=settings.lease_seconds,
+            )
         )
 
-    on_poll()
+    # Первый heartbeat — проверка, что job всё ещё наша: без допусков.
+    api.heartbeat(
+        job_id,
+        worker_name,
+        progress=0.9,
+        stage="recover",
+        lease_seconds=settings.lease_seconds,
+    )
     try:
         history = asyncio.run(_await_history(comfy, prompt_id, settings, on_poll))
     except (httpx.HTTPError, TimeoutError, OSError) as error:
@@ -863,6 +877,33 @@ def _beat(
         lease_seconds=settings.lease_seconds,
     )
     return result if isinstance(result, dict) else {}
+
+
+class _HeartbeatGuard:
+    """Heartbeat во время опроса ComfyUI, переживающий короткий сбой backend.
+
+    Раньше одна неудачная попытка (рестарт backend, таймаут 30 с) обрывала
+    отслеживание рендера, хотя ComfyUI продолжал считать. Теперь временные
+    ошибки (сеть, таймаут, 5xx) терпятся, пока с последнего успешного heartbeat
+    прошло меньше половины lease: сервер ещё считает job нашей. Ответы 4xx
+    (например, 409 lease_not_owned) по-прежнему прерывают опрос сразу.
+    """
+
+    def __init__(self, lease_seconds: float, *, clock: Callable[[], float] = time.monotonic) -> None:
+        self.budget_s = max(1.0, float(lease_seconds) / 2.0)
+        self.clock = clock
+        self.last_ok = clock()
+
+    def beat(self, send: Callable[[], dict[str, object]]) -> dict[str, object]:
+        try:
+            result = send()
+        except WorkerError as error:
+            if error.transient and self.clock() - self.last_ok < self.budget_s:
+                print(f"warning: heartbeat не прошёл, повторю: {error}", file=sys.stderr)
+                return {}
+            raise
+        self.last_ok = self.clock()
+        return result
 
 
 def _comfy_client(settings: RenderSettings) -> ComfyUIClient:

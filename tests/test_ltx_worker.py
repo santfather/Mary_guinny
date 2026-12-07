@@ -1189,3 +1189,40 @@ def test_default_job_records_bf16_profile() -> None:
     )
     complete = next(call[1] for call in api.calls if call[0] == "complete")
     assert "bfloat16" in str(complete["parameters"])
+
+
+def test_heartbeat_guard_tolerates_transient_errors_within_half_lease() -> None:
+    """Аудит 2026-12-07, п.5: один сбой backend не обрывает отслеживание рендера."""
+
+    now = {"t": 0.0}
+    guard = ltx_worker._HeartbeatGuard(300, clock=lambda: now["t"])
+    calls = {"n": 0}
+
+    def flaky() -> dict:
+        calls["n"] += 1
+        raise ltx_worker.WorkerError("connection refused")
+
+    now["t"] = 100.0
+    assert guard.beat(flaky) == {}
+    assert guard.beat(lambda: {"status": "running"}) == {"status": "running"}
+    # Отсчёт идёт от последнего успеха: 149 с спустя ещё терпим, 150 — уже нет.
+    now["t"] = 249.0
+    assert guard.beat(flaky) == {}
+    now["t"] = 250.0
+    with pytest.raises(ltx_worker.WorkerError):
+        guard.beat(flaky)
+
+
+def test_heartbeat_guard_raises_on_client_errors_immediately() -> None:
+    guard = ltx_worker._HeartbeatGuard(300, clock=lambda: 0.0)
+
+    def lost_lease() -> dict:
+        raise ltx_worker.WorkerError("-> 409: lease_not_owned", status=409)
+
+    with pytest.raises(ltx_worker.WorkerError):
+        guard.beat(lost_lease)
+
+    def server_error() -> dict:
+        raise ltx_worker.WorkerError("-> 503", status=503)
+
+    assert guard.beat(server_error) == {}
