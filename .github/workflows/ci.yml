@@ -1,0 +1,97 @@
+# CI Mary Studio: только CPU-проверки (аналог `make verify` + сборка UI).
+# GPU, ComfyUI, LTX-воркер и fake_worker здесь не запускаются.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    name: Python (compile, backend, root)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mary
+          POSTGRES_PASSWORD: mary
+          POSTGRES_DB: mary_studio
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mary"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      # «Рабочая» БД здесь — одноразовая база внутри CI-контейнера.
+      # Тесты пишут только в `mary_studio_test` (guard в backend/tests/db_isolation.py),
+      # а фикстура `production_untouched` снимает read-only снимок `mary_studio`.
+      MARY_DATABASE_URL: postgresql+psycopg://mary:mary@localhost:5432/mary_studio
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.13"
+
+      - name: Backend dependencies (uv.lock)
+        working-directory: backend
+        run: uv sync --frozen
+
+      - name: Root dependencies (requirements.txt)
+        run: |
+          uv venv .venv --python 3.13
+          uv pip install --python .venv/bin/python -r requirements.txt
+
+      - name: Compile
+        run: .venv/bin/python -m compileall -q backend/app worker pipeline tests backend/tests
+
+      - name: Migrate CI "production" DB (нужна схема для снимка production_untouched)
+        working-directory: backend
+        run: .venv/bin/python -m alembic upgrade head
+
+      - name: Backend tests
+        working-directory: backend
+        run: .venv/bin/python -m pytest -q
+
+      - name: Root tests
+        run: .venv/bin/python -m pytest tests -q
+
+  ui:
+    name: UI (test, typecheck, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+
+      - run: npm ci
+      - run: npm test
+      - name: Typecheck
+        run: npx tsc --noEmit
+      - run: npm run build
