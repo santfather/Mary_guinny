@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import tempfile
+import threading
 import uuid
 from datetime import datetime
 from pathlib import Path
@@ -39,6 +40,9 @@ router = APIRouter(tags=["exports"])
 MAX_EXPORT_CLIPS = 30
 EXPORT_MIME = "video/mp4"
 EXPORT_KIND = "export_video"
+# Один экспорт за раз на процесс backend: повторное нажатие или второй экспорт
+# не запускают параллельный libx264 рядом с LTX (аудит 2026-12-07).
+_EXPORT_LOCK = threading.Lock()
 
 
 class ExportClipIn(BaseModel):
@@ -164,6 +168,26 @@ def create_export(
 ) -> ExportOut:
     """Собирает 9:16 MP4 из клипов; исходные MP4 не изменяются."""
 
+    if not _EXPORT_LOCK.acquire(blocking=False):
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "export_in_progress",
+                "message": "уже идёт сборка экспорта; дождитесь её завершения",
+            },
+        )
+    try:
+        return _create_export(project_id, payload, session, store)
+    finally:
+        _EXPORT_LOCK.release()
+
+
+def _create_export(
+    project_id: uuid.UUID,
+    payload: ExportCreate,
+    session: Session,
+    store: BlobStore,
+) -> ExportOut:
     require_project(session, project_id)
     resolved = [
         (clip, *_attempt_artifact(session, project_id, clip)) for clip in payload.clips

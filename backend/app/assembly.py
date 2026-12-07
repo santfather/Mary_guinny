@@ -9,6 +9,7 @@ FFmpeg вызывается списком аргументов (без shell). 
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,9 @@ TARGET_HEIGHT = 1920
 TARGET_FPS = 24
 AUDIO_RATE = 48000
 EXPORT_TIMEOUT_S = 600.0
+# Экспорт (libx264, 1080×1920) может идти параллельно с LTX-рендером на том же
+# Mac: пониженный приоритет отдаёт CPU рендеру и интерфейсу (аудит 2026-12-07).
+EXPORT_NICE = 10
 _PROBE_TIMEOUT_S = 60.0
 
 
@@ -216,6 +220,11 @@ def assemble_export(
         raise AssemblyError("missing_audio", "аудиофайл не найден")
 
     command = build_command(clips, audio_path, output_path, fps=fps)
+    if shutil.which(command[0]) is None:
+        raise AssemblyError("ffmpeg_missing", f"{command[0]} не найден в PATH")
+    nice = shutil.which("nice")
+    if nice is not None:
+        command = [nice, "-n", str(EXPORT_NICE), *command]
     try:
         result = subprocess.run(
             command, capture_output=True, text=True, timeout=EXPORT_TIMEOUT_S
