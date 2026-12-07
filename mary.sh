@@ -404,6 +404,8 @@ spawn_service() {
                 exec_detached "$ROOT/ui/node_modules/.bin/vite" --host 127.0.0.1 --port 5173
                 ;;
             comfyui)
+                # DECISIONS §4.33: BF16 по умолчанию; FP32 — LTX2_COMPUTE_DTYPE=float32.
+                export LTX2_COMPUTE_DTYPE="${LTX2_COMPUTE_DTYPE-bfloat16}"
                 exec_detached "$COMFY_DIR/.venv/bin/python" "$COMFY_DIR/main.py" --listen 127.0.0.1 --port 8188 --disable-auto-launch
                 ;;
             *)
@@ -566,9 +568,10 @@ stop_one() {
 worker_report() {
     info "Worker: MANUAL"
     info "  Реальный LTX-воркер: worker/ltx_worker.py (WP-N3/N4), тестовый — worker/fake_worker.py."
-    info "  mary.sh намеренно не запускает тяжёлые рендеры сам. Ручной запуск одной job:"
-    info "    backend/.venv/bin/python worker/ltx_worker.py --once --token \"\$(cat '$WORKER_TOKEN_FILE')\""
-    info "    backend/.venv/bin/python worker/ltx_worker.py --series-run <run_id> --token \"\$(cat '$WORKER_TOKEN_FILE')\""
+    info "  mary.sh намеренно не запускает тяжёлые рендеры сам. Ручной запуск одной job"
+    info "  (LTX2_COMPUTE_DTYPE должен совпадать с ComfyUI; по умолчанию bfloat16, §4.33):"
+    info "    LTX2_COMPUTE_DTYPE=bfloat16 backend/.venv/bin/python worker/ltx_worker.py --once --token \"\$(cat '$WORKER_TOKEN_FILE')\""
+    info "    LTX2_COMPUTE_DTYPE=bfloat16 backend/.venv/bin/python worker/ltx_worker.py --series-run <run_id> --token \"\$(cat '$WORKER_TOKEN_FILE')\""
     info "    backend/.venv/bin/python worker/fake_worker.py --once --token \"\$(cat '$WORKER_TOKEN_FILE')\""
     info "  Перед стартом воркер восстанавливает незавершённые рендеры по prompt_id"
     info "  (WP-M4): state-файл ~/.mary-studio/ltx-worker-state.json, путь меняется"

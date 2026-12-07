@@ -1,7 +1,8 @@
 """WP-LTX-FAST-01: explicit LTX render profiles for the existing worker.
 
-A job without `render_profile` resolves to `DEFAULT_PROFILE` (`safe`,
-distilled 8+3 with low_ram=true; DECISIONS §4.31). `baseline` keeps the
+A job without `render_profile` resolves to `DEFAULT_PROFILE` (`bf16`,
+distilled 8+3 with low_ram=true and BF16 internals; DECISIONS §4.33,
+previously `safe` per §4.31). `baseline` keeps the
 pre-existing distilled/low_ram=false/8+3 flow but must now be requested
 explicitly. Unsupported parameters must fail before a GPU job is queued.
 """
@@ -14,9 +15,11 @@ from typing import Any
 
 PROFILE_NAMES = ("baseline", "safe", "bf16", "fast", "quality", "experimental")
 
-# DECISIONS §4.31 (WP-HYGIENE-01): memory-safe default. `baseline`
-# (low_ram=false) is memory-unsafe for 97 frames on 18 GiB.
-DEFAULT_PROFILE = "safe"
+# DECISIONS §4.33: BF16 default after human A/B approval (2026-12-07);
+# memory-safe like `safe` (§4.31). `baseline` (low_ram=false) is
+# memory-unsafe for 97 frames on 18 GiB. Requires LTX2_COMPUTE_DTYPE=bfloat16
+# in the ComfyUI process (mary.sh sets it by default).
+DEFAULT_PROFILE = "bf16"
 DEFAULT_PROFILE_ENV = "MARY_LTX_DEFAULT_PROFILE"
 
 
@@ -71,7 +74,7 @@ PROFILES: dict[str, RenderProfile] = {
         stage2_steps=3,
         teacache=False,
         compute_dtype="bfloat16",
-        description="measured SAFE 8+3 with BF16 attention/FFN internals; opt-in, ComfyUI env required",
+        description="measured SAFE 8+3 with BF16 attention/FFN internals; default (§4.33), ComfyUI env required",
     ),
     "fast": RenderProfile(
         name="fast",

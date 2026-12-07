@@ -1493,6 +1493,27 @@ default не переключён, GPU-прогоны выполнены на и
 - Параметры рендера, схема БД, API, worker-протокол и миграции не менялись. BF16 дефолтом
   не становится (§4.30: нужен human review).
 
+### 4.33. BF16 как LTX-профиль по умолчанию
+
+**Дата:** 2026-12-07. **Статус:** утверждено человеком после A/B-просмотра (Vlad: «BF16
+устраивает», 2026-12-07); заменяет умолчание `safe` из §4.31 и снимает условие human
+review из §4.30.
+
+- Job без `render_profile` разрешается в `bf16`: distilled 8+3, `low_ram=true`, BF16
+  internals attention/FFN. Замеры: 97f ~326–361 с против ~425 с у `safe` (§4.30, §4.32);
+  пик Metal и swap не выросли.
+- `DEFAULT_PROFILE = "bf16"` в `worker/render_profiles.py`; `MARY_LTX_DEFAULT_PROFILE`
+  по-прежнему переопределяет дефолт (`safe` — вернуть FP32).
+- `mary.sh` запускает ComfyUI с `LTX2_COMPUTE_DTYPE=bfloat16`, если переменная не задана;
+  `LTX2_COMPUTE_DTYPE=float32 ./mary.sh …` — FP32-сервер. Подсказки запуска воркера
+  включают ту же переменную: воркер сверяет её со своим окружением.
+- Проверка в воркере стала двусторонней: профиль с `compute_dtype` на FP32-сервере и
+  FP32-профиль (`safe`/`baseline`/`fast`) на BF16-сервере завершаются
+  `compute_dtype_not_configured` до запуска рендера. Причина: `LTX2_COMPUTE_DTYPE`
+  действует на весь процесс ComfyUI, и FP32-метка на BF16-рендере была бы ложным
+  провенансом (WP-LTX-PRODUCTION-08). Явный `safe` требует перезапуска ComfyUI в FP32.
+- Параметры рендера кроме dtype, схема БД, API, worker-протокол и миграции не менялись.
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1607,3 +1628,4 @@ default не переключён, GPU-прогоны выполнены на и
 | 2026-11-09 | §4.30: LTX-COMPUTE-05 — opt-in BF16 internal compute profile (distilled 8+3, low_ram, 15–17% measured speedup); output requires human visual approval; default baseline unchanged |
 | 2026-12-07 | §4.31: WP-HYGIENE-01 — LTX-профиль по умолчанию `baseline` → `safe` (low_ram=true) по approval человека; `MARY_LTX_DEFAULT_PROFILE` переопределяет, `baseline` только явно; схема/API/миграции не менялись |
 | 2026-12-07 | §4.32: WP-LTX-THROUGHPUT-01 — thermal-профиль по умолчанию `balanced` → `adaptive` (60 с между шотами при `nominal`, 480/1200 с только при `fair`, гейт 8 GiB сохранён) по замеру 4×97f подряд и approval человека; параметры рендера/схема/API не менялись |
+| 2026-12-07 | §4.33: LTX-профиль по умолчанию `safe` → `bf16` после A/B-одобрения человеком; `mary.sh` стартует ComfyUI с `LTX2_COMPUTE_DTYPE=bfloat16`; воркер отклоняет любое несовпадение dtype профиля и процесса; схема/API/миграции не менялись |

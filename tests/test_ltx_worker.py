@@ -191,6 +191,13 @@ def _job(**overrides) -> "ltx_worker.ClaimedJob":
 
 
 @pytest.fixture(autouse=True)
+def bf16_comfy_env(monkeypatch) -> None:
+    # DECISIONS §4.33: дефолтный профиль bf16 требует BF16-процесса ComfyUI.
+    monkeypatch.setenv("LTX2_COMPUTE_DTYPE", "bfloat16")
+    monkeypatch.delenv("MARY_LTX_DEFAULT_PROFILE", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def fake_probe(monkeypatch) -> None:
     monkeypatch.setattr(ltx_worker, "probe_duration", lambda path: (8.04, True))
 
@@ -1131,3 +1138,54 @@ def test_worker_lock_is_exclusive(tmp_path) -> None:
     second = ltx_worker.WorkerLock(path)
     second.acquire()
     second.release()
+
+
+# --- DECISIONS §4.33: compute dtype должен совпадать с процессом ComfyUI ----
+
+
+def _failed_reason(api: "StubApi") -> str:
+    fail = next(call[1] for call in api.calls if call[0] == "fail")
+    return str(fail)
+
+
+def test_default_bf16_job_fails_closed_without_bf16_comfy(monkeypatch) -> None:
+    monkeypatch.delenv("LTX2_COMPUTE_DTYPE", raising=False)
+    api = StubApi()
+    result = ltx_worker.process_one(
+        api, _job(), "ltx-1", settings=ltx_worker.RenderSettings(), comfy=FakeComfy()
+    )
+    assert result["status"] != "completed"
+    assert "compute_dtype_not_configured" in _failed_reason(api)
+
+
+def test_fp32_profile_fails_closed_on_bf16_comfy() -> None:
+    api = StubApi()
+    result = ltx_worker.process_one(
+        api, _job(render_profile="safe"), "ltx-1",
+        settings=ltx_worker.RenderSettings(), comfy=FakeComfy(),
+    )
+    assert result["status"] != "completed"
+    assert "compute_dtype_not_configured" in _failed_reason(api)
+
+
+@pytest.mark.parametrize("value", [None, "float32"])
+def test_fp32_profile_runs_on_fp32_comfy(monkeypatch, value) -> None:
+    if value is None:
+        monkeypatch.delenv("LTX2_COMPUTE_DTYPE", raising=False)
+    else:
+        monkeypatch.setenv("LTX2_COMPUTE_DTYPE", value)
+    api = StubApi()
+    result = ltx_worker.process_one(
+        api, _job(render_profile="safe"), "ltx-1",
+        settings=ltx_worker.RenderSettings(), comfy=FakeComfy(),
+    )
+    assert result["status"] == "completed"
+
+
+def test_default_job_records_bf16_profile() -> None:
+    api = StubApi()
+    ltx_worker.process_one(
+        api, _job(), "ltx-1", settings=ltx_worker.RenderSettings(), comfy=FakeComfy()
+    )
+    complete = next(call[1] for call in api.calls if call[0] == "complete")
+    assert "bfloat16" in str(complete["parameters"])

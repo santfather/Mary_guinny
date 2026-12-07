@@ -417,14 +417,18 @@ def _render(
             validate_for_pipeline(render_profile)
         except ProfileError as error:
             raise RenderError("invalid_render_profile", str(error)) from error
-        if (
-            render_profile.compute_dtype is not None
-            and os.environ.get("LTX2_COMPUTE_DTYPE") != render_profile.compute_dtype
-        ):
+        configured_dtype = (os.environ.get("LTX2_COMPUTE_DTYPE") or "").strip().lower()
+        if configured_dtype == "float32":
+            configured_dtype = ""
+        if (render_profile.compute_dtype or "") != configured_dtype:
+            # LTX2_COMPUTE_DTYPE действует на весь процесс ComfyUI: FP32-профиль на
+            # BF16-сервере (и наоборот) дал бы неверную метку провенанса (§4.33).
+            expected = render_profile.compute_dtype or "<unset>|float32"
             raise RenderError(
                 "compute_dtype_not_configured",
                 f"profile {render_profile.name} requires LTX2_COMPUTE_DTYPE="
-                f"{render_profile.compute_dtype} in the ComfyUI process",
+                f"{expected} in the ComfyUI process (worker sees "
+                f"{configured_dtype or '<unset>'})",
             )
         template = apply_profile(template, render_profile)
         binding = ltx_adapter.build_shot_binding(

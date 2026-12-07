@@ -23,15 +23,16 @@ def _template() -> dict:
     return json.loads(WORKFLOW.read_text())
 
 
-def test_default_profile_is_memory_safe(monkeypatch) -> None:
-    # DECISIONS §4.31: job без render_profile получает `safe` (low_ram=true).
+def test_default_profile_is_bf16_and_memory_safe(monkeypatch) -> None:
+    # DECISIONS §4.33: job без render_profile получает `bf16` (low_ram=true).
     monkeypatch.delenv("MARY_LTX_DEFAULT_PROFILE", raising=False)
-    assert DEFAULT_PROFILE == "safe"
+    assert DEFAULT_PROFILE == "bf16"
     profile = resolve_profile(None)
-    assert profile.name == "safe"
+    assert profile.name == "bf16"
+    assert profile.compute_dtype == "bfloat16"
     assert (profile.pipeline_type, profile.low_ram) == ("distilled", True)
     assert (profile.stage1_steps, profile.stage2_steps, profile.teacache) == (8, 3, False)
-    assert resolve_profile("").name == "safe"
+    assert resolve_profile("").name == "bf16"
 
 
 def test_baseline_preserves_legacy_defaults_when_explicit() -> None:
