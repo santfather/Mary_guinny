@@ -1,8 +1,9 @@
 """WP-LTX-FAST-01: explicit LTX render profiles for the existing worker.
 
-Profiles are opt-in. A legacy job without `render_profile` resolves to
-`baseline`, which preserves the pre-existing distilled/low_ram=false/8+3 flow.
-Unsupported parameters must fail before a GPU job is queued.
+A job without `render_profile` resolves to `DEFAULT_PROFILE` (`safe`,
+distilled 8+3 with low_ram=true; DECISIONS §4.31). `baseline` keeps the
+pre-existing distilled/low_ram=false/8+3 flow but must now be requested
+explicitly. Unsupported parameters must fail before a GPU job is queued.
 """
 
 from __future__ import annotations
@@ -12,6 +13,11 @@ from dataclasses import asdict, dataclass
 from typing import Any
 
 PROFILE_NAMES = ("baseline", "safe", "bf16", "fast", "quality", "experimental")
+
+# DECISIONS §4.31 (WP-HYGIENE-01): memory-safe default. `baseline`
+# (low_ram=false) is memory-unsafe for 97 frames on 18 GiB.
+DEFAULT_PROFILE = "safe"
+DEFAULT_PROFILE_ENV = "MARY_LTX_DEFAULT_PROFILE"
 
 
 class ProfileError(ValueError):
@@ -34,7 +40,8 @@ class RenderProfile:
 
 
 # Values are intentionally conservative until the GPU matrix is complete.
-# `baseline` is byte-for-byte behaviour-compatible with the old workflow.
+# `baseline` is byte-for-byte behaviour-compatible with the old workflow
+# (explicit opt-in only since DECISIONS §4.31).
 PROFILES: dict[str, RenderProfile] = {
     "baseline": RenderProfile(
         name="baseline",
@@ -99,11 +106,17 @@ PROFILES: dict[str, RenderProfile] = {
 }
 
 
+def default_profile_name() -> str:
+    """Profile for jobs without `render_profile`: env override or `DEFAULT_PROFILE`."""
+
+    return os.environ.get(DEFAULT_PROFILE_ENV) or DEFAULT_PROFILE
+
+
 def resolve_profile(name: str | None) -> RenderProfile:
     if name is None or name == "":
-        # Deployment may opt into SAFE for new/unlabelled jobs, e.g.
-        # MARY_LTX_DEFAULT_PROFILE=safe. Without it, backward-compatible baseline.
-        name = os.environ.get("MARY_LTX_DEFAULT_PROFILE", "baseline")
+        # Deployment may override the default for unlabelled jobs via
+        # MARY_LTX_DEFAULT_PROFILE (e.g. `baseline` to restore low_ram=false).
+        name = default_profile_name()
     profile = PROFILES.get(name)
     if profile is None:
         raise ProfileError(f"unknown render_profile: {name!r}; expected one of {PROFILE_NAMES}")

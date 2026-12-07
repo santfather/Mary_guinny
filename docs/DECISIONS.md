@@ -1446,6 +1446,25 @@ default не переключён, GPU-прогоны выполнены на и
 - Никаких custom Metal kernels, QKV fusion, approximation attention или изменения
   шагов/checkpoint/scheduler не внедрено.
 
+### 4.31. WP-HYGIENE-01 — `safe` как LTX-профиль по умолчанию
+
+**Дата:** 2026-12-07. **Статус:** утверждено человеком (Vlad: «подтверждаю safe по
+умолчанию», 2026-12-07); заменяет пункт «default остаётся `baseline`» из §4.29.4 и §4.30.
+
+- Job без `render_profile` (в том числе legacy-payload) разрешается в `safe`:
+  distilled 8+3, `low_ram=true`, без TeaCache и без BF16. Причина — `baseline`
+  (`low_ram=false`) для 97 кадров на 18 GiB останавливается по critical memory
+  pressure (§4.29.3).
+- Константа `DEFAULT_PROFILE = "safe"` в `worker/render_profiles.py`;
+  `MARY_LTX_DEFAULT_PROFILE` по-прежнему переопределяет дефолт (например,
+  `baseline` для возврата прежнего поведения); пустое значение = дефолт,
+  неизвестное — fail-closed.
+- `baseline` остаётся доступен только явным `render_profile="baseline"`.
+- `bf16`/`fast` дефолтом не становятся: им по-прежнему нужен human review.
+- Схема БД, API, worker-протокол, workflow-шаблон и миграции не менялись;
+  GPU-прогон для этого решения не выполнялся (профиль `safe` измерен в
+  WP-LTX-FAST-01/MEM-02).
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1558,3 +1577,4 @@ default не переключён, GPU-прогоны выполнены на и
 | 2026-11-09 | §4.28: STAGE 6F — Quick Generate без скрытого проекта/шота: `quick_generations`, `jobs.quick_generation_id`, nullable attempt.shot_id, единый worker/queue/storage; migration 0012 только Test DB, production deployment gate; UI `#/quick`; GPU/True Extend не запускались |
 | 2026-11-09 | §4.29: LTX-FAST — explicit render profiles, workflow stage/low_ram/teacache parameters, runtime custom-node patch, real MLX GPU measurements; production default baseline, no automatic FAST switch |
 | 2026-11-09 | §4.30: LTX-COMPUTE-05 — opt-in BF16 internal compute profile (distilled 8+3, low_ram, 15–17% measured speedup); output requires human visual approval; default baseline unchanged |
+| 2026-12-07 | §4.31: WP-HYGIENE-01 — LTX-профиль по умолчанию `baseline` → `safe` (low_ram=true) по approval человека; `MARY_LTX_DEFAULT_PROFILE` переопределяет, `baseline` только явно; схема/API/миграции не менялись |

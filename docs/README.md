@@ -7,7 +7,7 @@
 
 1. **[REPORTS/PROJECT_STATUS_SUMMARY.md](REPORTS/PROJECT_STATUS_SUMMARY.md)** — актуальное состояние проекта (что работает, ограничения, приоритеты).
 2. [../AGENTS.md](../AGENTS.md) — обязательные правила работы (люди и ИИ-агенты).
-3. [DECISIONS.md](DECISIONS.md) — утверждённые решения (S1–S20, §4.1–§4.30, D1–D8). Источник правды для схемы, API и поведения.
+3. [DECISIONS.md](DECISIONS.md) — утверждённые решения (S1–S20, §4.1–§4.31, D1–D8). Источник правды для схемы, API и поведения.
 4. [ARCHITECTURE.md](ARCHITECTURE.md) — исходный архитектурный baseline v1.3 (исторический; уточнён решениями в DECISIONS).
 5. [REPORTS/PROJECT_TECHNICAL_HISTORY.md](REPORTS/PROJECT_TECHNICAL_HISTORY.md) — полная история, реестр WP, LTX-бенчмарки.
 

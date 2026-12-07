@@ -76,9 +76,9 @@ Mary Studio — локальная система производства ви�
 
 ## 6. Текущие ограничения
 
-- **Production default `baseline` = `low_ram=false`.** Для 97f на 18 GiB это
-  memory-unsafe; SAFE/BF16 нужно выбирать явно (или задать
-  `MARY_LTX_DEFAULT_PROFILE`).
+- ~~Production default `baseline` = `low_ram=false`~~ — закрыто 2026-12-07
+  (WP-HYGIENE-01, DECISIONS §4.31): default теперь `safe` (`low_ram=true`);
+  `baseline` только явно или через `MARY_LTX_DEFAULT_PROFILE`.
 - BF16 output численно отличается: PSNR 25.22 dB / SSIM 0.872; **human review
   не выполнен**, поэтому BF16 не production-approved.
 - Target <350 s не достигнут; 340 s — тем более.
@@ -111,8 +111,8 @@ Mary Studio — локальная система производства ви�
 
 1. **Human review BF16** (first/middle/last, face, eyes, fur, background).
 2. **Clean ComfyUI BF16 97f** paired run, если 360.7 используется как production.
-3. **Memory-safe deployment decision:** не оставлять `baseline/low_ram=false`
-   для 97f; переключение на `safe` — только с явным approval.
+3. ~~**Memory-safe deployment decision**~~ — выполнено 2026-12-07: default
+   `safe` (DECISIONS §4.31, WP-HYGIENE-01).
 4. **Fresh full audit** после Stage 1–3 + применить `0012` через backup/approval.
 5. **Worker queue + 3 sequential jobs**; текущее evidence — 2 ComfyUI API jobs.
 6. **True Extend gate** (architecture choice + GPU preview + quality metrics).

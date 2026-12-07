@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from worker.render_profiles import (
+    DEFAULT_PROFILE,
     PROFILES,
     ProfileError,
     apply_profile,
@@ -22,8 +23,19 @@ def _template() -> dict:
     return json.loads(WORKFLOW.read_text())
 
 
-def test_baseline_preserves_legacy_defaults() -> None:
+def test_default_profile_is_memory_safe(monkeypatch) -> None:
+    # DECISIONS §4.31: job без render_profile получает `safe` (low_ram=true).
+    monkeypatch.delenv("MARY_LTX_DEFAULT_PROFILE", raising=False)
+    assert DEFAULT_PROFILE == "safe"
     profile = resolve_profile(None)
+    assert profile.name == "safe"
+    assert (profile.pipeline_type, profile.low_ram) == ("distilled", True)
+    assert (profile.stage1_steps, profile.stage2_steps, profile.teacache) == (8, 3, False)
+    assert resolve_profile("").name == "safe"
+
+
+def test_baseline_preserves_legacy_defaults_when_explicit() -> None:
+    profile = resolve_profile("baseline")
     assert profile.name == "baseline"
     assert (profile.pipeline_type, profile.low_ram) == ("distilled", False)
     assert (profile.stage1_steps, profile.stage2_steps, profile.teacache) == (8, 3, False)
@@ -44,6 +56,8 @@ def test_fast_and_quality_profiles_are_explicit() -> None:
 
 
 def test_default_profile_can_be_selected_explicitly(monkeypatch) -> None:
+    monkeypatch.setenv("MARY_LTX_DEFAULT_PROFILE", "baseline")
+    assert resolve_profile(None).name == "baseline"
     monkeypatch.setenv("MARY_LTX_DEFAULT_PROFILE", "safe")
     assert resolve_profile(None).name == "safe"
     monkeypatch.setenv("MARY_LTX_DEFAULT_PROFILE", "unknown")

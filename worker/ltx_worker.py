@@ -47,6 +47,7 @@ from worker.render_metrics import record as record_render_metric  # noqa: E402
 from worker.render_profiles import (  # noqa: E402
     ProfileError,
     apply_profile,
+    default_profile_name,
     resolve_profile,
     validate_for_pipeline,
 )
@@ -353,7 +354,7 @@ def process_one(
             record_render_metric({
                 'job_id': job.job_id,
                 'attempt_id': job.attempt_id,
-                'profile': str(job.inputs.get('render_profile') or 'baseline'),
+                'profile': str(job.inputs.get('render_profile') or default_profile_name()),
                 'model': 'dgrauet/ltx-2.3-mlx-q4',
                 'width': job.inputs.get('width'), 'height': job.inputs.get('height'),
                 'frames': job.inputs.get('frames'), 'fps': job.inputs.get('fps'),
