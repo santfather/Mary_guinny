@@ -21,6 +21,7 @@ import { JobProgress } from "./JobProgress";
 const SIZES: { label: string; width: number; height: number }[] = [
   { label: "Горизонтальное 640×384", width: 640, height: 384 },
   { label: "Вертикальное 384×640", width: 384, height: 640 },
+  { label: "Вертикальное 576×1024 (макс. качество, как пресет)", width: 576, height: 1024 },
   { label: "Квадрат 512×512", width: 512, height: 512 },
 ];
 
