@@ -181,13 +181,12 @@ UI-граф:
 ### Python
 
 Требуется Python 3.13 (проект проверен на `.venv` с Python 3.13).
-Пакеты из `requirements.txt`:
+Пакеты из `requirements.txt` (версии закреплены точно; `litellm` удалён 2026-12-07 — не использовался):
 
 | Пакет | Назначение |
 |---|---|
 | `httpx` | Асинхронные HTTP-запросы к Ollama и ComfyUI |
 | `python-dotenv` | Загрузка настроек из `.env` |
-| `litellm` | Шлюз к облачным LLM/API (задел на облачную фазу) |
 | `pytest`, `pytest-asyncio`, `pytest-mock` | Тесты |
 
 ### Внешние инструменты

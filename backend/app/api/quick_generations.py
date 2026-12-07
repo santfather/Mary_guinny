@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.artifacts import read_body_with_limit
+from app.api.artifacts import read_body_sync
 from app.api.deps import get_session, get_settings, get_store, require_project
 from app.image_probe import ImageProbeError, probe_image_bytes
 from app.models import Artifact, Job, QuickGeneration, ReferenceAsset, RenderAttempt
@@ -151,7 +151,7 @@ def _copy_reference_to_quick_input(
 
 
 @router.post("/inputs", response_model=QuickInputOut, status_code=status.HTTP_201_CREATED)
-async def upload_quick_input(
+def upload_quick_input(
     request: Request,
     response: Response,
     session: Session = Depends(get_session),
@@ -160,7 +160,7 @@ async def upload_quick_input(
 ) -> QuickInputOut:
     """Upload a Quick Generate input image; never project- or shot-scoped."""
 
-    body = await read_body_with_limit(request, settings.reference_upload_max_bytes)
+    body = read_body_sync(request, settings.reference_upload_max_bytes)
     if not body:
         raise HTTPException(status_code=422, detail="empty body")
     try:

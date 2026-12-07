@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import uuid
 
+import anyio.from_thread
+
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
@@ -67,8 +69,20 @@ async def read_body_with_limit(request: Request, limit: int = MAX_UPLOAD_BYTES) 
     return b"".join(chunks)
 
 
+def read_body_sync(request: Request, limit: int = MAX_UPLOAD_BYTES) -> bytes:
+    """Чтение тела из синхронного обработчика (он работает в threadpool).
+
+    Загрузки делают sha256, fsync, ffprobe/ffmpeg и запросы к БД синхронно; в
+    `async def` это блокировало event loop и вместе с ним весь API, включая
+    heartbeat воркера. Поэтому обработчики загрузок — обычные `def`, а само
+    тело дочитывается в event loop через anyio-портал этого потока.
+    """
+
+    return anyio.from_thread.run(read_body_with_limit, request, limit)
+
+
 @router.post("", response_model=ArtifactOut, status_code=status.HTTP_201_CREATED)
-async def upload_artifact(
+def upload_artifact(
     request: Request,
     kind: str = Query(..., min_length=1, max_length=64),
     x_content_sha256: str = Header(..., alias="X-Content-SHA256"),
@@ -76,7 +90,7 @@ async def upload_artifact(
 ) -> ArtifactOut:
     """Загрузка артефакта: сервер пересчитывает sha256 и не доверяет заголовку."""
 
-    body = await read_body_with_limit(request, MAX_UPLOAD_BYTES)
+    body = read_body_sync(request, MAX_UPLOAD_BYTES)
     if not body:
         raise HTTPException(status_code=422, detail="empty body")
     digest = hashlib.sha256(body).hexdigest()

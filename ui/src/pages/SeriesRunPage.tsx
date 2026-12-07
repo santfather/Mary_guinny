@@ -184,6 +184,7 @@ export function SeriesRunPage({ runId }: { runId: string }) {
 /** Read-only состояние thermal-контроля (WP-THERMAL-02, Q-29; WP-THERMAL-03). */
 const PROFILE_LABELS: Record<string, string> = {
   eco: "Eco",
+  adaptive: "Adaptive",
   balanced: "Balanced",
   off: "Off",
 };

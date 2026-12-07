@@ -35,7 +35,7 @@ from memory import (  # noqa: E402 - worker/ на sys.path
     SwapReading,
     parse_swapusage,
 )
-PROFILE_NAMES = ("off", "balanced", "eco")
+PROFILE_NAMES = ("off", "adaptive", "balanced", "eco")
 THERMAL_STATES = ("nominal", "fair", "serious", "critical", "unknown")
 THERMAL_PAUSE_REASONS = ("thermal_serious", "thermal_critical")
 MIN_BATTERY_PERCENT = 50.0
@@ -78,12 +78,33 @@ class Profile:
     recovery_required: bool = True
     recovery_samples: int = 2
     recovery_cooldown_s: float = 600.0
+    # adaptive (WP-LTX-THROUGHPUT-01): длинные паузы только при нагреве.
+    # warm_cooldown_s — пауза после job, если thermal уже `fair`;
+    # batch_cooldown_only_when_warm — cooldown_after_batch_s применяется,
+    # только если в конце партии thermal не `nominal`.
+    warm_cooldown_s: float = 0.0
+    batch_cooldown_only_when_warm: bool = False
 
 
 PROFILES: dict[str, Profile] = {
     # off — прежнее поведение: допуск без проверок (ручной запуск человеком).
     "off": Profile(name="off", cooldown_between_s=0.0, cooldown_after_batch_s=0.0),
-    # balanced — умолчание: паузы как у Eco, но без требований к питанию/памяти.
+    # adaptive — умолчание (DECISIONS §4.32): допуск как у balanced (8 ГиБ,
+    # normal pressure), но при `nominal` пауза 60 с и без cooldown партии;
+    # при `fair` — 480 с и cooldown партии 1200 с; `unknown` — 900 с.
+    # Основание: 4 × 97f BF16 подряд с паузой 60 с — thermal `nominal` все 25 мин,
+    # время 325.6–330.9 с без деградации (runtime/benchmarks/wp_ltx_throughput_01).
+    "adaptive": Profile(
+        name="adaptive",
+        min_free_gib=8.0,
+        require_normal_pressure=True,
+        cooldown_between_s=60.0,
+        cooldown_after_batch_s=1200.0,
+        unknown_thermal_floor_s=900.0,
+        warm_cooldown_s=480.0,
+        batch_cooldown_only_when_warm=True,
+    ),
+    # balanced — прежнее умолчание: фиксированные паузы как у Eco, без требований к питанию.
     "balanced": Profile(
         name="balanced",
         min_free_gib=8.0,
@@ -428,7 +449,7 @@ class ThermalGate:
     def __init__(
         self,
         *,
-        profile: str = "balanced",
+        profile: str = "adaptive",
         worker_name: str = "ltx-1",
         state_path: Path = DEFAULT_STATE_FILE,
         log_path: Path = DEFAULT_LOG_FILE,
@@ -601,7 +622,9 @@ class ThermalGate:
 
         cooldown = profile.cooldown_between_s
         batch_size = profile.batch_size
-        if thermal.state == "fair" and cooldown:
+        if thermal.state == "fair" and profile.warm_cooldown_s:
+            cooldown = max(cooldown, profile.warm_cooldown_s)
+        elif thermal.state == "fair" and cooldown:
             cooldown *= 2
         elif thermal.state == "unknown":
             # Не знаем тепло — работаем по консервативному расписанию (§5).
@@ -617,7 +640,13 @@ class ThermalGate:
             cooldown = max(cooldown, memory_cooldown)
 
         consecutive = self._consecutive + 1
-        if consecutive >= batch_size:
+        skip_batch_cooldown = (
+            profile.batch_cooldown_only_when_warm and thermal.state == "nominal"
+        )
+        if consecutive >= batch_size and skip_batch_cooldown:
+            next_allowed = now + timedelta(seconds=cooldown)
+            consecutive = 0
+        elif consecutive >= batch_size:
             next_allowed = now + timedelta(
                 seconds=max(profile.cooldown_after_batch_s, cooldown)
             )

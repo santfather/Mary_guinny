@@ -457,3 +457,54 @@ def test_export_rejects_trim_out_of_range(
     # Экспорт не создан.
     listed = api_client.get(f"/api/projects/{project_id}/exports").json()
     assert listed == []
+
+
+def test_second_export_while_one_runs_is_409(api_client, project_id) -> None:
+    """Аудит 2026-12-07: повторное нажатие не запускает второй libx264 параллельно."""
+
+    from app.api import exports as exports_api
+
+    assert exports_api._EXPORT_LOCK.acquire(blocking=False)
+    try:
+        response = api_client.post(
+            f"/api/projects/{project_id}/exports",
+            json={"clips": [{"shot_id": str(uuid.uuid4()), "attempt_id": str(uuid.uuid4())}]},
+        )
+    finally:
+        exports_api._EXPORT_LOCK.release()
+    assert response.status_code == 409
+    assert response.json()["detail"]["error"] == "export_in_progress"
+    # После освобождения обычная валидация снова работает (404 — нет такого шота).
+    again = api_client.post(
+        f"/api/projects/{project_id}/exports",
+        json={"clips": [{"shot_id": str(uuid.uuid4()), "attempt_id": str(uuid.uuid4())}]},
+    )
+    assert again.status_code == 404
+
+
+def test_assemble_runs_ffmpeg_with_lower_priority(monkeypatch, tmp_path) -> None:
+    from app import assembly
+
+    seen: list[list[str]] = []
+
+    def fake_run(command, **kwargs):
+        seen.append(command)
+        return subprocess.CompletedProcess(command, 1, "", "stop here")
+
+    monkeypatch.setattr(assembly.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(assembly.subprocess, "run", fake_run)
+    clip = assembly.ClipSource(tmp_path / "a.mp4", False, 0.0, 1.0)
+    with pytest.raises(assembly.AssemblyError) as error:
+        assembly.assemble_export([clip], None, tmp_path / "out.mp4")
+    assert error.value.code == "ffmpeg_failed"
+    assert seen[0][:4] == ["/usr/bin/nice", "-n", str(assembly.EXPORT_NICE), "ffmpeg"]
+
+
+def test_assemble_reports_missing_ffmpeg(monkeypatch, tmp_path) -> None:
+    from app import assembly
+
+    monkeypatch.setattr(assembly.shutil, "which", lambda name: None)
+    clip = assembly.ClipSource(tmp_path / "a.mp4", False, 0.0, 1.0)
+    with pytest.raises(assembly.AssemblyError) as error:
+        assembly.assemble_export([clip], None, tmp_path / "out.mp4")
+    assert error.value.code == "ffmpeg_missing"

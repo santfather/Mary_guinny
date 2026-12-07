@@ -96,7 +96,7 @@ def test_process_one_uploads_mp4_and_completes(tmp_path) -> None:
         {
             "start_image": {
                 "sha256": hashlib.sha256(start_image).hexdigest(),
-                "content_url": "/api/artifacts/start/content",
+                "content_url": "/api/worker/jobs/job-1/inputs/start/content",
             }
         }
     )
@@ -127,7 +127,7 @@ def test_process_one_reports_start_image_mismatch() -> None:
         {
             "start_image": {
                 "sha256": "deadbeef",
-                "content_url": "/api/artifacts/start/content",
+                "content_url": "/api/worker/jobs/job-1/inputs/start/content",
             }
         }
     )

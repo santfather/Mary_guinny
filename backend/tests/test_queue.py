@@ -222,7 +222,32 @@ def test_claim_heartbeat_upload_and_complete(
     assert claimed["inputs"]["fps"] == 24.0
     assert claimed["inputs"]["start_image"]["artifact_id"] == keyframe["artifact_id"]
     assert claimed["inputs"]["start_image"]["sha256"]
-    assert claimed["inputs"]["start_image"]["content_url"].endswith("/content")
+    content_url = claimed["inputs"]["start_image"]["content_url"]
+    assert content_url == (
+        f"/api/worker/jobs/{job_id}/inputs/{keyframe['artifact_id']}/content"
+    )
+    # DECISIONS §4.34: воркер скачивает стартовый кадр своим токеном, без API-токена.
+    worker_only = {
+        "X-Mary-Token": "",
+        "Authorization": f"Bearer {api_client.app.state.settings.worker_token}",
+    }
+    start = api_client.get(content_url, headers=worker_only)
+    assert start.status_code == 200
+    assert hashlib.sha256(start.content).hexdigest() == (
+        claimed["inputs"]["start_image"]["sha256"]
+    )
+    assert api_client.get(content_url).status_code == 401
+    foreign = api_client.get(
+        f"/api/worker/jobs/{job_id}/inputs/{uuid.uuid4()}/content", headers=worker_only
+    )
+    assert foreign.status_code == 404
+    # Пользовательский маршрут артефактов токен воркера не принимает.
+    assert (
+        api_client.get(
+            f"/api/artifacts/{keyframe['artifact_id']}/content", headers=worker_only
+        ).status_code
+        == 401
+    )
     assert claimed["output_prefix"].endswith(f"/attempts/{claimed['attempt_id']}/")
 
     assert _queue_claim(api_client, "worker-b") is None

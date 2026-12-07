@@ -430,6 +430,42 @@ def test_pause_resume_and_invalid_transitions(
     assert _jobs_for_run(conn, run["run_id"]) == []
 
 
+def _worker_only(client) -> dict[str, str]:
+    """Заголовки как у настоящего воркера: без пользовательского токена."""
+
+    return {"X-Mary-Token": "", "Authorization": f"Bearer {client.app.state.settings.worker_token}"}
+
+
+def test_worker_pauses_and_resumes_run_with_worker_token(
+    api_client, conn: Connection, project_id, scene_id, make_shot
+) -> None:
+    """DECISIONS §4.34: термопауза воркера идёт через /api/worker/*, не 401."""
+
+    _make_shot(conn, make_shot, scene_id, sequence_no=1)
+    run = _create_run(api_client, project_id)
+    api_client.post(f"/api/series/{run['run_id']}/start")
+    headers = _worker_only(api_client)
+
+    # Пользовательский маршрут токен воркера не принимает — поэтому нужен свой.
+    assert (
+        api_client.post(f"/api/series/{run['run_id']}/pause", headers=headers).status_code
+        == 401
+    )
+    paused = api_client.post(f"/api/worker/series/{run['run_id']}/pause", headers=headers)
+    assert paused.status_code == 200
+    assert paused.json()["status"] == "paused"
+    resumed = api_client.post(f"/api/worker/series/{run['run_id']}/resume", headers=headers)
+    assert resumed.status_code == 200
+    assert resumed.json()["status"] == "running"
+    again = api_client.post(f"/api/worker/series/{run['run_id']}/resume", headers=headers)
+    assert again.status_code == 409
+
+
+def test_worker_series_pause_requires_worker_token(api_client) -> None:
+    response = api_client.post(f"/api/worker/series/{uuid.uuid4()}/pause")
+    assert response.status_code == 401
+
+
 def test_series_next_requires_worker_token(
     api_client, project_id
 ) -> None:

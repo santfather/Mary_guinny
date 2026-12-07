@@ -1465,6 +1465,81 @@ default не переключён, GPU-прогоны выполнены на и
   GPU-прогон для этого решения не выполнялся (профиль `safe` измерен в
   WP-LTX-FAST-01/MEM-02).
 
+### 4.32. WP-LTX-THROUGHPUT-01 — адаптивный thermal-профиль `adaptive` по умолчанию
+
+**Дата:** 2026-12-07. **Статус:** утверждено человеком (Vlad: «да делать», 2026-12-07);
+меняет умолчание `balanced` из §4.16 п.6 и уточняет §4.16 п.7 для нового профиля.
+
+- **Основание (замер).** 4 рендера подряд (BF16 distilled 8+3, `low_ram=true`, 576×1024,
+  97f, Guinness shot 01) с паузой 60 с на MacBook Pro M3 Pro 18 GiB, на сети, с открытыми
+  посторонними приложениями: 330.9 / 330.8 / 330.6 / 325.6 с, `thermalState=nominal` во всех
+  153 замерах за 25 мин, выходы побайтно идентичны; min available 2.1–2.8 GiB.
+  Фиксированные паузы `balanced` (480 с между шотами + 1200 с после 3) давали ~17.5 мин
+  на шот при том же рендере; `adaptive` — ~6.2 мин. Данные:
+  `runtime/benchmarks/wp_ltx_throughput_01/RESULTS.md` (вне Git).
+- **Профиль `adaptive`** (`worker/thermal.py`): допуск как у `balanced` — ≥ 8 GiB свободной
+  памяти и normal pressure перед стартом, без требования сети; `serious`/`critical` → пауза
+  и гистерезис восстановления без изменений.
+  - после job при `nominal`: пауза 60 с, cooldown партии не применяется;
+  - при `fair`: пауза 480 с, cooldown партии 1200 с действует;
+  - при `unknown`: 900 с и партия ≤ 2 (как раньше);
+  - memory-cooldown (600/1800 с по уровню тревоги) — без изменений.
+- **Умолчание.** `ThermalGate`, `RenderSettings.thermal_profile` и CLI `--thermal-profile`
+  по умолчанию `adaptive`; `MARY_THERMAL_PROFILE=balanced` возвращает прежнее поведение.
+  `eco` не меняется.
+- **Попутно установлено.** При 3 GiB свободной памяти (игра, браузер, VM) рендер уходит в
+  swap 1.3 → 7.6 GB уже на загрузке Gemma — гейт 8 GiB обязателен. ComfyUI `/interrupt` не
+  останавливает узел `LTX2MLXGenerate`; прервать рендер можно только остановкой процесса.
+- Параметры рендера, схема БД, API, worker-протокол и миграции не менялись. BF16 дефолтом
+  не становится (§4.30: нужен human review).
+
+### 4.33. BF16 как LTX-профиль по умолчанию
+
+**Дата:** 2026-12-07. **Статус:** утверждено человеком после A/B-просмотра (Vlad: «BF16
+устраивает», 2026-12-07); заменяет умолчание `safe` из §4.31 и снимает условие human
+review из §4.30.
+
+- Job без `render_profile` разрешается в `bf16`: distilled 8+3, `low_ram=true`, BF16
+  internals attention/FFN. Замеры: 97f ~326–361 с против ~425 с у `safe` (§4.30, §4.32);
+  пик Metal и swap не выросли.
+- `DEFAULT_PROFILE = "bf16"` в `worker/render_profiles.py`; `MARY_LTX_DEFAULT_PROFILE`
+  по-прежнему переопределяет дефолт (`safe` — вернуть FP32).
+- `mary.sh` запускает ComfyUI с `LTX2_COMPUTE_DTYPE=bfloat16`, если переменная не задана;
+  `LTX2_COMPUTE_DTYPE=float32 ./mary.sh …` — FP32-сервер. Подсказки запуска воркера
+  включают ту же переменную: воркер сверяет её со своим окружением.
+- Проверка в воркере стала двусторонней: профиль с `compute_dtype` на FP32-сервере и
+  FP32-профиль (`safe`/`baseline`/`fast`) на BF16-сервере завершаются
+  `compute_dtype_not_configured` до запуска рендера. Причина: `LTX2_COMPUTE_DTYPE`
+  действует на весь процесс ComfyUI, и FP32-метка на BF16-рендере была бы ложным
+  провенансом (WP-LTX-PRODUCTION-08). Явный `safe` требует перезапуска ComfyUI в FP32.
+- Параметры рендера кроме dtype, схема БД, API, worker-протокол и миграции не менялись.
+
+### 4.34. WP-FIX-01 — воркер ходит только в `/api/worker/*`
+
+**Дата:** 2026-12-07. **Статус:** утверждено человеком (Vlad: «да, делай исправления по
+порядку», 2026-12-07, по итогам аудита кода).
+
+- **Причина.** После STAGE 1 (§4.25) пользовательский API принимает только API-токен, а
+  `worker/client.py` по-прежнему ходил в `/api/artifacts/{id}/content` (без токена),
+  `/api/presets` и `/api/series/{id}/pause|resume` (с токеном воркера) и получал 401.
+  Скачивание стартового кадра бросало `urllib.HTTPError`, который не ловился, и процесс
+  воркера падал на каждой i2v-job; термопауза серии не ставилась, пресет молча
+  откатывался на умолчание. Тесты не видели этого: в них фейковые клиенты.
+- **Новые маршруты (аддитивно, токен воркера):**
+  `GET /api/worker/jobs/{job_id}/inputs/{artifact_id}/content` — только артефакты из
+  payload этой job (`start_keyframe_artifact_id`, `continuation.source_artifact_id`),
+  иначе 404; `GET /api/worker/presets` — тот же ответ, что `GET /api/presets`;
+  `POST /api/worker/series/{run_id}/pause|resume` — те же переходы, что у
+  пользовательских маршрутов.
+- **Изменение контракта claim:** `inputs.start_image.content_url` теперь указывает на
+  маршрут воркера. Поле и его смысл («откуда скачать») прежние.
+- `WorkerClient` обращается только к `/api/worker/*`, `download` шлёт токен, пишет файл
+  потоково и превращает ошибки HTTP/сети/таймаута в `WorkerError`; таймаут чтения
+  ответа в остальных вызовах тоже даёт `WorkerError`. Тест `tests/test_worker_client.py`
+  проверяет путь и заголовок каждого метода клиента.
+- Пользовательские маршруты не менялись и по-прежнему не принимают токен воркера.
+  Схема БД и миграции не менялись.
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1578,3 +1653,6 @@ default не переключён, GPU-прогоны выполнены на и
 | 2026-11-09 | §4.29: LTX-FAST — explicit render profiles, workflow stage/low_ram/teacache parameters, runtime custom-node patch, real MLX GPU measurements; production default baseline, no automatic FAST switch |
 | 2026-11-09 | §4.30: LTX-COMPUTE-05 — opt-in BF16 internal compute profile (distilled 8+3, low_ram, 15–17% measured speedup); output requires human visual approval; default baseline unchanged |
 | 2026-12-07 | §4.31: WP-HYGIENE-01 — LTX-профиль по умолчанию `baseline` → `safe` (low_ram=true) по approval человека; `MARY_LTX_DEFAULT_PROFILE` переопределяет, `baseline` только явно; схема/API/миграции не менялись |
+| 2026-12-07 | §4.32: WP-LTX-THROUGHPUT-01 — thermal-профиль по умолчанию `balanced` → `adaptive` (60 с между шотами при `nominal`, 480/1200 с только при `fair`, гейт 8 GiB сохранён) по замеру 4×97f подряд и approval человека; параметры рендера/схема/API не менялись |
+| 2026-12-07 | §4.33: LTX-профиль по умолчанию `safe` → `bf16` после A/B-одобрения человеком; `mary.sh` стартует ComfyUI с `LTX2_COMPUTE_DTYPE=bfloat16`; воркер отклоняет любое несовпадение dtype профиля и процесса; схема/API/миграции не менялись |
+| 2026-12-07 | §4.34: WP-FIX-01 — воркер ходит только в `/api/worker/*`: новые маршруты входов job, пресетов и паузы/продолжения серии под токеном воркера; `start_image.content_url` указывает на маршрут воркера; ошибки скачивания — `WorkerError`; схема/миграции не менялись |

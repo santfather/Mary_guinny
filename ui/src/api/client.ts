@@ -1,3 +1,4 @@
+import { sessionRefreshDelayMs, sessionRefreshDue } from "../sessionRefresh";
 import type {
   Attempt,
   AttemptFilters,
@@ -152,6 +153,7 @@ const DETAIL_MESSAGES: Record<string, string> = {
     "Провенанс продолжения не совпадает: проверьте исходник, кадр и origin-шот",
   origin_shot_mismatch: "Видео не совпадает с готовым рендером origin-шота",
   ffmpeg_timeout: "FFmpeg не успел обработать видео",
+  export_in_progress: "Экспорт уже собирается — дождитесь его завершения",
   artifact_not_video: "Артефакт не является MP4-видео",
 };
 
@@ -186,6 +188,12 @@ async function parse<T>(response: Response): Promise<T> {
 }
 
 const REQUEST_TIMEOUT_MS = 15000;
+/**
+ * Синхронные тяжёлые операции (экспорт ffmpeg до 600 с, Ollama с повторами,
+ * анимация рта, извлечение кадра). С 15 с UI показывал ошибку, пока backend
+ * ещё работал, и повторное нажатие запускало дубль (аудит 2026-12-07).
+ */
+const LONG_REQUEST_TIMEOUT_MS = 15 * 60 * 1000;
 
 function request<T>(path: string, init?: RequestInit): Promise<T> {
   return fetch(path, {
@@ -196,35 +204,81 @@ function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 let sessionPromise: Promise<void> | null = null;
+let sessionRefreshAt = 0;
+let sessionTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSessionRefresh(delayMs: number): void {
+  if (sessionTimer !== null) clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => {
+    sessionTimer = null;
+    void ensureSession().catch((error: unknown) => {
+      console.warn("Mary Studio: session refresh failed", error);
+    });
+  }, delayMs);
+}
 
 /**
  * Создаёт HttpOnly cookie-сессию для media-запросов (`<img>`/`<video>`).
  * Сам токен в браузер не попадает: Vite dev-proxy добавляет X-Mary-Token.
+ * Cookie обновляется до истечения срока (см. `sessionRefresh.ts`).
  */
 export function ensureSession(): Promise<void> {
-  if (sessionPromise === null) {
-    sessionPromise = fetch("/api/session", {
-      method: "POST",
-      headers: { Accept: "application/json" },
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new ApiError(response.status, `HTTP ${response.status}`);
-        }
-      })
-      .catch((error: unknown) => {
-        sessionPromise = null;
-        throw error;
-      });
+  if (sessionPromise !== null && !sessionRefreshDue(sessionRefreshAt, Date.now())) {
+    return sessionPromise;
   }
-  return sessionPromise;
+  const pending = fetch("/api/session", {
+    method: "POST",
+    headers: { Accept: "application/json" },
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new ApiError(response.status, `HTTP ${response.status}`);
+      }
+      let expiresIn: unknown;
+      try {
+        expiresIn = ((await response.json()) as { expires_in?: unknown }).expires_in;
+      } catch {
+        expiresIn = undefined;
+      }
+      const delay = sessionRefreshDelayMs(expiresIn);
+      sessionRefreshAt = Date.now() + delay;
+      scheduleSessionRefresh(delay);
+    })
+    .catch((error: unknown) => {
+      if (sessionPromise === pending) {
+        sessionPromise = null;
+        sessionRefreshAt = 0;
+      }
+      throw error;
+    });
+  sessionPromise = pending;
+  return pending;
 }
 
-function send<T>(path: string, method: string, body: unknown): Promise<T> {
+/**
+ * Таймеры в фоновой вкладке и во сне Mac откладываются: при возврате на
+ * вкладку проверяем срок cookie и при необходимости обновляем её.
+ */
+export function startSessionKeepAlive(): void {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    void ensureSession().catch((error: unknown) => {
+      console.warn("Mary Studio: session refresh failed", error);
+    });
+  });
+}
+
+function send<T>(
+  path: string,
+  method: string,
+  body: unknown,
+  timeoutMs: number = REQUEST_TIMEOUT_MS,
+): Promise<T> {
   return request<T>(path, {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 
@@ -481,6 +535,7 @@ function extractFrame(
     `/api/artifacts/${artifactId}/frames`,
     "POST",
     timeS === undefined ? { position } : { position, time_s: timeS },
+    LONG_REQUEST_TIMEOUT_MS,
   );
 }
 
@@ -656,6 +711,7 @@ export const api = {
       `/api/shots/${shotId}/mouth-animation`,
       "POST",
       body,
+      LONG_REQUEST_TIMEOUT_MS,
     ),
 
   // WP-VIDEO-CONTINUATION-02: видео-исходник, кадр и диагностика стыка.
@@ -729,7 +785,12 @@ export const api = {
     request<ScenePlan[]>(`/api/shots/${shotId}/scene-plans`),
 
   generateScenePlan: (shotId: string, body: ScenePlanGenerateRequest) =>
-    send<ScenePlanCandidate>(`/api/shots/${shotId}/scene-plans/generate`, "POST", body),
+    send<ScenePlanCandidate>(
+      `/api/shots/${shotId}/scene-plans/generate`,
+      "POST",
+      body,
+      LONG_REQUEST_TIMEOUT_MS,
+    ),
 
   createScenePlan: (
     shotId: string,
@@ -827,7 +888,12 @@ export const api = {
     request<ExportResult[]>(`/api/projects/${projectId}/exports`),
 
   createExport: (projectId: string, body: ExportCreate) =>
-    send<ExportResult>(`/api/projects/${projectId}/exports`, "POST", body),
+    send<ExportResult>(
+      `/api/projects/${projectId}/exports`,
+      "POST",
+      body,
+      LONG_REQUEST_TIMEOUT_MS,
+    ),
 
   uploadArtifact,
 
@@ -869,5 +935,6 @@ export const api = {
       `/api/projects/${projectId}/production-plans/generate`,
       "POST",
       body,
+      LONG_REQUEST_TIMEOUT_MS,
     ),
 };
