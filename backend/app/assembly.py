@@ -168,9 +168,15 @@ def build_command(
         # Внешняя дорожка заменяет звук клипов: аудио из клипов не декодируется.
         inputs = "".join(f"[v{index}]" for index in range(len(clips)))
         filters.append(f"{inputs}concat=n={len(clips)}:v=1:a=0[vcat]")
+        # Длина дорожки задаётся явно (дополнить тишиной и обрезать по сумме клипов),
+        # а не через бесконечный `apad` + `-shortest`: на ffmpeg 6.1 эта связка падает
+        # с «Error while filtering: No space left on device».
+        total = sum(clip.trimmed_duration_s for clip in clips)
         filters.append(
             f"[{len(clips)}:a]aresample={AUDIO_RATE},"
-            "aformat=sample_fmts=fltp:channel_layouts=stereo,apad[amusic]"
+            "aformat=sample_fmts=fltp:channel_layouts=stereo,"
+            f"apad=whole_dur={total:.3f},atrim=duration={total:.3f},"
+            "asetpts=PTS-STARTPTS[amusic]"
         )
 
     command += ["-filter_complex", ";".join(filters), "-map", "[vcat]"]
@@ -191,9 +197,6 @@ def build_command(
         "-movflags",
         "+faststart",
     ]
-    if audio_path is not None:
-        # `apad` делает дорожку бесконечной: -shortest останавливает её по видео.
-        command += ["-shortest"]
     command += [str(output_path)]
     return command
 
