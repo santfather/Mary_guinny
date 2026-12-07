@@ -143,3 +143,18 @@ def test_presets_endpoint_has_no_recommendation_on_control_plane(api_client, mon
 
     assert payload["recommended"] is None
     assert "Apple Silicon" in payload["reason"]
+
+
+def test_worker_reads_presets_with_worker_token(api_client, monkeypatch) -> None:
+    """DECISIONS §4.34: воркер берёт пресеты из /api/worker/presets."""
+
+    monkeypatch.setattr(presets, "detect_hardware", lambda: _hardware())
+    worker_only = {
+        "X-Mary-Token": "",
+        "Authorization": f"Bearer {api_client.app.state.settings.worker_token}",
+    }
+    response = api_client.get("/api/worker/presets", headers=worker_only)
+    assert response.status_code == 200
+    assert response.json()["presets"]
+    assert api_client.get("/api/presets", headers=worker_only).status_code == 401
+    assert api_client.get("/api/worker/presets").status_code == 401

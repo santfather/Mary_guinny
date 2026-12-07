@@ -177,7 +177,7 @@ def _job(**overrides) -> "ltx_worker.ClaimedJob":
         "shot_key": "NLB-01",
         "start_image": {
             "sha256": START_SHA,
-            "content_url": "/api/artifacts/frame/content",
+            "content_url": "/api/worker/jobs/job-1/inputs/frame/content",
         },
     }
     inputs.update(overrides)

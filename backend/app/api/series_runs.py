@@ -344,6 +344,7 @@ def start_series_run(
 
 
 @run_router.post("/{run_id}/pause")
+@worker_router.post("/series/{run_id}/pause")
 def pause_series_run(
     run_id: uuid.UUID, session: Session = Depends(get_session)
 ) -> dict[str, Any]:
@@ -355,6 +356,7 @@ def pause_series_run(
 
 
 @run_router.post("/{run_id}/resume")
+@worker_router.post("/series/{run_id}/resume")
 def resume_series_run(
     run_id: uuid.UUID, session: Session = Depends(get_session)
 ) -> dict[str, Any]:

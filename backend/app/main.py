@@ -20,6 +20,7 @@ from app.api.lipsync import router as lipsync_router
 from app.api.mouth_animation import router as mouth_animation_router
 from app.api.mouth_calibrations import router as mouth_calibrations_router
 from app.api.presets import router as presets_router
+from app.api.presets import worker_router as presets_worker_router
 from app.api.quick_generations import router as quick_generations_router
 from app.api.production_plans import router as production_plans_router
 from app.api.projects import router as projects_router
@@ -159,6 +160,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(jobs_router)
     app.include_router(worker_router)
     app.include_router(series_runs_worker_router)
+    app.include_router(presets_worker_router)
 
     @app.get("/api/health")
     @app.get("/health")

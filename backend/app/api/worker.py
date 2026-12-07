@@ -9,12 +9,12 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-import hashlib
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -46,7 +46,7 @@ from app.models import (
     Shot,
     Worker,
 )
-from app.storage import BlobStore
+from app.storage import BlobStore, StorageError
 from app.video_probe import VideoProbeError, probe_mp4
 
 # Статусы, в которых воркер ещё владеет job по lease.
@@ -206,6 +206,26 @@ def _lease_until(job: Job) -> datetime:
     return job.lease_until
 
 
+def worker_input_url(job_id: uuid.UUID, artifact_id: uuid.UUID) -> str:
+    """URL входного артефакта job в зоне воркера (DECISIONS §4.34)."""
+
+    return f"/api/worker/jobs/{job_id}/inputs/{artifact_id}/content"
+
+
+def _job_input_artifact_ids(job: Job) -> set[str]:
+    """Артефакты, которые job разрешено читать воркеру: только её входы."""
+
+    payload = job.payload or {}
+    allowed: set[str] = set()
+    start = payload.get("start_keyframe_artifact_id")
+    if start:
+        allowed.add(str(start))
+    continuation = payload.get("continuation")
+    if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
+        allowed.add(str(continuation["source_artifact_id"]))
+    return allowed
+
+
 def _job_inputs(session: Session, job: Job) -> dict[str, object]:
     payload = job.payload or {}
     shot = session.get(Shot, job.shot_id) if job.shot_id is not None else None
@@ -275,7 +295,9 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
         inputs["start_image"] = {
             "artifact_id": str(artifact.id),
             "sha256": artifact.sha256,
-            "content_url": f"/api/artifacts/{artifact.id}/content",
+            # Воркер ходит только в /api/worker/* со своим токеном (DECISIONS §4.34):
+            # пользовательский /api/artifacts/... отвечает ему 401.
+            "content_url": worker_input_url(job.id, artifact.id),
         }
     # WP-VIDEO-CONTINUATION-02: связь «исходный ролик → кадр → продолжение».
     continuation = payload.get("continuation")
@@ -708,6 +730,37 @@ async def upload_artifact(
         ) from error
     session.refresh(artifact)
     return ArtifactOut.model_validate(artifact)
+
+
+@router.get("/jobs/{job_id}/inputs/{artifact_id}/content")
+def download_job_input(
+    job_id: uuid.UUID,
+    artifact_id: uuid.UUID,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> FileResponse:
+    """Содержимое входного артефакта job (стартовый кадр, исходник продолжения).
+
+    Только чтение и только артефакты из payload этой job: токен воркера не даёт
+    доступа ко всему storage (DECISIONS §4.34).
+    """
+
+    job = session.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    if str(artifact_id) not in _job_input_artifact_ids(job):
+        raise HTTPException(status_code=404, detail="artifact is not an input of this job")
+    artifact = session.get(Artifact, artifact_id)
+    if artifact is None:
+        raise HTTPException(status_code=404, detail="artifact not found")
+    store = BlobStore(request.app.state.settings.storage_root)
+    try:
+        path = store.resolve(artifact.storage_key)
+    except StorageError as error:
+        raise HTTPException(status_code=500, detail=f"invalid storage_key: {error}") from error
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="artifact content is missing")
+    return FileResponse(path, media_type=artifact.mime_type)
 
 
 @router.post("/jobs/{job_id}/complete", response_model=WorkerCompleteOut)

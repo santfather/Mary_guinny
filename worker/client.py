@@ -65,6 +65,9 @@ class WorkerClient:
             raise WorkerError(f"{method} {path} -> {error.code}: {detail}") from error
         except urllib.error.URLError as error:
             raise WorkerError(f"{method} {path} failed: {error.reason}") from error
+        except TimeoutError as error:
+            # Таймаут чтения ответа приходит не как URLError, а как socket timeout.
+            raise WorkerError(f"{method} {path} timed out") from error
         return json.loads(raw) if raw else None
 
     def claim(
@@ -211,25 +214,47 @@ class WorkerClient:
     def get_presets(self) -> dict[str, object]:
         """Рекомендация пресета рендера (WP-M7); эндпоинт только читает."""
 
-        result = self._request("GET", "/api/presets")
+        result = self._request("GET", "/api/worker/presets")
         return dict(result or {})
 
     def series_pause(self, run_id: str) -> dict[str, object]:
         """Thermal Pause (WP-THERMAL-02): штатная пауза прогона человеком/воркером."""
 
-        result = self._request("POST", f"/api/series/{run_id}/pause")
+        result = self._request("POST", f"/api/worker/series/{run_id}/pause")
         return dict(result or {})
 
     def series_resume(self, run_id: str) -> dict[str, object]:
-        result = self._request("POST", f"/api/series/{run_id}/resume")
+        result = self._request("POST", f"/api/worker/series/{run_id}/resume")
         return dict(result or {})
 
     def download(self, content_url: str, destination: Path) -> str:
+        """Скачивает вход job (`/api/worker/jobs/{id}/inputs/...`) с токеном воркера.
+
+        Ошибки HTTP/сети приводятся к `WorkerError`, как у остальных вызовов:
+        иначе `urllib.HTTPError` обходит обработчики воркера и роняет процесс.
+        """
+
+        if not content_url.startswith("/api/worker/"):
+            raise WorkerError(
+                f"download {content_url}: воркер читает только /api/worker/* "
+                "(обновите backend: DECISIONS §4.34)"
+            )
         request = urllib.request.Request(self.base_url + content_url)
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            data = response.read()
-        destination.write_bytes(data)
-        return hashlib.sha256(data).hexdigest()
+        request.add_header("Authorization", f"Bearer {self.token}")
+        digest = hashlib.sha256()
+        try:
+            with urllib.request.urlopen(request, timeout=self.timeout) as response, \
+                    destination.open("wb") as handle:
+                for chunk in iter(lambda: response.read(1 << 20), b""):
+                    digest.update(chunk)
+                    handle.write(chunk)
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", errors="replace")
+            raise WorkerError(f"GET {content_url} -> {error.code}: {detail}") from error
+        except (urllib.error.URLError, TimeoutError) as error:
+            reason = getattr(error, "reason", error)
+            raise WorkerError(f"GET {content_url} failed: {reason}") from error
+        return digest.hexdigest()
 
 
 def probe_duration(path: Path, *, ffprobe: str = "ffprobe") -> tuple[float, bool]:
