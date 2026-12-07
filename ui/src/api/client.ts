@@ -1,3 +1,4 @@
+import { sessionRefreshDelayMs, sessionRefreshDue } from "../sessionRefresh";
 import type {
   Attempt,
   AttemptFilters,
@@ -203,28 +204,68 @@ function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 let sessionPromise: Promise<void> | null = null;
+let sessionRefreshAt = 0;
+let sessionTimer: ReturnType<typeof setTimeout> | null = null;
+
+function scheduleSessionRefresh(delayMs: number): void {
+  if (sessionTimer !== null) clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => {
+    sessionTimer = null;
+    void ensureSession().catch((error: unknown) => {
+      console.warn("Mary Studio: session refresh failed", error);
+    });
+  }, delayMs);
+}
 
 /**
  * Создаёт HttpOnly cookie-сессию для media-запросов (`<img>`/`<video>`).
  * Сам токен в браузер не попадает: Vite dev-proxy добавляет X-Mary-Token.
+ * Cookie обновляется до истечения срока (см. `sessionRefresh.ts`).
  */
 export function ensureSession(): Promise<void> {
-  if (sessionPromise === null) {
-    sessionPromise = fetch("/api/session", {
-      method: "POST",
-      headers: { Accept: "application/json" },
-    })
-      .then((response) => {
-        if (!response.ok) {
-          throw new ApiError(response.status, `HTTP ${response.status}`);
-        }
-      })
-      .catch((error: unknown) => {
-        sessionPromise = null;
-        throw error;
-      });
+  if (sessionPromise !== null && !sessionRefreshDue(sessionRefreshAt, Date.now())) {
+    return sessionPromise;
   }
-  return sessionPromise;
+  const pending = fetch("/api/session", {
+    method: "POST",
+    headers: { Accept: "application/json" },
+  })
+    .then(async (response) => {
+      if (!response.ok) {
+        throw new ApiError(response.status, `HTTP ${response.status}`);
+      }
+      let expiresIn: unknown;
+      try {
+        expiresIn = ((await response.json()) as { expires_in?: unknown }).expires_in;
+      } catch {
+        expiresIn = undefined;
+      }
+      const delay = sessionRefreshDelayMs(expiresIn);
+      sessionRefreshAt = Date.now() + delay;
+      scheduleSessionRefresh(delay);
+    })
+    .catch((error: unknown) => {
+      if (sessionPromise === pending) {
+        sessionPromise = null;
+        sessionRefreshAt = 0;
+      }
+      throw error;
+    });
+  sessionPromise = pending;
+  return pending;
+}
+
+/**
+ * Таймеры в фоновой вкладке и во сне Mac откладываются: при возврате на
+ * вкладку проверяем срок cookie и при необходимости обновляем её.
+ */
+export function startSessionKeepAlive(): void {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    void ensureSession().catch((error: unknown) => {
+      console.warn("Mary Studio: session refresh failed", error);
+    });
+  });
 }
 
 function send<T>(

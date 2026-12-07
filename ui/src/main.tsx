@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
 import { ErrorBoundary } from "./components/ErrorBoundary";
-import { ensureSession } from "./api/client";
+import { ensureSession, startSessionKeepAlive } from "./api/client";
 import "./styles.css";
 
 const container = document.getElementById("root");
@@ -16,6 +16,7 @@ void ensureSession().catch((error: unknown) => {
   // который добавляет X-Mary-Token; cookie нужна для media-тегов.
   console.warn("Mary Studio: session cookie is unavailable", error);
 });
+startSessionKeepAlive();
 
 createRoot(container).render(
   <StrictMode>
