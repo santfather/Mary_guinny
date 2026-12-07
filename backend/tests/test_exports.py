@@ -267,7 +267,7 @@ def test_external_audio_replaces_clip_sound(
     assert response.status_code == 201, response.text
     payload = response.json()
     assert payload["audio_artifact_id"] == str(audio_id)
-    # `-shortest`: длинная музыка обрезается по видео.
+    # Длинная музыка обрезается по суммарной длине клипов.
     assert payload["duration_s"] < 1.2
 
 
