@@ -417,6 +417,8 @@ class ShotRenderRequest(BaseModel):
     preview: bool = False
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
     render_profile: Literal["baseline", "safe", "bf16", "fast", "quality", "experimental"] | None = None
+    # §4.36: a2v — видео под звук проекта, начиная с этой секунды трека.
+    audio_start_s: float | None = Field(default=None, ge=0, le=3600)
 
 
 class RenderQueuedOut(BaseModel):

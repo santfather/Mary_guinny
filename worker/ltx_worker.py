@@ -54,6 +54,7 @@ from worker.render_profiles import (  # noqa: E402
 from pipeline.comfyui.client import ComfyUIClient  # noqa: E402
 from memory import MemoryPolicy  # noqa: E402
 from flux_keyframe import FluxSettings, render_ref_keyframe, resolve_mflux_bin  # noqa: E402
+import a2v_render  # noqa: E402
 from thermal import (  # noqa: E402
     DEFAULT_HELPER,
     DEFAULT_LOG_FILE,
@@ -536,45 +537,20 @@ def _render(
             )
         _beat(api, job, worker_name, settings, 0.05, "prepare")
 
-        polls = {"count": 0}
-        guard = _HeartbeatGuard(settings.lease_seconds)
-
-        def on_poll() -> None:
-            # Lease продлевается на каждом опросе: иначе долгий рендер
-            # превратится в `lease_expired` и job потеряется.
-            polls["count"] += 1
-            gate.touch(job_id=job.job_id)
-            gate.sample(telemetry)
-            heartbeat = guard.beat(
-                lambda: _beat(
-                    api,
-                    job,
-                    worker_name,
-                    settings,
-                    min(0.9, 0.2 + polls["count"] * 0.02),
-                    "sampling",
-                )
+        audio = inputs.get("audio")
+        if isinstance(audio, dict) and audio.get("content_url"):
+            # §4.36: a2v через CLI, вне ComfyUI; дальше — общий путь probe/upload/complete.
+            video_path, workflow = _render_a2v(
+                api, job, worker_name, settings, gate, audio, start_path, workdir,
+                prompt=prompt, binding=binding, seed=seed, render_profile=render_profile,
             )
-            # STAGE 2: cancel signal приходит в ответе heartbeat. Мы не вызываем
-            # глобальный /interrupt; прекращаем polling и фиксируем failed-attempt.
-            if heartbeat.get("status") == "cancel_requested":
-                raise RenderError(
-                    "cancelled_by_user",
-                    "cancel requested by user; ComfyUI prompt is not interrupted",
-                )
-
-        try:
-            _, workflow, history = asyncio.run(
-                _run_comfy(
-                    comfy, template, binding, start_path, settings, on_poll, on_prompt
-                )
+            workflow_version = a2v_render.WORKFLOW_VERSION
+            parameters["a2v_audio_start_s"] = audio.get("start_s")
+        else:
+            video_path, workflow = _render_comfy(
+                api, job, worker_name, settings, comfy, gate, template, binding,
+                start_path, workdir, on_prompt, telemetry,
             )
-            video_path = workdir / "output.mp4"
-            _save_video(comfy, history, video_path)
-        except RenderError:
-            raise
-        except (httpx.HTTPError, TimeoutError, OSError) as error:
-            raise RenderError("comfy_error", str(error), retryable=True) from error
 
         try:
             duration, has_video = probe_duration(video_path)
@@ -633,6 +609,131 @@ def _render(
             pass
         _forget_prompt(settings.state_path, job.job_id)
         return result | {"artifact_id": artifact.get("id")}
+
+
+def _render_comfy(
+    api: WorkerClient,
+    job: ClaimedJob,
+    worker_name: str,
+    settings: RenderSettings,
+    comfy: ComfyUIClient,
+    gate: ThermalGate | NullGate,
+    template: dict[str, Any],
+    binding: Any,
+    start_path: Path,
+    workdir: Path,
+    on_prompt: Callable[[str, dict[str, Any]], None],
+    telemetry: dict[str, Any] | None,
+) -> tuple[Path, dict[str, Any]]:
+    """Штатный I2V через ComfyUI: очередь, опрос с heartbeat, скачивание MP4."""
+
+    polls = {"count": 0}
+    guard = _HeartbeatGuard(settings.lease_seconds)
+
+    def on_poll() -> None:
+        # Lease продлевается на каждом опросе: иначе долгий рендер
+        # превратится в `lease_expired` и job потеряется.
+        polls["count"] += 1
+        gate.touch(job_id=job.job_id)
+        gate.sample(telemetry)
+        heartbeat = guard.beat(
+            lambda: _beat(
+                api,
+                job,
+                worker_name,
+                settings,
+                min(0.9, 0.2 + polls["count"] * 0.02),
+                "sampling",
+            )
+        )
+        # STAGE 2: cancel signal приходит в ответе heartbeat. Мы не вызываем
+        # глобальный /interrupt; прекращаем polling и фиксируем failed-attempt.
+        if heartbeat.get("status") == "cancel_requested":
+            raise RenderError(
+                "cancelled_by_user",
+                "cancel requested by user; ComfyUI prompt is not interrupted",
+            )
+
+    try:
+        _, workflow, history = asyncio.run(
+            _run_comfy(
+                comfy, template, binding, start_path, settings, on_poll, on_prompt
+            )
+        )
+        video_path = workdir / "output.mp4"
+        _save_video(comfy, history, video_path)
+    except RenderError:
+        raise
+    except (httpx.HTTPError, TimeoutError, OSError) as error:
+        raise RenderError("comfy_error", str(error), retryable=True) from error
+
+    return video_path, workflow
+
+
+def _render_a2v(
+    api: WorkerClient,
+    job: ClaimedJob,
+    worker_name: str,
+    settings: RenderSettings,
+    gate: ThermalGate | NullGate,
+    audio: dict[str, Any],
+    start_path: Path,
+    workdir: Path,
+    *,
+    prompt: str,
+    binding: Any,
+    seed: int,
+    render_profile: Any,
+) -> tuple[Path, dict[str, Any]]:
+    """§4.36: a2v-рендер под отрезок звука проекта через CLI LTX (подпроцесс)."""
+
+    audio_path = workdir / "audio.bin"
+    try:
+        actual = api.download(str(audio["content_url"]), audio_path)
+    except WorkerError as error:
+        raise RenderError("audio_download_failed", str(error), retryable=True) from error
+    if audio.get("sha256") and actual != audio["sha256"]:
+        raise RenderError("audio_sha256_mismatch", f"expected {audio['sha256']}, actual {actual}")
+    raw_start = audio.get("start_s")
+    start_s = float(raw_start) if isinstance(raw_start, (int, float)) and not isinstance(raw_start, bool) else 0.0
+    a2v_settings = a2v_render.A2VSettings(
+        python=a2v_render.resolve_ltx_python(),
+        timeout_s=settings.render_timeout_s,
+    )
+    video_path = workdir / "output.mp4"
+    command = a2v_render.build_command(
+        a2v_settings,
+        audio=audio_path,
+        audio_start_s=start_s,
+        image=start_path,
+        prompt=prompt,
+        width=binding.width,
+        height=binding.height,
+        frames=binding.num_frames,
+        fps=int(binding.frame_rate),
+        seed=seed,
+        stage1_steps=render_profile.stage1_steps,
+        stage2_steps=render_profile.stage2_steps,
+        output=video_path,
+    )
+    guard = _HeartbeatGuard(settings.lease_seconds)
+
+    def on_tick(elapsed: float) -> None:
+        gate.touch(job_id=job.job_id)
+        heartbeat = guard.beat(
+            lambda: _beat(api, job, worker_name, settings, min(0.9, 0.1 + elapsed / 900.0), "a2v")
+        )
+        if heartbeat.get("status") == "cancel_requested":
+            raise RenderError("cancelled_by_user", "cancel requested by user")
+
+    try:
+        a2v_render.run(command, settings=a2v_settings, on_tick=on_tick, log_path=workdir / "a2v.log")
+    except a2v_render.A2VError as error:
+        raise RenderError(error.error_code, str(error), retryable=error.retryable) from error
+    if not video_path.is_file():
+        raise RenderError("invalid_output", "a2v не создал MP4", retryable=True)
+    workflow = {"a2v_cli": [part if part != prompt else "<prompt>" for part in command[1:]]}
+    return video_path, workflow
 
 
 def recover(

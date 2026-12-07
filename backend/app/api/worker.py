@@ -252,6 +252,9 @@ def _job_input_artifact_ids(job: Job) -> set[str]:
     continuation = payload.get("continuation")
     if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
         allowed.add(str(continuation["source_artifact_id"]))
+    audio = payload.get("audio")
+    if isinstance(audio, dict) and audio.get("artifact_id"):
+        allowed.add(str(audio["artifact_id"]))
     return allowed
 
 
@@ -327,6 +330,15 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
             # Воркер ходит только в /api/worker/* со своим токеном (DECISIONS §4.34):
             # пользовательский /api/artifacts/... отвечает ему 401.
             "content_url": worker_input_url(job.id, artifact.id),
+        }
+    audio = payload.get("audio")
+    if isinstance(audio, dict) and audio.get("artifact_id"):
+        # §4.36: a2v — звук проекта как вход job, через маршрут входов воркера.
+        inputs["audio"] = {
+            "artifact_id": str(audio["artifact_id"]),
+            "sha256": audio.get("sha256"),
+            "start_s": audio.get("start_s") or 0.0,
+            "content_url": worker_input_url(job.id, uuid.UUID(str(audio["artifact_id"]))),
         }
     if job.kind == "ref_keyframe":
         references = []
@@ -550,6 +562,10 @@ def claim(
     if job_payload:
         if job_payload.get("start_keyframe_artifact_id"):
             input_ids.append(str(job_payload["start_keyframe_artifact_id"]))
+        audio_input = job_payload.get("audio")
+        if isinstance(audio_input, dict) and audio_input.get("artifact_id"):
+            input_ids.append(str(audio_input["artifact_id"]))
+            attempt_parameters["a2v_audio_start_s"] = audio_input.get("start_s")
         continuation = job_payload.get("continuation")
         if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
             input_ids.append(str(continuation["source_artifact_id"]))

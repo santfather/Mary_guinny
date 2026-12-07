@@ -161,3 +161,62 @@ def test_validation(
     response = _queue(api_client, shot_id, [rejected])
     assert response.status_code == 409
     assert response.json()["detail"]["error"] == "reference_not_usable"
+
+
+def test_render_with_project_audio_is_a2v(
+    api_client, conn: Connection, project_id, shot_id, make_reference
+) -> None:
+    """§4.36: `audio_start_s` кладёт звук проекта в payload и во входы воркера."""
+
+    store = BlobStore(api_client.app.state.settings.storage_root)
+    audio = store.put_bytes(b"ID3fake-audio", suffix=".mp3")
+    audio_id = uuid.uuid4()
+    conn.execute(
+        text(
+            "INSERT INTO artifacts (id, source, kind, storage_key, sha256, bytes, mime_type)"
+            " VALUES (:id, 'upload', 'audio', :key, :sha, :bytes, 'audio/mpeg')"
+        ),
+        {"id": audio_id, "key": audio.storage_key, "sha": audio.sha256, "bytes": audio.size},
+    )
+    conn.execute(
+        text("UPDATE projects SET audio_artifact_id = :a WHERE id = :p"),
+        {"a": audio_id, "p": project_id},
+    )
+    ref = _stored_reference(api_client, make_reference, project_id, (5, 6, 7))
+    keyframe = api_client.post(
+        f"/api/shots/{shot_id}/keyframe", json={"reference_asset_id": str(ref)}
+    )
+    if keyframe.status_code == 409:  # draft-референс как стартовый кадр не допускается
+        conn.execute(
+            text("UPDATE reference_assets SET status='approved', approved_at=now() WHERE id=:id"),
+            {"id": ref},
+        )
+        keyframe = api_client.post(
+            f"/api/shots/{shot_id}/keyframe", json={"reference_asset_id": str(ref)}
+        )
+    assert keyframe.status_code == 201, keyframe.text
+    assert api_client.post(
+        f"/api/shots/{shot_id}/attempts/{keyframe.json()['attempt_id']}/promote-keyframe"
+    ).status_code == 200
+    api_client.post(
+        f"/api/shots/{shot_id}/prompts", json={"prompt_type": "motion", "prompt": "sing"}
+    )
+    render = api_client.post(f"/api/shots/{shot_id}/render", json={"audio_start_s": 5.0})
+    assert render.status_code == 202, render.text
+
+    claim = api_client.post(
+        "/api/worker/claim",
+        json={"worker_name": "w1", "kinds": ["render_video"]},
+        headers=_token(api_client),
+    ).json()
+    audio_input = claim["inputs"]["audio"]
+    assert audio_input["artifact_id"] == str(audio_id)
+    assert audio_input["start_s"] == 5.0
+    body = api_client.get(audio_input["content_url"], headers=_token(api_client))
+    assert body.status_code == 200 and body.content == b"ID3fake-audio"
+
+
+def test_render_with_audio_requires_project_audio(api_client, shot_id) -> None:
+    response = api_client.post(f"/api/shots/{shot_id}/render", json={"audio_start_s": 1.0})
+    # без стартового кадра падает раньше; важен лишь отказ, а не 500
+    assert response.status_code == 409

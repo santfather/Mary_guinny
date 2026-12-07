@@ -83,6 +83,8 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
   const [queuedJobId, setQueuedJobId] = useState<string | null>(null);
   // WPC-03: необязательный фиксированный seed; пусто — детерминированный воркером.
   const [seedText, setSeedText] = useState("");
+  // §4.36: старт отрезка звука проекта для a2v; пусто — обычный I2V без звука.
+  const [audioStartText, setAudioStartText] = useState("");
   const [promptText, setPromptText] = useState(shot.current_prompt?.prompt ?? "");
   const [negativePrompt, setNegativePrompt] = useState(
     shot.current_prompt?.negative_prompt ?? "",
@@ -236,7 +238,13 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
       setError("Seed должен быть целым числом 0…2147483647 или пустым (авто).");
       return;
     }
-    void run("queue", () => api.renderShot(shot.id, preview, seed), (result) => {
+    const audioValue = audioStartText.trim().replace(",", ".");
+    const audioStart = audioValue === "" ? null : Number(audioValue);
+    if (audioStart !== null && (!Number.isFinite(audioStart) || audioStart < 0)) {
+      setError("Старт звука — число секунд ≥ 0 или пусто.");
+      return;
+    }
+    void run("queue", () => api.renderShot(shot.id, preview, seed, audioStart), (result) => {
       const queued = result as RenderQueued;
       setQueuedJobId(queued.job_id);
       const parts = [
@@ -405,6 +413,16 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
                 placeholder="авто"
                 value={seedText}
                 onChange={(event) => setSeedText(event.target.value)}
+              />
+            </label>
+            <label className="field">
+              <span>Под звук проекта (a2v): старт в треке, с</span>
+              <input
+                type="text"
+                inputMode="decimal"
+                placeholder="без звука"
+                value={audioStartText}
+                onChange={(event) => setAudioStartText(event.target.value)}
               />
             </label>
             <div className="reference__actions">

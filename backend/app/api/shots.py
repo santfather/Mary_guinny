@@ -38,6 +38,7 @@ from app.models import (
     Artifact,
     Episode,
     Job,
+    Project,
     PromptRevision,
     RenderAttempt,
     Scene,
@@ -1113,6 +1114,22 @@ def _continuation_payload(session: Session, shot: Shot) -> dict[str, object] | N
     return continuation if isinstance(continuation, dict) else None
 
 
+def _a2v_audio_payload(
+    session: Session, shot: Shot, start_s: float
+) -> dict[str, object]:
+    """§4.36: отрезок звука проекта для a2v-рендера (трек проекта, с `start_s`)."""
+
+    project = session.get(Project, shot_project_id(session, shot))
+    artifact_id = project.audio_artifact_id if project is not None else None
+    artifact = session.get(Artifact, artifact_id) if artifact_id is not None else None
+    if artifact is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"error": "missing_project_audio", "message": "project audio is not set"},
+        )
+    return {"artifact_id": str(artifact.id), "sha256": artifact.sha256, "start_s": float(start_s)}
+
+
 def _ref_keyframe_video_size(session: Session, shot: Shot) -> tuple[int, int] | None:
     """Размер видео из стартового кадра, собранного по референсам (§4.35)."""
 
@@ -1182,6 +1199,7 @@ def build_render_payload(
     render_profile: str | None = None,
     series_run_id: uuid.UUID | None = None,
     series_order: int | None = None,
+    audio_start_s: float | None = None,
 ) -> dict[str, object]:
     """Единый immutable payload для ручного render и series_next (A-02/A-03).
 
@@ -1241,6 +1259,8 @@ def build_render_payload(
         payload["series_run_id"] = str(series_run_id)
     if series_order is not None:
         payload["series_order"] = series_order
+    if audio_start_s is not None:
+        payload["audio"] = _a2v_audio_payload(session, shot, audio_start_s)
     video_size = _ref_keyframe_video_size(session, shot)
     if video_size is not None:
         # §4.35: кадр по референсам задаёт размер видео (иначе — пресет воркера).
@@ -1271,6 +1291,7 @@ def queue_render(
     preview = bool(body.preview) if body is not None else False
     seed = body.seed if body is not None else None
     render_profile = body.render_profile if body is not None else None
+    audio_start_s = body.audio_start_s if body is not None else None
 
     key: str | None = None
     if idempotency_key is not None:
@@ -1318,7 +1339,12 @@ def queue_render(
         )
 
     job_payload = build_render_payload(
-        session, shot, seed=seed, preview=preview, render_profile=render_profile
+        session,
+        shot,
+        seed=seed,
+        preview=preview,
+        render_profile=render_profile,
+        audio_start_s=audio_start_s,
     )
     job = Job(
         kind="render_video",
