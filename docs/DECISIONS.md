@@ -1465,6 +1465,34 @@ default не переключён, GPU-прогоны выполнены на и
   GPU-прогон для этого решения не выполнялся (профиль `safe` измерен в
   WP-LTX-FAST-01/MEM-02).
 
+### 4.32. WP-LTX-THROUGHPUT-01 — адаптивный thermal-профиль `adaptive` по умолчанию
+
+**Дата:** 2026-12-07. **Статус:** утверждено человеком (Vlad: «да делать», 2026-12-07);
+меняет умолчание `balanced` из §4.16 п.6 и уточняет §4.16 п.7 для нового профиля.
+
+- **Основание (замер).** 4 рендера подряд (BF16 distilled 8+3, `low_ram=true`, 576×1024,
+  97f, Guinness shot 01) с паузой 60 с на MacBook Pro M3 Pro 18 GiB, на сети, с открытыми
+  посторонними приложениями: 330.9 / 330.8 / 330.6 / 325.6 с, `thermalState=nominal` во всех
+  153 замерах за 25 мин, выходы побайтно идентичны; min available 2.1–2.8 GiB.
+  Фиксированные паузы `balanced` (480 с между шотами + 1200 с после 3) давали ~17.5 мин
+  на шот при том же рендере; `adaptive` — ~6.2 мин. Данные:
+  `runtime/benchmarks/wp_ltx_throughput_01/RESULTS.md` (вне Git).
+- **Профиль `adaptive`** (`worker/thermal.py`): допуск как у `balanced` — ≥ 8 GiB свободной
+  памяти и normal pressure перед стартом, без требования сети; `serious`/`critical` → пауза
+  и гистерезис восстановления без изменений.
+  - после job при `nominal`: пауза 60 с, cooldown партии не применяется;
+  - при `fair`: пауза 480 с, cooldown партии 1200 с действует;
+  - при `unknown`: 900 с и партия ≤ 2 (как раньше);
+  - memory-cooldown (600/1800 с по уровню тревоги) — без изменений.
+- **Умолчание.** `ThermalGate`, `RenderSettings.thermal_profile` и CLI `--thermal-profile`
+  по умолчанию `adaptive`; `MARY_THERMAL_PROFILE=balanced` возвращает прежнее поведение.
+  `eco` не меняется.
+- **Попутно установлено.** При 3 GiB свободной памяти (игра, браузер, VM) рендер уходит в
+  swap 1.3 → 7.6 GB уже на загрузке Gemma — гейт 8 GiB обязателен. ComfyUI `/interrupt` не
+  останавливает узел `LTX2MLXGenerate`; прервать рендер можно только остановкой процесса.
+- Параметры рендера, схема БД, API, worker-протокол и миграции не менялись. BF16 дефолтом
+  не становится (§4.30: нужен human review).
+
 ## 5. Дополнительные утверждённые решения (D1–D8)
 
 | ID | Решение | Следствие для реализации |
@@ -1578,3 +1606,4 @@ default не переключён, GPU-прогоны выполнены на и
 | 2026-11-09 | §4.29: LTX-FAST — explicit render profiles, workflow stage/low_ram/teacache parameters, runtime custom-node patch, real MLX GPU measurements; production default baseline, no automatic FAST switch |
 | 2026-11-09 | §4.30: LTX-COMPUTE-05 — opt-in BF16 internal compute profile (distilled 8+3, low_ram, 15–17% measured speedup); output requires human visual approval; default baseline unchanged |
 | 2026-12-07 | §4.31: WP-HYGIENE-01 — LTX-профиль по умолчанию `baseline` → `safe` (low_ram=true) по approval человека; `MARY_LTX_DEFAULT_PROFILE` переопределяет, `baseline` только явно; схема/API/миграции не менялись |
+| 2026-12-07 | §4.32: WP-LTX-THROUGHPUT-01 — thermal-профиль по умолчанию `balanced` → `adaptive` (60 с между шотами при `nominal`, 480/1200 с только при `fair`, гейт 8 GiB сохранён) по замеру 4×97f подряд и approval человека; параметры рендера/схема/API не менялись |

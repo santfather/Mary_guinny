@@ -152,7 +152,7 @@ class RenderSettings:
     preset_source: str = "default"
     # WP-THERMAL-03: политика допуска задаётся профилем; здесь она фиксируется,
     # чтобы рендер и thermal-гейт не расходились.
-    thermal_profile: str = "balanced"
+    thermal_profile: str = "adaptive"
     comfy_queue_timeout_s: float = 10.0
     # default_factory, а не значение: путь разрешается при создании настроек.
     state_path: Path = field(default_factory=lambda: DEFAULT_STATE_FILE)
@@ -1229,9 +1229,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument(
         "--thermal-profile",
-        default=os.environ.get("MARY_THERMAL_PROFILE", "balanced"),
+        default=os.environ.get("MARY_THERMAL_PROFILE", "adaptive"),
         choices=PROFILE_NAMES,
-        help="thermal-safe профиль (WP-THERMAL-02): off|balanced|eco",
+        help="thermal-safe профиль (WP-THERMAL-02, §4.32): off|adaptive|balanced|eco",
     )
     parser.add_argument(
         "--no-caffeinate",

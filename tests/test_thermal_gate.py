@@ -731,3 +731,70 @@ def test_after_job_memory_critical_sets_cooldown(tmp_path: Path) -> None:
     remaining = parse_iso(state["cooldown"]["next_allowed_at"])
     assert remaining is not None
     assert (remaining - clock.now()).total_seconds() >= 1800.0
+
+
+# --- adaptive (WP-LTX-THROUGHPUT-01, DECISIONS §4.32) --------------------
+
+
+def _cooldown_s(gate: ThermalGate, clock: Clock) -> float:
+    next_allowed = datetime.fromisoformat(gate.snapshot()["cooldown"]["next_allowed_at"])
+    return (next_allowed - clock.now()).total_seconds()
+
+
+def test_adaptive_is_default_profile(tmp_path: Path) -> None:
+    gate = ThermalGate(
+        state_path=tmp_path / "thermal-state.json",
+        log_path=tmp_path / "thermal-events.jsonl",
+        probes=StubProbes(),
+    )
+    assert gate.profile.name == "adaptive"
+    assert gate.profile.min_free_gib == 8.0
+    assert gate.profile.require_normal_pressure
+
+
+def test_adaptive_nominal_short_cooldown_without_batch_pause(tmp_path: Path) -> None:
+    clock = Clock()
+    gate = make_gate(tmp_path, profile="adaptive", probes=StubProbes(), clock=clock)
+    for i in range(4):
+        gate.after_job(job_id=f"j{i}")
+        assert _cooldown_s(gate, clock) == 60.0
+        clock.advance(400)
+    assert gate.snapshot()["batch"]["consecutive_jobs"] == 1
+
+
+def test_adaptive_fair_uses_warm_cooldown_and_batch_pause(tmp_path: Path) -> None:
+    clock = Clock()
+    probes = StubProbes()
+    gate = make_gate(tmp_path, profile="adaptive", probes=probes, clock=clock)
+    gate.after_job(job_id="j0")
+    clock.advance(400)
+    probes.thermal_state = "fair"
+    gate.after_job(job_id="j1")
+    assert _cooldown_s(gate, clock) == 480.0
+    clock.advance(600)
+    gate.after_job(job_id="j2")
+    assert _cooldown_s(gate, clock) == 1200.0
+    assert gate.snapshot()["batch"]["consecutive_jobs"] == 0
+
+
+def test_adaptive_unknown_thermal_stays_conservative(tmp_path: Path) -> None:
+    clock = Clock()
+    gate = make_gate(
+        tmp_path, profile="adaptive", probes=StubProbes(thermal_state="unknown"), clock=clock
+    )
+    gate.after_job(job_id="j1")
+    assert _cooldown_s(gate, clock) == 900.0
+
+
+def test_adaptive_keeps_memory_admission(tmp_path: Path) -> None:
+    gate = make_gate(tmp_path, profile="adaptive", probes=StubProbes(memory=LOW_MEMORY))
+    decision = gate.before_next()
+    assert not decision.allowed
+    assert decision.reason and decision.reason.startswith("memory")
+
+
+def test_adaptive_serious_blocks(tmp_path: Path) -> None:
+    gate = make_gate(tmp_path, profile="adaptive", probes=StubProbes(thermal_state="serious"))
+    decision = gate.before_next()
+    assert not decision.allowed
+    assert decision.reason == "thermal_serious"
