@@ -1,0 +1,7 @@
+experiment,run_id,backend,model,quantization,compute_dtype,width,height,frames,steps,low_ram,time_s,speedup,peak_metal_gb,peak_rss_gb,swap_delta_gb,prompt_encode_s,stage1_s,stage2_s,vae_s,quality,status,source
+BF16 clean 97f control,accel06-bf16-clean-97f,direct,LTX-2.3 MLX q4,int4/g64,bfloat16,576,1024,97,8+3,true,348.4,1.000,11.71,3.02,0.40,11.9,135.8,175.8,34.6,PASS visual/HUMAN,CONTROL,WP-LTX-ACCEL-06
+BF16 ComfyUI 97f historical,comfy-bf16-97,comfyui,LTX-2.3 MLX q4,int4/g64,bfloat16,576,1024,97,8+3,true,360.7,1.000,10.90 VAE,NOT MEASURED,NOT MEASURED,NOT MEASURED,NOT MEASURED,NOT MEASURED,NOT MEASURED,PASS visual/HUMAN,HISTORICAL,WP-LTX-COMPUTE-05
+FP32 direct 97f,exec03-direct-97f-8-3-lowram,direct,LTX-2.3 MLX q4,int4/g64,float32,576,1024,97,8+3,true,424.3,0.821,11.71,4.45,-0.85,12.1,162.7,223.0,36.2,PASS visual,HISTORICAL CONTROL,WP-LTX-EXEC-03
+BF16 448x832 49f preview,production08-bf16-448x832-49f,direct,LTX-2.3 MLX q4,int4/g64,bfloat16,448,832,49,8+3,true,141.7,1.386 vs BF16 576x1024 49f,8.72,3.49,5.32,12.9,70.6,58.2,11.7,preview only/PASS visual,PRELIMINARY,this report
+BF16 576x1024 49f control,accel06-bf16-clean-49f,direct,LTX-2.3 MLX q4,int4/g64,bfloat16,576,1024,49,8+3,true,196.4,1.000,9.26,5.87,-0.95,11.1,86.2,89.7,19.1,PASS visual/HUMAN,CONTROL,WP-LTX-ACCEL-06
+BF16 A/B 97f,production08-ab-quality,direct/artifacts,LTX-2.3 MLX q4,int4/g64,bfloat16 vs float32,576,1024,97,8+3,true,348.4 vs 424.3,1.218 vs FP32,11.71,3.02,-,11.9,135.8,175.8,34.6,PASS visual/HUMAN; PSNR 25.22; SSIM 0.872,QUALITY PACKAGE,COMPUTE-05/EXEC-03

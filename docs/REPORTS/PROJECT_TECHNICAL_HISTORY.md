@@ -113,6 +113,7 @@ React UI
 | 2026-11-09 | LTX FAST/MEM/EXEC/UPSTREAM/COMPUTE/ACCEL reports (даты документов) | `WP_LTX_*` |
 | 2026-11-11 | Commits: Stage 4–5 checkpoint `54d95d7`; Quick Generate `057a627` | [CHECKPOINT_11](WP_MARY_STUDIO_CHECKPOINT_11_REPORT.md); Git |
 | 2026-12-01 | Фактические коммиты LTX: profiles, runtime patch, EXEC/UPSTREAM docs, BF16 | `9fbd4fc`…`443aef3` |
+| 2026-12-01 | WP-LTX-PRODUCTION-08: memory lifecycle, BF16 A/B, 448×832 preview; no production default/code change | [report](WP_LTX_PRODUCTION_08_REPORT.md) |
 
 ### 3.1. Foundation: от pipeline к Mary Studio
 
@@ -232,7 +233,7 @@ admission, cancel/retry/reaper и E2E. Stage 4 измерил CPU/DB, а не GP
 
 ## 5. Work Package Registry
 
-Ниже — **40 отчётных групп** (52 Markdown-файла, 6 CSV, 2 manifest) и **28 более
+Ниже — **41 отчётная группа** (54 Markdown-файла, 7 CSV, 2 manifest) и **28 более
 ранних unit’ов**, которые документированы в [AGENTS.md](../../AGENTS.md) и
 [DECISIONS.md](../DECISIONS.md), но не имеют отдельного REPORT-файла. Один WP с
 REPORT+CSV+RECOMMENDATIONS считается одной группой.
@@ -336,6 +337,7 @@ REPORT+CSV+RECOMMENDATIONS считается одной группой.
 | WP-LTX-UPSTREAM-04 | 2026-11-09 | Upstream flags | DIT/AdaLN/VAE/SOL no gain | [report](WP_LTX_UPSTREAM_04_REPORT.md), [CSV](WP_LTX_UPSTREAM_04_BENCHMARKS.csv) |
 | WP-LTX-COMPUTE-05 | 2026-11-09 | Q4/attention/BF16 | BF16 354.1/360.7; opt-in profile; target <350 no | [report](WP_LTX_COMPUTE_05_REPORT.md), [CSV](WP_LTX_COMPUTE_05_BENCHMARKS.csv) |
 | WP-LTX-ACCEL-06 | 2026-11-09 | Prefetch/selective/caching/stage reuse | No additional acceleration; clean 348.4 control | [report](WP_LTX_ACCEL_06_REPORT.md), [CSV](WP_LTX_ACCEL_06_BENCHMARKS.csv) |
+| WP-LTX-PRODUCTION-08 | 2026-12-01 | Memory lifecycle/BF16 A/B/preview/queue | Gemma/DiT not simultaneous; prompt cache not implemented; 448×832 preview 141.7 s, preview-only; no default change | [report](WP_LTX_PRODUCTION_08_REPORT.md), [CSV](WP_LTX_PRODUCTION_08_BENCHMARKS.csv) |
 
 ### 5.8. Earlier units without a dedicated REPORT
 
@@ -530,6 +532,7 @@ start image EXEC-03; `low_ram=true` unless stated.
 | ACCEL-06 | 2026-11-09 | Direct | BF16 | 97 | 8+3 | 348.4 s | 11.71 GB | PASS visual/HUMAN | CONTROL, not new opt | [ACCEL](WP_LTX_ACCEL_06_REPORT.md) |
 | ACCEL-06 | 2026-11-09 | Direct | BF16 | 49 | 8+3 | 196.4 s | 9.26 GB | PASS visual/HUMAN | CONTROL | [ACCEL](WP_LTX_ACCEL_06_REPORT.md) |
 | ACCEL-06 | 2026-11-09 | Direct | BF16 | 49 | 8+3 | 195.8 s | 10.05 GB | output changed | NO GAIN | [ACCEL](WP_LTX_ACCEL_06_REPORT.md) |
+| PRODUCTION-08 | 2026-12-01 | Direct | BF16 | 49 | 8+3 | 141.7 s @448×832 | 8.72 GB | preview only | PRELIMINARY | [PRODUCTION](WP_LTX_PRODUCTION_08_REPORT.md) |
 
 **Do not compare** FAST 330.2 with BF16 348.4 or with SAFE 424.3 as a clean
 quality-preserving ordering: different steps/quality; FAST rejected.
@@ -719,6 +722,7 @@ renders and browser E2E 2/2.
   363 artifacts / 18 573 events; 0 active/running; 44 approved refs / 22 approved
   attempts. This is a local environment snapshot, not proof of production uptime.
 - `alembic current` = `0011_mouth_calibrations`.
+- WP-LTX-PRODUCTION-08 added a memory-lifecycle/A-B/preview report, no production code/default change.
 - No GPU benchmark was run in DOCS-HISTORY-01.
 - No production config/default/DB/migration changed.
 - The current workspace has uncommitted reports and 2 pre-existing dirty files;
@@ -753,6 +757,8 @@ renders and browser E2E 2/2.
 | O13 | Prefetch/selective/caching not tested | Low/medium | Source/external evidence | Profiling/quality experiments | Only with new evidence |
 | O14 | VAE/AV/audio residual Stage-2 cost | Medium | Q4 microbench; ~43 s remainder | Per-component profile | Measure cross-attn/AV/audio |
 | O15 | BF16 Comfy env requirement easy to misconfigure | Medium: job failure | Worker fails closed | Deployment docs/checklist | Document/validate env |
+| O16 | Prompt embedding cache not implemented | Medium: repeated-prompt cost | API no embeddings; ~11.5 s ceiling; ComfyUI exact cache | Upstream embeddings API or private patch | Do not patch private lifecycle without approval |
+| O17 | 448×832 preview has +5.32 GB swap and lower detail | Medium: preview stability | 49f 141.7 s; preview only | 97f/quality gate | Keep preview-only |
 
 ## 14. Superseded Findings & Corrections
 
@@ -812,7 +818,7 @@ renders and browser E2E 2/2.
 
 ## 16. Source Index
 
-### 16.1. LTX reports (15 Markdown + 6 CSV)
+### 16.1. LTX reports (18 Markdown + 7 CSV)
 
 - FAST-01: [REPORT](WP_LTX_FAST_01_REPORT.md), [RECOMMENDATIONS](WP_LTX_FAST_01_RECOMMENDATIONS.md), [BASELINE_ENV](WP_LTX_FAST_01_BASELINE_ENV.md), [ENVIRONMENT](WP_LTX_FAST_01_ENVIRONMENT.md), [TEST_RESULTS](WP_LTX_FAST_01_TEST_RESULTS.md), [BENCHMARKS.csv](WP_LTX_FAST_01_BENCHMARKS.csv)
 - MEM-02: [REPORT](WP_LTX_MEM_02_REPORT.md), [RECOMMENDATIONS](WP_LTX_MEM_02_RECOMMENDATIONS.md), [BENCHMARKS.csv](WP_LTX_MEM_02_BENCHMARKS.csv)
@@ -820,8 +826,9 @@ renders and browser E2E 2/2.
 - UPSTREAM-04: [REPORT](WP_LTX_UPSTREAM_04_REPORT.md), [RECOMMENDATIONS](WP_LTX_UPSTREAM_04_RECOMMENDATIONS.md), [BENCHMARKS.csv](WP_LTX_UPSTREAM_04_BENCHMARKS.csv)
 - COMPUTE-05: [REPORT](WP_LTX_COMPUTE_05_REPORT.md), [RECOMMENDATIONS](WP_LTX_COMPUTE_05_RECOMMENDATIONS.md), [BENCHMARKS.csv](WP_LTX_COMPUTE_05_BENCHMARKS.csv)
 - ACCEL-06: [REPORT](WP_LTX_ACCEL_06_REPORT.md), [RECOMMENDATIONS](WP_LTX_ACCEL_06_RECOMMENDATIONS.md), [BENCHMARKS.csv](WP_LTX_ACCEL_06_BENCHMARKS.csv)
+- PRODUCTION-08: [REPORT](WP_LTX_PRODUCTION_08_REPORT.md), [RECOMMENDATIONS](WP_LTX_PRODUCTION_08_RECOMMENDATIONS.md), [BENCHMARKS.csv](WP_LTX_PRODUCTION_08_BENCHMARKS.csv)
 
-### 16.2. Product, reliability, quality and audit reports (21 Markdown)
+### 16.2. Product, reliability, quality and audit reports (20 Markdown)
 
 - [WP_ACCEPTANCE_01_REPORT.md](WP_ACCEPTANCE_01_REPORT.md)
 - [WP_CLEANUP_01_REPORT.md](WP_CLEANUP_01_REPORT.md)
@@ -866,7 +873,7 @@ renders and browser E2E 2/2.
 
 ### 16.6. Source-integrity note
 
-Все 52 Markdown-файла в `docs/REPORTS`, 6 benchmark CSV и 2 manifest просмотрены
+Все 54 Markdown-файла в `docs/REPORTS`, 7 benchmark CSV и 2 manifest просмотрены
 для инвентаризации. Ссылки в этом документе проверены на существование файлов.
 Числа взяты из первичных отчётов; где отчёты расходятся, это указано в §14.
 Отчёты не переписаны. Текущий репозиторий содержит 2 pre-existing dirty-файла и
@@ -901,6 +908,9 @@ is noted in §14.
 | [WP_LTX_ACCEL_06_REPORT.md](WP_LTX_ACCEL_06_REPORT.md) | LTX ACCEL-06 | R: prefetch/selective/cache/stage reuse | 2026-11-09 |
 | [WP_LTX_ACCEL_06_RECOMMENDATIONS.md](WP_LTX_ACCEL_06_RECOMMENDATIONS.md) | LTX ACCEL-06 | REC | 2026-11-09 |
 | [WP_LTX_ACCEL_06_BENCHMARKS.csv](WP_LTX_ACCEL_06_BENCHMARKS.csv) | LTX ACCEL-06 | B | 2026-11-09 |
+| [WP_LTX_PRODUCTION_08_REPORT.md](WP_LTX_PRODUCTION_08_REPORT.md) | LTX PRODUCTION-08 | R: memory/cache/BF16/preview | 2026-12-01 |
+| [WP_LTX_PRODUCTION_08_RECOMMENDATIONS.md](WP_LTX_PRODUCTION_08_RECOMMENDATIONS.md) | LTX PRODUCTION-08 | REC | 2026-12-01 |
+| [WP_LTX_PRODUCTION_08_BENCHMARKS.csv](WP_LTX_PRODUCTION_08_BENCHMARKS.csv) | LTX PRODUCTION-08 | B | 2026-12-01 |
 | [WP_ACCEPTANCE_01_REPORT.md](WP_ACCEPTANCE_01_REPORT.md) | WP-ACCEPTANCE-01 | R: functional acceptance | 2026-11-05 |
 | [WP_CLEANUP_01_REPORT.md](WP_CLEANUP_01_REPORT.md) | WP-CLEANUP-01 | R: cleanup dry-run | 2026-11-05 |
 | [WP_CLEANUP_01_EXEC_REPORT.md](WP_CLEANUP_01_EXEC_REPORT.md) | WP-CLEANUP-01-EXEC | R: cleanup execution | 2026-11-05 |

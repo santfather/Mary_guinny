@@ -1,0 +1,734 @@
+{
+  "schema_version": "1.0",
+  "project": "Spherical Horse in a Vacuum",
+  "episode": "Полный тыгыдык",
+  "source_document": "Сферический конь в вакууме — Полный тыгыдык (production brief)",
+  "source_version": "1.0",
+  "target_aspect_ratio": "4:3",
+  "target_resolution": "1024x768",
+  "target_fps": 24,
+  "output_fps": 30,
+  "fps_strategy": "native 24 fps; output 30 fps via frame duplication on export",
+  "audio_master_duration_seconds": null,
+  "generator": "ComfyUI LTX2 MLX Image-to-Video",
+  "concurrency": 1,
+  "execution_policy": {
+    "stop_on_error": true,
+    "max_automatic_retries_for_transient_errors": 1,
+    "verify_output_with_ffprobe": true,
+    "require_user_approval_before_real_render": true,
+    "do_not_queue_blocked_shots": true,
+    "negative_prompt_supported_by_workflow": false
+  },
+  "preflight": {
+    "checked_at": "2026-11-07",
+    "result": "WARN",
+    "native_limits_source": "runtime/ComfyUI/custom_nodes/comfyui-ltx2-mlx/nodes/generate.py (LTX2MLXGenerate.define_schema)",
+    "native_params": {
+      "width": 1024,
+      "height": 768,
+      "num_frames": 241,
+      "frame_rate": 24,
+      "note": "width 64..3840 step 8; height 64..2160 step 8; num_frames 9..257 step 8; frame_rate 1..60"
+    },
+    "duration_seconds_native": 10.042,
+    "output_fps_note": "30 fps достигается только на экспорте (дублирование кадров), нативно 30 fps × 10 с = 301 кадр вне лимита 257",
+    "live_object_info_checked": true,
+    "warnings": [
+      "реальная совместимость подтверждена рендером SHOT 02: h264 1024×768 / 241 кадр / 24 fps / 10.042 с"
+    ]
+  },
+  "workflow_template": {
+    "path_hint": "comfyui-workflows/ltx23_mlx_q4_i2v.api.json",
+    "verified_node_bindings": true,
+    "notes": "1024x768 (4:3), num_frames snapped to 8k+1, negative input absent."
+  },
+  "body_reference": {
+    "reference_asset_id": "13a71232-9b4d-4bb4-9b69-7c0362b404de",
+    "source": "frame 100 of HS-07 r3 video attempt 230bbddb-2502-4ab2-bf9e-c6459a2f8de7",
+    "derived_file": "docs/horse/derived/horse_body_full_576x1024.png",
+    "sha256": "61f0ef3075be2f72584e1df97d21e51ae984c6d9e5bead686c2e28cbeb20942d"
+  },
+  "keyframe_4x3": {
+    "reference_asset_id": "525cfc77-826d-4121-98e8-476d4add9fde",
+    "derived_file": "docs/horse/derived/horse_body_keyframe_1024x768.png",
+    "sha256": "9fef33858e9929de0f755789cea204f16b66bf7681b60af4f837d5afad8332aa"
+  },
+  "identity_reference": {
+    "filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+    "reference_asset_id": "428ba3ce-9b77-4246-acad-e0018981530d",
+    "note": "approved primary reference from Season 1 import"
+  },
+  "shots": [
+    {
+      "order": 1,
+      "shot_key": "horse_01",
+      "title": "SHOT 01 — The Great Fly Hunter",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": null,
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The charcoal-black cartoon horse in a dark empty studio, medium close-up on his face. A tiny fly lands on his oversized nose. He freezes, crosses his huge bulging eyes to look at it, slowly sticks out his tongue and tries to catch the fly, misses and licks his own nostril. He turns to the camera with an extremely offended expression. Long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark cinematic surreal 3D style, realistic textured skin, fixed camera, one continuous shot, no cuts, no text.",
+      "prompt_from_plan": "The same bizarre charcoal-black horse as in the reference images: huge bulging eyes, long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin and an absurd permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. Framing: medium close-up. A tiny fly lands on the horse's oversized nose. The horse freezes and crosses his enormous eyes to look at it. He slowly sticks out his tongue and tries to catch the fly, but completely misses and accidentally licks his own nostril. The fly escapes. The horse turns toward the camera with an extremely offended expression. Natural comic timing, stable facial anatomy. Dark cinematic surreal 3D style, realistic textured skin, dark empty studio background, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Changing character identity, different horse, changing muzzle, extra legs, missing legs, duplicated hooves, human hands, unstable anatomy, melting body, detached head, unnatural joints, floating feet, sliding hooves, duplicated tail, unstable eyes, extra nostrils, changing teeth, flickering textures, sudden scene cuts, teleportation, text, subtitles, watermark.",
+      "target_duration_seconds": [
+        8,
+        10
+      ],
+      "status": "approved",
+      "approved": true,
+      "approved_attempt_id": "26a60260-6672-4654-ab78-938e01ed87e7",
+      "seed": null,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "horse_01",
+      "shot_id": "17ccb10a-97d0-45c6-b64d-4523b612d5ad",
+      "start_frame_attempt_id": "8c3b64d5-44ab-4e8f-b8c8-fcb3a9b13908",
+      "start_frame_artifact_id": "3baa2d59-2c5c-4fa0-8886-5c453d312bb7",
+      "target_frames": 241,
+      "prompt_revision": {
+        "revision_id": "5b699383-6577-4b10-ac86-57a47ef57011",
+        "version": 2,
+        "source": "human_prompt_override",
+        "previous_version": 1,
+        "note": "v2 — короткий «action first» для medium close-up: муха на носу → скрещённые глаза → язык мимо → оскорблённый взгляд в камеру. Исходный текст брифа сохранён в prompt_from_plan."
+      },
+      "prompt_history": [
+        {
+          "version": 1,
+          "revision_id": "4277f0c9-3367-49bf-96b7-f4c37485b9f3",
+          "result": "исходный текст брифа, не рендерился"
+        },
+        {
+          "version": 2,
+          "revision_id": "5b699383-6577-4b10-ac86-57a47ef57011",
+          "result": "короткий action-first: муха → скрещённые глаза → язык → оскорблённый взгляд; полный рендер — язык и оскорблённый взгляд выполнены, муха как объект не читается"
+        }
+      ],
+      "render_attempts": [
+        {
+          "attempt_id": "26a60260-6672-4654-ab78-938e01ed87e7",
+          "job_id": "bbeb7cb5-06d1-403d-b926-a1eb25b5a8ea",
+          "prompt_revision": 2,
+          "artifact_id": "395b0bd8-1823-432f-8c30-7cbadf41686a",
+          "sha256": "9360688370901d6a61491486e1344df7922311e2b8c1d3354d7d80248777a6e7",
+          "bytes": 3115531,
+          "seed": 1528375089,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2360.372,
+          "peak_mem_mb": 17266,
+          "min_available_mb": 1166,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_01_r1.mp4",
+          "status": "completed",
+          "qc": "0–2 с голова в ¾, глаза широко раскрыты, пасть приоткрыта; 3.5–5 с из пасти вываливается большой розовый язык (бит «ловит муху и промахивается»); 6–10 с пасть закрывается, голова поворачивается в камеру, глаза закатываются — оскорблённый взгляд. Муха как объект не читается (в 2.0 с в верхней части кадра видна мелкая тёмная точка). Кадрирование получилось close-up лица, а не medium close-up «голова + шея». Анатомия головы целая, лишних глаз/пастей/зубов нет, идентичность сохранена. Утверждён владельцем с отклонениями (муха не читается, close-up вместо medium)."
+        }
+      ]
+    },
+    {
+      "order": 2,
+      "shot_key": "horse_02",
+      "title": "SHOT 02 — The Suspicious Tygydyk",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": null,
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The charcoal-black cartoon horse takes three small stiff steps forward in a dark empty studio, one hoof at a time, each hoof staying close to the floor and landing flat on the ground. After the third step he stops, turns his head slightly toward the camera, then bounces quickly in place: all four hooves make small rapid hops just above the floor without moving forward, his mane and tail bounce wildly. He stops, stands still on all four hooves and looks straight at the camera with a proud, smug expression, mouth closed. Full-body side view, huge bulging eyes, long exaggerated muzzle, crooked teeth, messy wiry black mane, dark cinematic surreal 3D style, fixed camera, one continuous shot, no cuts, no text.",
+      "negative_prompt": "Changing character identity, different horse, changing muzzle, extra legs, missing legs, duplicated hooves, human hands, unstable anatomy, melting body, detached head, unnatural joints, floating feet, sliding hooves, duplicated tail, unstable eyes, extra nostrils, changing teeth, flickering textures, sudden scene cuts, teleportation, text, subtitles, watermark.",
+      "target_duration_seconds": [
+        8,
+        10
+      ],
+      "status": "approved",
+      "approved": true,
+      "approved_attempt_id": "ffa080e1-44f6-4aa0-bcda-048552b63c77",
+      "seed": 1808215852,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "horse_02",
+      "shot_id": "df0d1494-c4f5-46c2-892b-76a95bc0a197",
+      "start_frame_attempt_id": "e83f98d1-9c6b-47cf-9d39-e311d8e5e561",
+      "start_frame_artifact_id": "bf1a5ef3-f4a7-48e7-9cf8-f64b223d9f64",
+      "target_frames": 241,
+      "prompt_revision": {
+        "revision_id": "b3a5fd0a-62ec-4efa-8437-f4d01912979b",
+        "version": 4,
+        "source": "human_prompt_override",
+        "previous_version": 3,
+        "note": "v4 = v3 + бит «быстрый трыгдык на месте» (мелкие подскоки всех четырёх копыт без движения вперёд). Слова-триггеры дыб не возвращались."
+      },
+      "prompt_history": [
+        {
+          "version": 1,
+          "revision_id": "eb792325-68fb-4f32-9d1c-d18099bed90e",
+          "result": "r1: анатомия ok, действие не по брифу (вскидывание головы с открытой пастью)"
+        },
+        {
+          "version": 2,
+          "revision_id": "def3d87b-d660-4d5a-a58a-335c10d88621",
+          "result": "r2: анатомия ok, две дыбы вместо шагов, пасть открыта"
+        },
+        {
+          "version": 3,
+          "revision_id": "e5c3dd49-d6e7-4594-8fad-a3eafa9a2310",
+          "result": "preview 73 кадра: дыб нет, шаг и поворот к камере есть — управляемость подтверждена"
+        },
+        {
+          "version": 4,
+          "revision_id": "b3a5fd0a-62ec-4efa-8437-f4d01912979b",
+          "result": "preview 73 кадра: дыб нет, мелкий подскок на месте есть; полный рендер 241 кадр — дыб нет, трыгдык на месте есть, пасть открыта"
+        }
+      ],
+      "render_attempts": [
+        {
+          "attempt_id": "a222a1ec-c2d4-4d3e-bbf0-7250083f2aee",
+          "artifact_id": "38497a75-35bc-46d7-b866-57e3c60641c2",
+          "job_id": "0e6d613b-4b67-4725-9587-9b3678fe80ca",
+          "sha256": "b22b21f244d41f17993d8e24b9d5bf18ce016bb2a6743b031b8bce17904fde7b",
+          "bytes": 1959638,
+          "rendered_at": "2026-11-07T03:07:34+01:00",
+          "render_seconds": 1992.789,
+          "peak_mem_mb": 17750,
+          "min_available_mb": 682,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_02_r1.mp4",
+          "qc": "anatomy ok (4 legs / 4 hooves / 1 tail, hooves on ground); action off-brief — no high steps, no trot in place; head throws up with open mouth at ~9 s"
+        },
+        {
+          "attempt_id": "032b8ce7-aeea-40f8-b9cc-a8576b505683",
+          "job_id": "3f530905-7016-48b8-91bb-6c3fa28bcdb1",
+          "prompt_revision": 2,
+          "comfy_prompt_id": "ddaff369-5838-4ddd-bf60-66af1e740cc6",
+          "artifact_id": "624cb192-35ff-4a29-823e-c44d1d3e73ea",
+          "sha256": "be2359b5d6cf8252eff6c113182bc053209dfe83366cb6bd65bd3e7ec73b6c40",
+          "bytes": 2587650,
+          "seed": 1746267135,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.042,
+          "rendered_at": "2026-11-07T04:07:55+01:00",
+          "render_seconds": 2408.981,
+          "peak_mem_mb": 17526,
+          "min_available_mb": 906,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_02_r2.mp4",
+          "status": "completed",
+          "qc": "анатомия и идентичность ok в ясных кадрах (4 ноги, 4 копыта, 1 хвост, голова как в референсе); действие не по брифу — вместо трёх высоких шагов модель дважды поднимается на дыбы (~2.5 с и ~8.5 с), пасть открыта почти во всех кадрах; 7.5 с — сильный motion blur"
+        },
+        {
+          "attempt_id": "0e03c3f8-dbbe-42d7-94ca-98584fd4327d",
+          "job_id": "dea89635-b141-4d34-b7e3-4f1ffeb5dd07",
+          "prompt_revision": 3,
+          "artifact_id": "e66d728c-2c82-4eb1-b9c6-15df238f596e",
+          "sha256": "3022926049e3b0b25b289b374c0338ed5bd5469a42dc1f547b42259dc85975a9",
+          "bytes": 870075,
+          "seed": 675513707,
+          "preview": true,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 73,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 3.042,
+          "render_seconds": 605.196,
+          "peak_mem_mb": 16658,
+          "min_available_mb": 1774,
+          "max_pressure_level": 2,
+          "local_copy": "export/horse_02_preview_v3.mp4",
+          "status": "completed",
+          "qc": "дыб нет, есть шаг вперёд и поворот к камере — управляемость действием подтверждена; пасть приоткрыта во всех кадрах (наследуется от стартового кадра); три шага и «гордый» финал в 3 с не проверяются"
+        },
+        {
+          "attempt_id": "76bb321c-dc69-4c07-b7e1-3936e7d7f8c2",
+          "job_id": "496a5510-c8d8-49c3-a4b2-5097d68ef369",
+          "prompt_revision": 4,
+          "artifact_id": "4883b050-6ab8-4674-88c1-7e0f768db9c8",
+          "sha256": "b3d824377d83611a864a14fe239d8575a8e5253f5b088f1f426e6e7ed2b9b260",
+          "bytes": 785019,
+          "seed": 774730652,
+          "preview": true,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 73,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 3.041667,
+          "render_seconds": 604.222,
+          "peak_mem_mb": 16289,
+          "min_available_mb": 2143,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_02_preview_v4.mp4",
+          "status": "completed",
+          "qc": "дыб нет; 0.4–1.3 с шаг вперёд, 1.8–2.4 с поворот головы к камере и мелкий подскок на месте (все четыре копыта отрываются от пола на ~0.1 с), 2.9 с стоит на четырёх копытах лицом к камере; анатомия чистая (4 ноги / 4 копыта / 1 хвост); пасть открыта — наследуется от стартового кадра, в 3 с не лечится"
+        },
+        {
+          "attempt_id": "ffa080e1-44f6-4aa0-bcda-048552b63c77",
+          "job_id": "a58d5059-10a8-407b-9613-c3a7db76f860",
+          "prompt_revision": 4,
+          "artifact_id": "fd598629-ffb1-4384-b15f-f667135ff42d",
+          "sha256": "826b961f4718b857cd1715c4236b2b5c636af54bfff01f7aad2ca74d4f8c6bb9",
+          "bytes": 2203803,
+          "seed": 1543142590,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2281.026,
+          "peak_mem_mb": 17316,
+          "min_available_mb": 1116,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_02_r4.mp4",
+          "status": "completed",
+          "qc": "полный прогон v4: дыб нет (в отличие от r2); 0.9–1.9 с шаг вперёд с подъёмом передних ног, 2–5 с стоит и смотрит в камеру, 6.9–8.0 с трыгдык на месте (передние копыта отрываются, 7.4–7.6 с сильный motion blur), 8.2–10.0 с стоит на четырёх копытах; анатомия чистая всё время (4 ноги / 4 копыта / 1 хвост, копыта возвращаются на пол); пасть приоткрыта почти везде — наследуется от стартового кадра; не утверждён"
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "shot_key": "horse_03",
+      "title": "SHOT 03 — Who's Behind Me?",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": null,
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The charcoal-black cartoon horse stands in a dark empty studio, full-body three-quarter view. His ears twitch, then he slowly turns his head over his shoulder and looks behind him. He swings his whole body around to face the opposite direction, stops and looks straight at the camera with a confused expression. Huge bulging eyes, long exaggerated muzzle, crooked teeth, messy wiry black mane, long ears, dark cinematic surreal 3D style, realistic textured skin, fixed camera, one continuous shot, no cuts, no text.",
+      "prompt_from_plan": "The same bizarre charcoal-black horse as in the reference images: huge bulging eyes, long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin and an absurd permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. Framing: full-body, three-quarter view. Anatomically plausible horse body with exactly four legs, four hooves and one tail; the same body proportions in every shot. The horse hears something behind him. His ears twitch. He slowly turns his head over his shoulder, then carefully rotates his entire body to face the opposite direction. Halfway through the turn he becomes confused and looks back toward the camera. He completes the turn, freezes and blinks in bewilderment. Natural body rotation, stable leg anatomy. Dark cinematic surreal 3D style, realistic textured skin, dark empty studio background, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Changing character identity, different horse, changing muzzle, extra legs, missing legs, duplicated hooves, human hands, unstable anatomy, melting body, detached head, unnatural joints, floating feet, sliding hooves, duplicated tail, unstable eyes, extra nostrils, changing teeth, flickering textures, sudden scene cuts, teleportation, text, subtitles, watermark.",
+      "target_duration_seconds": [
+        8,
+        10
+      ],
+      "status": "approved",
+      "approved": true,
+      "approved_attempt_id": "00af8ca4-33b5-43a7-881e-fc594e6ac252",
+      "seed": null,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "horse_03",
+      "shot_id": "1e104799-4691-4d66-bac6-cfef81f705af",
+      "start_frame_attempt_id": "c05862b9-8f0a-4cc8-b63d-0f90351b0303",
+      "start_frame_artifact_id": "16940c3c-5279-42e9-9c9a-eef6fba82879",
+      "target_frames": 241,
+      "prompt_revision": {
+        "revision_id": "93ebc3f4-df2f-48b7-83df-2bda8d4e1028",
+        "version": 2,
+        "source": "human_prompt_override",
+        "previous_version": 1,
+        "note": "v2 — короткий «action first» по опыту SHOT 02: 2 бита вместо 6, без слов-триггеров дыб. Исходный текст брифа сохранён в prompt_from_plan."
+      },
+      "prompt_history": [
+        {
+          "version": 1,
+          "revision_id": "810b19e2-bc56-4fba-8c7d-2df4b5a8a811",
+          "result": "исходный текст брифа, не рендерился"
+        },
+        {
+          "version": 2,
+          "revision_id": "93ebc3f4-df2f-48b7-83df-2bda8d4e1028",
+          "result": "короткий action-first: уши → голова через плечо → разворот корпуса → взгляд в камеру; полный рендер — разворот выполнен, дыб нет, пасть приоткрыта"
+        }
+      ],
+      "render_attempts": [
+        {
+          "attempt_id": "36d29d5d-df70-4a8a-985f-ce3158bdefdf",
+          "job_id": "521549d1-db26-442f-bd14-79ca4c240fc5",
+          "prompt_revision": 2,
+          "status": "failed",
+          "error_code": "comfy_error",
+          "error_message": "All connection attempts failed",
+          "note": "ComfyUI упал примерно на 10-й минуте второй стадии (полное разрешение) — процесс умер, порт 8188 перестал отвечать; в логе ComfyUI последняя строка «Denoising: 0%| 0/3» стадии 2. Похоже на jetsam/OOM при пике ~17 ГБ из 18,4 ГБ. Job ушёл в retry_wait, ComfyUI перезапущен, выполнена вторая попытка."
+        },
+        {
+          "attempt_id": "00af8ca4-33b5-43a7-881e-fc594e6ac252",
+          "job_id": "521549d1-db26-442f-bd14-79ca4c240fc5",
+          "prompt_revision": 2,
+          "artifact_id": "44aa7794-d1c2-4d2b-8119-f8c7d7fb2993",
+          "sha256": "b88328e2d2df564ec9c78c2afdf92f5226fa495280eb812ddc8aa967af77acda",
+          "bytes": 2133046,
+          "seed": 139594542,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2303.286,
+          "peak_mem_mb": 17205,
+          "min_available_mb": 1227,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_03_r1.mp4",
+          "status": "completed",
+          "qc": "разворот выполнен: 0.5–2.5 с поворот головы через плечо, 2.5–6 с корпус разворачивается (в 4.5–5.5 с вид сзади), 6–10 с стоит лицом к камере; дыб нет, анатомия чистая (4 ноги / 4 копыта / 1 хвост), копыта на полу; пасть приоткрыта с зубами — наследуется от стартового кадра; не утверждён"
+        }
+      ]
+    },
+    {
+      "order": 4,
+      "shot_key": "horse_04",
+      "title": "SHOT 04 — King of the Stable",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": null,
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The charcoal-black cartoon horse stands in a dark empty studio, full-body wide shot. He lifts his front legs and rears up high on his hind legs, throwing his messy mane back, holds the pose for a moment, then slowly lowers his front hooves back onto the floor and stands still. Huge bulging eyes, long exaggerated muzzle, crooked teeth, messy wiry black mane, long ears, dark cinematic surreal 3D style, realistic textured skin, fixed camera, one continuous shot, no cuts, no text.",
+      "prompt_from_plan": "The same bizarre charcoal-black horse as in the reference images: huge bulging eyes, long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin and an absurd permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. Framing: full-body, wide shot. Anatomically plausible horse body with exactly four legs, four hooves and one tail; the same body proportions in every shot. The horse attempts a majestic heroic pose: he lifts his front legs and rears up on his hind legs, throwing his messy mane backward. For one moment he looks like a magnificent wild stallion. Then his enormous eyes widen in panic as he realizes how high he is. He carefully drops back onto all four hooves and looks embarrassed. Physically coherent rearing motion, stable balance and anatomy. Dark cinematic surreal 3D style, realistic textured skin, dark empty studio background, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Changing character identity, different horse, changing muzzle, extra legs, missing legs, duplicated hooves, human hands, unstable anatomy, melting body, detached head, unnatural joints, floating feet, sliding hooves, duplicated tail, unstable eyes, extra nostrils, changing teeth, flickering textures, sudden scene cuts, teleportation, text, subtitles, watermark.",
+      "target_duration_seconds": [
+        8,
+        10
+      ],
+      "status": "approved",
+      "approved": true,
+      "approved_attempt_id": "f4a07685-4be9-4be9-a584-d0556b33d426",
+      "seed": null,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "horse_04",
+      "shot_id": "b5d3a515-1db1-46e2-aaed-6e49e1d3465a",
+      "start_frame_attempt_id": "a99340d5-ce01-4792-8abc-e09ef7663779",
+      "start_frame_artifact_id": "57cd036d-c329-4560-9dea-064f901edf0e",
+      "target_frames": 241,
+      "prompt_revision": {
+        "revision_id": "38890be5-96d0-404d-afa0-347d48af3372",
+        "version": 2,
+        "source": "human_prompt_override",
+        "previous_version": 1,
+        "note": "v2 — короткий «action first»: дыбы оставлены (они нужны по брифу), но убраны 4 дополнительных бита (паника, стыд, «величественный жеребец»). Исходный текст сохранён в prompt_from_plan."
+      },
+      "prompt_history": [
+        {
+          "version": 1,
+          "revision_id": "2c4a3513-7670-4aba-aff2-a49c75cce5ca",
+          "result": "исходный текст брифа, не рендерился"
+        },
+        {
+          "version": 2,
+          "revision_id": "38890be5-96d0-404d-afa0-347d48af3372",
+          "result": "короткий action-first: подъём на задние ноги → пауза → опускание на четыре копыта; полный рендер — дыбы выполнены, но корпус отрывается от пола целиком"
+        }
+      ],
+      "render_attempts": [
+        {
+          "attempt_id": "f4a07685-4be9-4be9-a584-d0556b33d426",
+          "job_id": "5c25cdd2-d5f6-40aa-a6f2-ef8978dc57d9",
+          "prompt_revision": 2,
+          "artifact_id": "86642bd1-b97d-429d-ba35-4f85958ba949",
+          "sha256": "0e1e5c2ebfceee181de5e9ef2ae2e0e1cae0c9691bcca40e670bc647fd513016",
+          "bytes": 2275892,
+          "seed": 1271322469,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2290.0,
+          "peak_mem_mb": 17182,
+          "min_available_mb": 1250,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_04_r1.mp4",
+          "status": "completed",
+          "qc": "2.1–6.0 с корпус поднимается на задние ноги, 6.9–10 с стоит на четырёх копытах. Дефект: в 2.9–5.5 с лошадь висит в воздухе — задние копыта не касаются пола (левитация/прыжок вместо дыб). 4 ноги / 4 копыта / 1 хвост, но передний правый хуф в 2.9–4.5 с крупнее масштаба. Пасть открыта. Не утверждён."
+        }
+      ]
+    },
+    {
+      "order": 5,
+      "shot_key": "horse_05",
+      "title": "SHOT 05 — The Apocalypse Neigh",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": null,
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The charcoal-black cartoon horse, medium shot, head and upper body, in a dark empty studio. He takes a deep breath, raises his head and opens his huge mouth wide in a long silent neigh, his nostrils flaring, then slowly lowers his head and gives the camera a satisfied grin. Huge bulging eyes, long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark cinematic surreal 3D style, realistic textured skin, fixed camera, one continuous shot, no cuts, no text.",
+      "prompt_from_plan": "The same bizarre charcoal-black horse as in the reference images: huge bulging eyes, long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin and an absurd permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. Framing: medium shot, head and upper body. The horse takes a deep breath, raises his head dramatically and opens his enormous mouth in an exaggerated silent horse neigh. His crooked teeth become visible, his nostrils flare, his ears twitch and his tangled mane shakes. After the dramatic silent neighing motion he slowly lowers his head and gives the camera a ridiculous satisfied grin. Natural jaw motion, consistent muzzle and teeth. Dark cinematic surreal 3D style, realistic textured skin, dark empty studio background, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Changing character identity, different horse, changing muzzle, extra legs, missing legs, duplicated hooves, human hands, unstable anatomy, melting body, detached head, unnatural joints, floating feet, sliding hooves, duplicated tail, unstable eyes, extra nostrils, changing teeth, flickering textures, sudden scene cuts, teleportation, text, subtitles, watermark.",
+      "target_duration_seconds": [
+        8,
+        10
+      ],
+      "status": "approved",
+      "approved": true,
+      "approved_attempt_id": "7d0ec6f8-9315-49bd-b931-100e6e9796ce",
+      "seed": null,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "horse_05",
+      "shot_id": "a764b40a-252b-4bc9-8455-d805c9334e3f",
+      "start_frame_attempt_id": "15272c18-3dee-4939-9470-42e88a3aa3a7",
+      "start_frame_artifact_id": "35c5d0f0-f2da-4251-a612-6d1abc9935bd",
+      "target_frames": 241,
+      "start_frame_note": "medium-кроп (600x450) из утверждённого full-body кадра с апскейлом до 1024x768; референс role=horse_05_start, approved по решению владельца «Сделать кроп medium»",
+      "prompt_revision": {
+        "revision_id": "675dd93d-8899-4291-a188-352c1d8257fa",
+        "version": 2,
+        "source": "human_prompt_override",
+        "previous_version": 1,
+        "note": "v2 — короткий «action first» для medium-плана: вдох → голова вверх, пасть широко → опускает голову и ухмыляется. Исходный текст брифа сохранён в prompt_from_plan."
+      },
+      "prompt_history": [
+        {
+          "version": 1,
+          "revision_id": "54409786-1cd6-40aa-bfc9-7af0436f2b91",
+          "result": "исходный текст брифа, не рендерился"
+        },
+        {
+          "version": 2,
+          "revision_id": "675dd93d-8899-4291-a188-352c1d8257fa",
+          "result": "короткий action-first: ржёт молча, затем ухмылка в камеру; полный рендер — оба бита выполнены, но кадр получился крупнее medium (close-up головы)"
+        }
+      ],
+      "render_attempts": [
+        {
+          "attempt_id": "7d0ec6f8-9315-49bd-b931-100e6e9796ce",
+          "job_id": "9ae3fb19-d326-4b3f-802e-69928048f45e",
+          "prompt_revision": 2,
+          "artifact_id": "63ca4edd-7a0a-49bb-b9c2-47193023dd3f",
+          "sha256": "a38ecca5f0ad90790c8d42b7ddd661a9296a55332cfb9ba1e293c3f2c1d8c9d5",
+          "bytes": 2585054,
+          "seed": 551986243,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2308.0,
+          "peak_mem_mb": 17019,
+          "min_available_mb": 1413,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_05_r1.mp4",
+          "status": "completed",
+          "qc": "0.5–5.5 с голова поднята, пасть широко открыта в беззвучном ржании (видны верхний и нижний ряд зубов, язык); 6.1–10 с голова опускается, пасть закрывается, в 9.3 с полуприкрытые глаза и ухмылка в камеру. Анатомия головы целая, лишних глаз/пастей нет. Отклонение: кадрирование получилось close-up (голова + шея), а не medium «голова и верх корпуса» — модель дожала зум на кропе 1.7x. Не утверждён."
+        }
+      ]
+    },
+    {
+      "order": 6,
+      "shot_key": "horse_06",
+      "title": "SHOT 06 — The Green Cloud Incident",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": null,
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The charcoal-black cartoon horse stands still in a dark empty studio, full-body side view, looking innocent. His tail lifts and a small bright green cartoon cloud puffs out behind his hindquarters. He freezes, slowly turns his head to look at the cloud, then recoils in horror and takes two awkward steps away. Huge bulging eyes, long exaggerated muzzle, crooked teeth, messy wiry black mane, long ears, dark cinematic surreal 3D style, realistic textured skin, fixed camera, one continuous shot, no cuts, no text.",
+      "prompt_from_plan": "The same bizarre charcoal-black horse as in the reference images: huge bulging eyes, long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin and an absurd permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. Framing: full-body, side view. Anatomically plausible horse body with exactly four legs, four hooves and one tail; the same body proportions in every shot. The horse stands completely still, looking innocent. Suddenly his belly tightens slightly and his tail lifts. A small cartoonish green gas cloud puffs out behind his hindquarters. The horse freezes in surprise. He slowly turns his head to look behind himself, notices the drifting green cloud and recoils with an expression of absolute horror. He takes two awkward steps away, pretending nothing happened. Clearly visible green cloud, playful cartoon physics, stable anatomy. Dark cinematic surreal 3D style, realistic textured skin, dark empty studio background, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Changing character identity, different horse, changing muzzle, extra legs, missing legs, duplicated hooves, human hands, unstable anatomy, melting body, detached head, unnatural joints, floating feet, sliding hooves, duplicated tail, unstable eyes, extra nostrils, changing teeth, flickering textures, sudden scene cuts, teleportation, text, subtitles, watermark.",
+      "target_duration_seconds": [
+        8,
+        10
+      ],
+      "status": "approved",
+      "approved": true,
+      "approved_attempt_id": "ffd6dd6c-54b0-4896-97b1-1b919d54d444",
+      "seed": null,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "horse_06",
+      "shot_id": "9f527c5b-c395-4ee8-b3cd-37d0a26d834e",
+      "start_frame_attempt_id": "284e1334-2066-4169-8abf-45529d15b3f2",
+      "start_frame_artifact_id": "87686fff-87eb-47e5-9573-0e0a9a7ee17b",
+      "target_frames": 241,
+      "prompt_revision": {
+        "revision_id": "fee2189e-057e-4c4c-bbd0-5cabee2c3416",
+        "version": 2,
+        "source": "human_prompt_override",
+        "previous_version": 1,
+        "note": "v2 — короткий «action first»: зелёное облако → замирание → взгляд назад → отшатывание. Исходный текст брифа сохранён в prompt_from_plan."
+      },
+      "prompt_history": [
+        {
+          "version": 1,
+          "revision_id": "f85ef398-ec5e-4940-9b0e-22db54e359f7",
+          "result": "исходный текст брифа, не рендерился"
+        },
+        {
+          "version": 2,
+          "revision_id": "fee2189e-057e-4c4c-bbd0-5cabee2c3416",
+          "result": "короткий action-first: облако → взгляд назад → отшатывание на два шага; полный рендер — оба бита выполнены, отшатывание вышло прыжком в 8 с"
+        }
+      ],
+      "render_attempts": [
+        {
+          "attempt_id": "ffd6dd6c-54b0-4896-97b1-1b919d54d444",
+          "job_id": "9ca7553c-32b6-46f9-871b-30cee2c3eb17",
+          "prompt_revision": 2,
+          "artifact_id": "fa131e42-8522-42e5-9a0f-9e3267f308e8",
+          "sha256": "4d279afa19778e342765fa0dc6d7ba54556ec496653c8b665cdb521e2a799549",
+          "bytes": 2263419,
+          "seed": 1439385719,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2316.962,
+          "peak_mem_mb": 17633,
+          "min_available_mb": 799,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_06_r1.mp4",
+          "status": "completed",
+          "qc": "0–1 с конь стоит неподвижно full-body в профиль, видны 4 ноги и 1 хвост; 1.5 с хвост поднимается и позади крупа появляется ярко-зелёное облако; 2–4 с конь замирает и медленно поворачивает голову назад; 5–7 с отшатывание — голова откинута, пасть открыта, конь уходит в сторону; 8 с отшатывание превращается в подскок на двух задних ногах (передние в воздухе); 9–10 с приземляется и косится на облако. Идентичность сохранена (выпуклые глаза, длинная морда, кривые зубы, взлохмаченная грива). Отклонения: облако дрейфует вверх и к 7–10 с висит выше крупа у верхнего края кадра; «два неуклюжих шага» сыграны как подскок. Утверждён владельцем как есть."
+        }
+      ]
+    },
+    {
+      "order": 7,
+      "shot_key": "horse_07",
+      "title": "SHOT 07 — Escape from the Vacuum",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": null,
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The charcoal-black cartoon horse stands in a dark empty studio, wide full-body side view, camera fixed. His ears shoot up and his eyes widen. He backs up one step, then breaks into a ridiculous exaggerated gallop to the right along the studio floor, all four hooves striking the ground in a running cycle, his mane flying, and he gallops out past the right edge of the frame. Huge bulging eyes, long exaggerated muzzle, crooked teeth, messy wiry black mane, long ears, dark cinematic surreal 3D style, realistic textured skin, one continuous shot, no cuts, no text.",
+      "prompt_from_plan": "The same bizarre charcoal-black horse as in the reference images: huge bulging eyes, long exaggerated muzzle, crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin and an absurd permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. Framing: wide full-body shot. Anatomically plausible horse body with exactly four legs, four hooves and one tail; the same body proportions in every shot. The horse notices something frightening outside the frame. His ears shoot upward and his eyes widen. He takes one nervous step backward, then suddenly breaks into a ridiculous exaggerated gallop across the empty studio. His mane flies wildly, his hooves move in a coordinated running cycle, and he almost loses his balance before recovering and running out of frame. Believable four-legged gallop, consistent body proportions and ground contact. Dark cinematic surreal 3D style, realistic textured skin, dark empty studio background, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Changing character identity, different horse, changing muzzle, extra legs, missing legs, duplicated hooves, human hands, unstable anatomy, melting body, detached head, unnatural joints, floating feet, sliding hooves, duplicated tail, unstable eyes, extra nostrils, changing teeth, flickering textures, sudden scene cuts, teleportation, text, subtitles, watermark.",
+      "target_duration_seconds": [
+        8,
+        10
+      ],
+      "status": "approved",
+      "approved": true,
+      "approved_attempt_id": "1a111338-30ba-4e7b-b20a-cf14e6716af0",
+      "seed": null,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "horse_07",
+      "shot_id": "d9b83674-f2cf-43cf-ab93-49eac8c8187b",
+      "start_frame_attempt_id": "85160f38-310b-47bc-9fff-f4fd15702398",
+      "start_frame_artifact_id": "ae69b0d1-cc43-45fe-8216-85707f675537",
+      "target_frames": 241,
+      "prompt_revision": {
+        "revision_id": "65adbee7-37df-43d7-86ca-c5990224e0eb",
+        "version": 3,
+        "source": "human_prompt_override",
+        "previous_version": 2,
+        "note": "v3 — явное направление и выход из кадра: «gallops to the right along the studio floor, all four hooves striking the ground, exits past the right edge of the frame», камера фиксирована, профиль. Причина: r1 v2 сыграл прыжки на месте лицом в камеру."
+      },
+      "prompt_history": [
+        {
+          "version": 1,
+          "revision_id": "c38c23fe-2799-4cad-83f5-f32528fda1a1",
+          "result": "исходный текст брифа, не рендерился"
+        },
+        {
+          "version": 2,
+          "revision_id": "88e14320-517a-486a-bbc4-1bc09bcaf0dc",
+          "result": "короткий action-first: уши вверх, шаг назад, галоп из кадра; полный рендер — два первых бита выполнены, галопа через студию нет: конь прыгает на месте лицом в камеру"
+        },
+        {
+          "version": 3,
+          "revision_id": "65adbee7-37df-43d7-86ca-c5990224e0eb",
+          "result": "явное направление вправо и выход за правый край кадра; полный рендер — галоп вправо в профиль выполнен, конь доходит до правого края, но не выходит за кадр"
+        }
+      ],
+      "render_attempts": [
+        {
+          "attempt_id": "4b30a395-2c82-466e-9871-57af4d3ef44d",
+          "job_id": "7965791b-2c66-4d55-883d-1b12f7872e68",
+          "prompt_revision": 2,
+          "artifact_id": "1129d884-ddf5-4953-96ee-db3d1bc6a5a7",
+          "sha256": "efd416792676fecd33b2ec454f739ff7fbb1507a41eb5af15fe5fb184b27aeee",
+          "bytes": 2577871,
+          "seed": 1004540366,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2324.093,
+          "peak_mem_mb": 17283,
+          "min_available_mb": 1149,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_07_r1.mp4",
+          "status": "completed",
+          "qc": "0–5 с конь стоит на месте в 3/4 к камере, уши вверх, глаза расширены, пасть приоткрыта; шага назад нет, поза почти не меняется; 6–10 с вместо галопа через студию — серия прыжков на месте в сторону камеры: в 8.0–10.0 с корпус в воздухе, передние ноги выброшены вперёд, задние вытянуты назад, копыта не касаются пола. Из кадра конь не уходит. Анатомия: 4 ноги и 1 хвост на месте, но в 9.3–10.0 с задние ноги выглядят тонкими и разрозненными, переднее колено ломается. Бит «тыгыдык-галоп» не выполнен. Не утверждён."
+        },
+        {
+          "attempt_id": "1a111338-30ba-4e7b-b20a-cf14e6716af0",
+          "job_id": "cb42385c-892e-4d6f-9ae0-ffbaad469f35",
+          "prompt_revision": 3,
+          "artifact_id": "ab1b3f53-aca7-4d16-9710-01be9b6ead20",
+          "sha256": "d662471e1f551fd123ee00cde41bed8ad7fac67db2b9699cbabeb8c3e5569f5c",
+          "bytes": 2051210,
+          "seed": 1218406804,
+          "native_params": {
+            "width": 1024,
+            "height": 768,
+            "num_frames": 241,
+            "frame_rate": 24.0,
+            "cfg_scale": 3.0
+          },
+          "duration_seconds": 10.041667,
+          "render_seconds": 2294.975,
+          "peak_mem_mb": 17252,
+          "min_available_mb": 1180,
+          "max_pressure_level": 4,
+          "local_copy": "export/horse_07_r2.mp4",
+          "status": "completed",
+          "qc": "0–4 с конь стоит, уши вверх, глаза расширены, голова поворачивается к камере; шаг назад читается слабо. 5–10 с настоящий галоп вправо в профиль: 4 ноги в беговом цикле (передние выброшены вперёд, задние вытянуты), грива летит, пасть открыта; в 9.5–10 с передние копыта касаются пола. Анатомия чистая: 4 ноги / 4 копыта / 1 хвост, лишних конечностей и разломов нет. Не выполнено полностью: конь доходит до правого края кадра, но не выходит за него. Утверждён владельцем с этим отклонением."
+        }
+      ]
+    }
+  ],
+  "assembly": {
+    "assembled_at": "2026-11-07",
+    "method": "one-off ffmpeg (concat demuxer-free filter graph), вне API экспорта",
+    "reason": "app/assembly.py жёстко задаёт 1080x1920/24 fps; бриф требует 4:3 и 30 fps на выходе — решено не менять API-контракт",
+    "output": "export/horse_01-07_master_1024x768_30fps.mp4",
+    "sha256": "31e6ee553e80b2130b15e790fb3f1ce3c940365a23093f9f822e1ffa974c15fa",
+    "bytes": 17416501,
+    "video": {
+      "codec": "h264",
+      "width": 1024,
+      "height": 768,
+      "pix_fmt": "yuv420p",
+      "frame_rate": 30.0,
+      "nb_frames": 2109,
+      "duration_seconds": 70.3,
+      "fps_conversion": "native 24 fps → 30 fps через filter fps=30 (дублирование кадров)"
+    },
+    "audio": {
+      "codec": "aac",
+      "sample_rate": 48000,
+      "channels": 2
+    },
+    "sources_in_order": [
+      {"order": 1, "file": "export/horse_01_r1.mp4", "attempt_id": "26a60260-6672-4654-ab78-938e01ed87e7"},
+      {"order": 2, "file": "export/horse_02_r4.mp4", "attempt_id": "ffa080e1-44f6-4aa0-bcda-048552b63c77"},
+      {"order": 3, "file": "export/horse_03_r1.mp4", "attempt_id": "00af8ca4-33b5-43a7-881e-fc594e6ac252"},
+      {"order": 4, "file": "export/horse_04_r1.mp4", "attempt_id": "f4a07685-4be9-4be9-a584-d0556b33d426"},
+      {"order": 5, "file": "export/horse_05_r1.mp4", "attempt_id": "7d0ec6f8-9315-49bd-b931-100e6e9796ce"},
+      {"order": 6, "file": "export/horse_06_r1.mp4", "attempt_id": "ffd6dd6c-54b0-4896-97b1-1b919d54d444"},
+      {"order": 7, "file": "export/horse_07_r2.mp4", "attempt_id": "1a111338-30ba-4e7b-b20a-cf14e6716af0"}
+    ],
+    "verification": "ffprobe: h264 1024x768 / 30 fps / 2109 кадров / 70.3 с / aac 48 kHz stereo; контактный лист 1 кадр в 5 с подтверждает порядок 01→07"
+  },
+  "scene_id": "6520f493-7043-4aa5-82c5-6014a4890e61",
+  "episode_id": "44ad2db6-769f-4925-b841-58cdaf2a6ada"
+}

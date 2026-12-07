@@ -1,0 +1,323 @@
+{
+  "schema_version": "1.0",
+  "project": "Spherical Horse in a Vacuum",
+  "episode": "Season 1",
+  "source_document": "Spherical Horse in a Vacuum — Season 1 (production brief)",
+  "source_version": "1.0",
+  "audio_master_duration_seconds": null,
+  "target_aspect_ratio": "9:16",
+  "target_fps": 24,
+  "generator": "ComfyUI LTX2 MLX Image-to-Video",
+  "concurrency": 1,
+  "execution_policy": {
+    "stop_on_error": true,
+    "max_automatic_retries_for_transient_errors": 1,
+    "verify_output_with_ffprobe": true,
+    "require_user_approval_before_real_render": true,
+    "do_not_queue_blocked_shots": true,
+    "negative_prompt_supported_by_workflow": false
+  },
+  "workflow_template": {
+    "path_hint": "comfyui-workflows/ltx23_mlx_q4_i2v.api.json",
+    "verified_node_bindings": true,
+    "notes": "576x1024 (9:16), num_frames snapped to 8k+1, negative input absent."
+  },
+  "shots": [
+    {
+      "order": 1,
+      "shot_key": "HS-01",
+      "title": "SHOT 01 — The Realization",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. A bizarre dark horse stares directly at the camera with enormous bulging eyes. He slowly turns his head to the left, then back toward the camera. His ears rise slightly, his eyes widen in sudden realization, and his lower jaw drops open in silent disbelief. Subtle natural facial motion, restrained head movement, static camera, dark neutral background. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1004358619,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_01",
+      "render_attempt_id": "45758d89-2224-479e-8a1a-9e9648773ecc",
+      "artifact_id": "2a7c34ad-7d64-42f2-b80f-d45c3ce3c3c6"
+    },
+    {
+      "order": 2,
+      "shot_key": "HS-02",
+      "title": "SHOT 02 — Zero Gravity",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. The horse slowly tilts his head as if experiencing weightlessness. His messy black mane gently floats upward, individual strands drifting unnaturally. His eyes dart nervously from side to side. His mouth opens slightly in confusion. Minimal body movement, fixed camera, surreal dark studio atmosphere. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1020260518,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_02",
+      "render_attempt_id": "4dffecaf-68e4-4e51-ae5a-6bd03d763a14",
+      "artifact_id": "c6144105-f851-440f-9551-b00d48ee0970",
+      "attempts_history": [
+        {
+          "render_attempt_id": "2d2758e6-7250-4649-b316-98df8bcbad2d",
+          "artifact_id": "4aa3c811-b49b-496d-a781-495090ba5718",
+          "seed": 1672766843,
+          "verdict": "superseded_body_drawn_in"
+        },
+        {
+          "render_attempt_id": "4dffecaf-68e4-4e51-ae5a-6bd03d763a14",
+          "artifact_id": "c6144105-f851-440f-9551-b00d48ee0970",
+          "seed": 1020260518,
+          "verdict": "approved"
+        }
+      ]
+    },
+    {
+      "order": 3,
+      "shot_key": "HS-03",
+      "title": "SHOT 03 — Scientific Genius",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. The horse squints thoughtfully, trying very hard to look intelligent. One eyebrow slowly rises. He holds a serious expression for a moment, then his eyes suddenly cross as he notices the tip of his own enormous muzzle. His mouth twists into an awkward confused expression. Subtle facial animation, close-up, static camera. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1922773495,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_03",
+      "render_attempt_id": "8bbe2ddb-cb44-452f-b912-931b47962c3c",
+      "artifact_id": "8e9610ce-3a89-4399-a186-169ef85a47f9"
+    },
+    {
+      "order": 4,
+      "shot_key": "HS-04",
+      "title": "SHOT 04 — Bad Hair Day",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. The horse stares at the camera while individual strands of his tangled mane slowly rise as if charged with static electricity. His ears twitch. More strands lift until his hair becomes an absurd chaotic halo. He freezes with a defeated expression and slowly blinks. Preserve facial identity and stable lighting. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1246828819,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_04",
+      "render_attempt_id": "0e2f875e-95c4-40cf-bbd9-335aa4a2ad96",
+      "artifact_id": "eef40b7b-e3cd-499a-83be-34d703d3e736"
+    },
+    {
+      "order": 5,
+      "shot_key": "HS-05",
+      "title": "SHOT 05 — The Carrot Paradox",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. A single orange carrot slowly floats into view directly in front of the horse's muzzle. His enormous eyes lock onto it. He carefully leans forward and opens his mouth to bite, but the carrot gently drifts away before he can reach it. He freezes with his mouth open, looking deeply offended. Static camera, dark neutral background. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1319773206,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_05",
+      "render_attempt_id": "1a8f7df8-181a-44e1-a7a5-506e7b46c77f",
+      "artifact_id": "0b06244d-3011-47fa-b595-6c92c50aae82",
+      "attempts_history": [
+        {
+          "render_attempt_id": "2934a73f-6fa2-419f-ac59-049e874e80d3",
+          "artifact_id": "ec933332-f758-40d4-a7e5-d1a698374c9f",
+          "seed": 1606116625,
+          "verdict": "superseded_carrot_static"
+        },
+        {
+          "render_attempt_id": "1a8f7df8-181a-44e1-a7a5-506e7b46c77f",
+          "artifact_id": "0b06244d-3011-47fa-b595-6c92c50aae82",
+          "seed": 1319773206,
+          "verdict": "approved"
+        }
+      ]
+    },
+    {
+      "order": 6,
+      "shot_key": "HS-06",
+      "title": "SHOT 06 — Existential Crisis",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. The horse looks straight into the camera. He slowly tilts his head to one side, his enormous eyes widening with confusion. He blinks one eye, then the other, pauses, and gives a tiny uncertain nod. His lips tremble slightly as if questioning reality. Subtle realistic motion, close-up, locked camera. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1690456133,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_06",
+      "render_attempt_id": "04b84771-af78-4ba3-b6b6-f6b47ae27174",
+      "artifact_id": "1fc7a49c-9c65-461d-9af6-764106943fea"
+    },
+    {
+      "order": 7,
+      "shot_key": "HS-07",
+      "title": "SHOT 07 — Wind in the Vacuum",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. The horse stands completely still in a dark empty space. Suddenly his tangled mane begins blowing dramatically to one side as if caught in an invisible wind. He raises his head proudly, attempting a heroic pose. A thick strand of hair falls across both eyes. He freezes in embarrassed silence. Fixed camera, consistent character. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1126058402,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_07",
+      "render_attempt_id": "973b691c-edf0-41b7-94be-995111658e78",
+      "artifact_id": "524186b5-13f8-4066-bac1-0848abe0e7db",
+      "attempts_history": [
+        {
+          "render_attempt_id": "973b691c-edf0-41b7-94be-995111658e78",
+          "artifact_id": "524186b5-13f8-4066-bac1-0848abe0e7db",
+          "seed": 1126058402,
+          "verdict": "approved_no_proud_raise"
+        },
+        {
+          "render_attempt_id": "5e2656c7-372b-46f0-a16a-2fcd7cbd3e19",
+          "artifact_id": "f74262bf-c83b-4200-9c73-df59aa10a4fd",
+          "seed": 1570724218,
+          "verdict": "rejected_head_deformation"
+        },
+        {
+          "render_attempt_id": "230bbddb-2502-4ab2-bf9e-c6459a2f8de7",
+          "artifact_id": "aea35be2-3c51-4242-9644-d3a8537c3288",
+          "seed": 528597780,
+          "verdict": "rejected_body_appears"
+        }
+      ]
+    },
+    {
+      "order": 8,
+      "shot_key": "HS-08",
+      "title": "SHOT 08 — The Final Experiment",
+      "category": "character_shot",
+      "reference_filename_from_plan": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "start_frame_filename": "horse_01_vertical_576x1024.png",
+      "identity_reference_filename": "1346bdc2fdb9b2d577922b6a9724c5c8.jpg",
+      "prompt_original": "The same bizarre dark charcoal horse as in the reference image: long exaggerated muzzle, huge bulging eyes, asymmetrical crooked yellowish teeth, messy wiry black mane, long ears, dark wrinkled skin, permanently confused expression. Preserve the exact facial proportions, eye placement, muzzle shape, teeth and mane of the reference. The horse tries to adopt an extremely serious, intelligent expression. He straightens his neck, closes his mouth and stares confidently into the camera. After a brief pause, his lips slowly stretch into a ridiculous crooked grin, revealing uneven yellowish teeth. His enormous eyes widen. A very slow camera push-in emphasizes the absurd expression. Cinematic lighting on a dark neutral background, realistic textured skin, one continuous shot, no cuts, no dialogue, no captions, no morphing, no extra limbs, no additional characters.",
+      "negative_prompt": "Character morphing, changing facial anatomy, changing eye count, changing muzzle shape, extra teeth, duplicated ears, duplicated limbs, human face, human hands, inconsistent character identity, deformed mouth, melting skin, flickering textures, unstable eyes, unnatural face warping, sudden camera movement, scene cuts, text, subtitles, watermark, additional characters.",
+      "target_duration_seconds": [
+        5,
+        5
+      ],
+      "status": "rendered",
+      "approved": true,
+      "seed": 1806314705,
+      "workflow_version": "ltx23-mlx-q4-i2v/a48ba1c43439",
+      "output_name_prefix": "HS_08",
+      "render_attempt_id": "3e11cbf2-9ff1-4612-8037-5a5ef67347fc",
+      "artifact_id": "6aaafd11-1644-4deb-907f-13795a6beb9c"
+    }
+  ],
+  "exports": [
+    {
+      "artifact_id": "ed9b0d41-4232-4d28-aac7-7eda73a7fc4f",
+      "sha256": "32e26b2bc066e7e18cc5637795cc2208433c110049c9ba614f125b4b66dc0ae3",
+      "bytes": 58123331,
+      "width": 1080,
+      "height": 1920,
+      "fps": 24,
+      "duration_s": 40.336,
+      "clip_count": 8,
+      "audio_artifact_id": null,
+      "clips": [
+        {
+          "order": 1,
+          "shot_key": "HS-01",
+          "shot_id": "57f596eb-cd1a-442d-8981-fd1f08766bc9",
+          "render_attempt_id": "45758d89-2224-479e-8a1a-9e9648773ecc",
+          "artifact_id": "2a7c34ad-7d64-42f2-b80f-d45c3ce3c3c6"
+        },
+        {
+          "order": 2,
+          "shot_key": "HS-02",
+          "shot_id": "5978f948-8c6f-48a2-a769-440a1ab91b2f",
+          "render_attempt_id": "4dffecaf-68e4-4e51-ae5a-6bd03d763a14",
+          "artifact_id": "c6144105-f851-440f-9551-b00d48ee0970"
+        },
+        {
+          "order": 3,
+          "shot_key": "HS-03",
+          "shot_id": "21b04e2c-5df7-4832-8e66-00bae1c862b4",
+          "render_attempt_id": "8bbe2ddb-cb44-452f-b912-931b47962c3c",
+          "artifact_id": "8e9610ce-3a89-4399-a186-169ef85a47f9"
+        },
+        {
+          "order": 4,
+          "shot_key": "HS-04",
+          "shot_id": "4e44fbba-6f0a-477b-b195-d87600ceb0c9",
+          "render_attempt_id": "0e2f875e-95c4-40cf-bbd9-335aa4a2ad96",
+          "artifact_id": "eef40b7b-e3cd-499a-83be-34d703d3e736"
+        },
+        {
+          "order": 5,
+          "shot_key": "HS-05",
+          "shot_id": "a1a2a21f-dbbf-46dd-932e-4e558098187b",
+          "render_attempt_id": "1a8f7df8-181a-44e1-a7a5-506e7b46c77f",
+          "artifact_id": "0b06244d-3011-47fa-b595-6c92c50aae82"
+        },
+        {
+          "order": 6,
+          "shot_key": "HS-06",
+          "shot_id": "56f7ccdf-dac2-4e25-bb2e-405bb3652fd0",
+          "render_attempt_id": "04b84771-af78-4ba3-b6b6-f6b47ae27174",
+          "artifact_id": "1fc7a49c-9c65-461d-9af6-764106943fea"
+        },
+        {
+          "order": 7,
+          "shot_key": "HS-07",
+          "shot_id": "b6ed759d-2e68-4268-8d2c-2956fbccd1e6",
+          "render_attempt_id": "973b691c-edf0-41b7-94be-995111658e78",
+          "artifact_id": "524186b5-13f8-4066-bac1-0848abe0e7db"
+        },
+        {
+          "order": 8,
+          "shot_key": "HS-08",
+          "shot_id": "1eb0119b-fccc-4a10-95cb-bc748305351c",
+          "render_attempt_id": "3e11cbf2-9ff1-4612-8037-5a5ef67347fc",
+          "artifact_id": "6aaafd11-1644-4deb-907f-13795a6beb9c"
+        }
+      ],
+      "local_copy": "export/Spherical_Horse_S1_HS-01-08_1080x1920.mp4"
+    }
+  ]
+}

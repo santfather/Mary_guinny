@@ -88,6 +88,8 @@ Mary Studio — локальная система производства ви�
   centroid gate.
 - Production audit 04 (NO-GO) закрыт Stage 1–3 лишь частично; повторный полный
   аудит не записан.
+- PRODUCTION-08: BF16 A/B готов, но human review не выполнен; prompt cache / early
+  rejection / FPS interpolation не внедрены; 448×832 preview имеет +5.32 GB swap.
 - Worker queue/3 sequential jobs и full GPU acceptance — не проверены в docs-WP.
 - 2 pre-existing dirty-файла (`preflight.py`, `set_shot_prompts.py`) и
   незакоммиченные отчёты сохраняются.
@@ -125,7 +127,7 @@ benchmark, rejected/deferred подходы, superseded findings и Source Index
 
 ## 10. Проверки этого документа
 
-- Инвентаризация: **52 Markdown-отчёта**, **6 benchmark CSV**, **2 manifest**,
+- Инвентаризация: **54 Markdown-отчёта**, **7 benchmark CSV**, **2 manifest**,
   3 отчёта вне `docs/REPORTS`.
 - Ссылки на все исходные отчёты проверены на существование файлов.
 - Числа сверены с отчётами; несопоставимые benchmark помечены.
