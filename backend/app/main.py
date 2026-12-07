@@ -13,6 +13,7 @@ from app.api.attempts import router as attempts_router
 from app.api.characters import router as characters_router
 from app.api.compositions import router as compositions_router
 from app.api.continuation import router as continuation_router
+from app.api.ref_keyframes import router as ref_keyframes_router
 from app.api.exports import router as exports_router
 from app.api.jobs import router as jobs_router
 from app.api.library import router as library_router
@@ -141,6 +142,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(library_router)
     app.include_router(shots_router)
     app.include_router(continuation_router)
+    app.include_router(ref_keyframes_router)
     app.include_router(shot_audio_router)
     app.include_router(lipsync_router)
     app.include_router(mouth_calibrations_router)

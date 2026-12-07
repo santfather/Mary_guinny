@@ -53,6 +53,7 @@ from worker.render_profiles import (  # noqa: E402
 )
 from pipeline.comfyui.client import ComfyUIClient  # noqa: E402
 from memory import MemoryPolicy  # noqa: E402
+from flux_keyframe import FluxSettings, render_ref_keyframe, resolve_mflux_bin  # noqa: E402
 from thermal import (  # noqa: E402
     DEFAULT_HELPER,
     DEFAULT_LOG_FILE,
@@ -156,6 +157,15 @@ class RenderSettings:
     comfy_queue_timeout_s: float = 10.0
     # default_factory, а не значение: путь разрешается при создании настроек.
     state_path: Path = field(default_factory=lambda: DEFAULT_STATE_FILE)
+    # §4.35: кадр по референсам (FLUX.2 klein); None — `ref_keyframe` не берём.
+    flux: FluxSettings | None = None
+
+    @property
+    def claim_kinds(self) -> list[str]:
+        kinds = ["render_video", "quick_generate"]
+        if self.flux is not None:
+            kinds.append("ref_keyframe")
+        return kinds
 
 
 DEFAULT_ASPECT_RATIO = "9:16"
@@ -338,6 +348,16 @@ def process_one(
     """Обрабатывает один job; возвращает ответ complete/fail."""
 
     settings = settings or RenderSettings()
+    if job.kind == "ref_keyframe":
+        if settings.flux is None:
+            return api.fail(
+                job.job_id,
+                worker_name,
+                "flux_not_configured",
+                retryable=False,
+                message="у воркера не настроен mflux (--flux-bin / MARY_MFLUX_BIN)",
+            )
+        return render_ref_keyframe(api, job, worker_name, settings.flux)
     started = time.monotonic()
     swap_before = __import__('worker.render_metrics', fromlist=['_swap_mb'])._swap_mb()
     try:
@@ -1016,7 +1036,7 @@ def _job_loop(
                 time.sleep(max(args.poll, 0.1))
                 continue
         try:
-            job = api.claim(args.name, lease_seconds=args.lease)
+            job = api.claim(args.name, lease_seconds=args.lease, kinds=settings.claim_kinds)
         except WorkerError as error:
             print(f"claim failed: {error}", file=sys.stderr)
             time.sleep(args.poll)
@@ -1113,7 +1133,7 @@ def _series_loop(
             pending_status = reply.get("job_status")
             if pending_job and pending_status in ("pending", "retry_wait"):
                 try:
-                    job = api.claim(args.name, lease_seconds=args.lease)
+                    job = api.claim(args.name, lease_seconds=args.lease, kinds=settings.claim_kinds)
                 except WorkerError as error:
                     print(f"claim for series pending failed: {error}", file=sys.stderr)
                     job = None
@@ -1144,7 +1164,7 @@ def _series_loop(
             return 1
 
         try:
-            job = api.claim(args.name, lease_seconds=args.lease)
+            job = api.claim(args.name, lease_seconds=args.lease, kinds=settings.claim_kinds)
         except WorkerError as error:
             print(f"claim failed: {error}", file=sys.stderr)
             time.sleep(args.poll)
@@ -1222,6 +1242,17 @@ def _build_thermal_gate(
         max_wait_seconds=args.thermal_max_wait,
         allow_battery=args.allow_battery,
         memory_policy=memory_policy,
+    )
+
+
+def _flux_settings(args: argparse.Namespace) -> FluxSettings | None:
+    mflux_bin = resolve_mflux_bin(args.flux_bin)
+    if mflux_bin is None or args.no_flux:
+        return None
+    return FluxSettings(
+        mflux_bin=mflux_bin,
+        model=args.flux_model,
+        lease_seconds=args.lease,
     )
 
 
@@ -1370,6 +1401,16 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=int(os.environ.get("MARY_MEMORY_RECOVERY_SAMPLES", "2")),
     )
+    parser.add_argument(
+        "--flux-bin",
+        default=None,
+        help="mflux-generate-flux2-edit для ref_keyframe (иначе MARY_MFLUX_BIN или runtime/flux)",
+    )
+    parser.add_argument(
+        "--flux-model",
+        default=os.environ.get("MARY_FLUX_MODEL", "Runpod/FLUX.2-klein-4B-mflux-4bit"),
+    )
+    parser.add_argument("--no-flux", action="store_true", help="не брать ref_keyframe")
     args = parser.parse_args(argv)
     args.caffeinate = not args.no_caffeinate
 
@@ -1406,6 +1447,12 @@ def main(argv: list[str] | None = None) -> int:
         preset_source=choice.source,
         thermal_profile=args.thermal_profile,
         state_path=Path(args.state_file),
+        flux=_flux_settings(args),
+    )
+    print(
+        "ref_keyframe: "
+        + (f"mflux {settings.flux.mflux_bin}" if settings.flux else "выключен (нет mflux)"),
+        file=sys.stderr,
     )
     gate = _build_thermal_gate(args, settings.thermal_profile)
     preclaim = lambda: _preclaim_allowed(settings)

@@ -3,6 +3,8 @@ import type {
   Attempt,
   AttemptFilters,
   AttemptPage,
+  RefKeyframeQueued,
+  RefKeyframeRequest,
   BibleVersion,
   CharacterCreate,
   CharacterDetail,
@@ -819,6 +821,9 @@ export const api = {
       `/api/shots/${shotId}/scene-plans/${revision}/composition`,
       { method: "POST" },
     ),
+
+  refKeyframe: (shotId: string, body: RefKeyframeRequest) =>
+    send<RefKeyframeQueued>(`/api/shots/${shotId}/ref-keyframe`, "POST", body),
 
   promoteKeyframe: (shotId: string, attemptId: string) =>
     request<ShotSummary>(

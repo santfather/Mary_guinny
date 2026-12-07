@@ -1113,6 +1113,28 @@ def _continuation_payload(session: Session, shot: Shot) -> dict[str, object] | N
     return continuation if isinstance(continuation, dict) else None
 
 
+def _ref_keyframe_video_size(session: Session, shot: Shot) -> tuple[int, int] | None:
+    """Размер видео из стартового кадра, собранного по референсам (§4.35)."""
+
+    if shot.start_keyframe_attempt_id is None:
+        return None
+    attempt = session.get(RenderAttempt, shot.start_keyframe_attempt_id)
+    parameters = (attempt.parameters or {}) if attempt is not None else {}
+    if parameters.get("source") != "ref_keyframe":
+        return None
+    width, height = parameters.get("video_width"), parameters.get("video_height")
+    if (
+        isinstance(width, int)
+        and isinstance(height, int)
+        and not isinstance(width, bool)
+        and not isinstance(height, bool)
+        and width > 0
+        and height > 0
+    ):
+        return width, height
+    return None
+
+
 def _queued_out(job: Job, shot: Shot) -> RenderQueuedOut:
     payload = job.payload or {}
     raw = payload.get("start_keyframe_artifact_id")
@@ -1219,6 +1241,10 @@ def build_render_payload(
         payload["series_run_id"] = str(series_run_id)
     if series_order is not None:
         payload["series_order"] = series_order
+    video_size = _ref_keyframe_video_size(session, shot)
+    if video_size is not None:
+        # §4.35: кадр по референсам задаёт размер видео (иначе — пресет воркера).
+        payload["width"], payload["height"] = video_size
     continuation = _continuation_payload(session, shot)
     if continuation is not None:
         _verify_continuation_payload(session, shot, continuation)

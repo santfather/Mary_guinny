@@ -18,6 +18,7 @@ import { MouthAnimationPanel } from "../components/MouthAnimationPanel";
 import { ReferencePicker } from "../components/ReferencePicker";
 import { ScenePlanPanel } from "../components/ScenePlanPanel";
 import { ShotReferences } from "../components/ShotReferences";
+import { RefKeyframePanel } from "../components/RefKeyframePanel";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
@@ -445,6 +446,8 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
           </div>
         </div>
       </section>
+
+      <RefKeyframePanel shot={shot} assets={imageAssets} onChanged={onReload} />
 
       <ContinuationPanel shot={shot} onChanged={onReload} />
 
