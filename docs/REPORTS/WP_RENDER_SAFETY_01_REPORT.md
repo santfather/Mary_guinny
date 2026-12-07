@@ -246,7 +246,7 @@ probe removed: True
 Плюс проба штатного кода воркера (`worker/ltx_worker.py`):
 
 ```
-default state file: /Users/vladislavkovalenko/.mary-studio/ltx-worker-state.json
+default state file: ~/.mary-studio/ltx-worker-state.json
 exists: True size: 2
 load: {}
 roundtrip: {'probe': {'prompt_id': 'x', 'started_at': 'now'}}

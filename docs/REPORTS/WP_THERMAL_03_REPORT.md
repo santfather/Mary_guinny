@@ -45,7 +45,7 @@ worker/thermal.py
 
 Документация: `docs/DECISIONS.md` (§4.17, §6, §7, §8), `docs/OPEN_QUESTIONS.md`,
 `docs/ROADMAP_MARY_STUDIO.md` §6, `docs/PROPOSALS/THERMAL_SAFE_SCHEDULER.md` §8–§13,
-`i_will_do_it_later.md`, а также новые `docs/REPORTS/*` и
+`docs/archive/i_will_do_it_later.md`, а также новые `docs/REPORTS/*` и
 `docs/PROPOSALS/THERMAL_GPU_ACCEPTANCE_PLAN.md`.
 
 ---
@@ -246,7 +246,7 @@ memory pressure и свободная память → cooldown → допуск
 | `OPEN_QUESTIONS.md` | Q-34 и Low Power Mode закрыты, добавлен Q-41 (разрешение на GPU acceptance test) |
 | `ROADMAP_MARY_STUDIO.md` §6 | устаревший «порядок WP-00…» заменён фактической таблицей статусов |
 | `PROPOSALS/THERMAL_SAFE_SCHEDULER.md` | §8 (факт по профилям и `low_ram`), §9 (реальный контракт статуса), §10 (отклонения preview: 73 кадра, 409), §12 (статусы T-02…T-09), §13 п.7 (245/104) |
-| `i_will_do_it_later.md` | T-06/T-07 отмечены выполненными, `export/` закрыт, устаревшие числа тестов обновлены |
+| `docs/archive/i_will_do_it_later.md` | T-06/T-07 отмечены выполненными, `export/` закрыт, устаревшие числа тестов обновлены |
 
 ---
 

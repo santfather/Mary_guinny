@@ -82,7 +82,7 @@ curl -s -X POST http://127.0.0.1:8000/api/projects/a7a6629e-6059-4aad-bb7f-eca01
 Убедиться, что в прогоне ровно 1 item (шот NLB-25). Затем **один** запуск воркера:
 
 ```bash
-cd /Users/vladislavkovalenko/Projects/Mary_Guiness
+cd ~/Projects/Mary_Guiness
 .venv/bin/python worker/ltx_worker.py \
   --series-run <run_id> --once \
   --preset safe --thermal-profile eco

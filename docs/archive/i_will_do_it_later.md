@@ -4,7 +4,7 @@
 > `docs/OPEN_QUESTIONS.md`, `docs/DECISIONS.md` (§4.x, §7), `docs/ROADMAP_MARY_STUDIO.md`,
 > `docs/PROPOSALS/MAESTRO_INTEGRATION_ROADMAP.md` (WP-M0…M8),
 > `docs/PROPOSALS/THERMAL_RENDER_AUDIT.md`, `docs/PROPOSALS/THERMAL_SAFE_SCHEDULER.md` (§11–§15),
-> `docs/PROPOSALS/RENDER_ENERGY_BENCHMARK.md`, `docs/new_updates.md` (Phase A–I), `AGENTS.md`.
+> `docs/PROPOSALS/RENDER_ENERGY_BENCHMARK.md`, `docs/archive/new_updates.md` (Phase A–I), `AGENTS.md`.
 > Это **не решения** — только перечень незакрытого. Ответы фиксируются в `DECISIONS.md`.
 
 ## 1. Блокирующие решения (P0)

@@ -8,7 +8,7 @@
 
 ## 1. Рамки аудита
 
-Проверено 14 файлов каталога `/Users/vladislavkovalenko/Projects/Mary_Guiness/docs/cats`.
+Проверено 14 файлов каталога `~/Projects/Mary_Guiness/docs/cats`.
 Задача — ответить на четыре вопроса: кто на изображении, годится ли файл как
 identity reference, годится ли как стартовый кадр I2V, и что мешает.
 

@@ -16,7 +16,7 @@
 
 | Поле | Значение |
 |------|----------|
-| Путь | `/Users/vladislavkovalenko/Projects/Mary_Guiness/storage/blobs/.DS_Store` |
+| Путь | `~/Projects/Mary_Guiness/storage/blobs/.DS_Store` |
 | Размер | 14 340 Б |
 | Почему не нужен | macOS-метаданные Finder; ни одна таблица на него не ссылается |
 | Ссылки из кода | нет (blob-ключи формируются как `blobs/xx/<sha>.<ext>`) |
@@ -81,16 +81,16 @@
 | Откат | `git checkout HEAD -- CLAUDE.md` |
 | Уверенность | **высокая** (содержимое проверено: чужой проект) |
 
-### CC-06 `AI_Tools_Analysis.md`, `scenario.md`, `docs/new_updates.md`
+### CC-06 `AI_Tools_Analysis.md`, `scenario.md`, `docs/archive/new_updates.md`
 
 | Поле | Значение |
 |------|----------|
-| Пути | `AI_Tools_Analysis.md` 26 662 Б; `scenario.md` 13 060 Б; `docs/new_updates.md` 25 043 Б |
+| Пути | `AI_Tools_Analysis.md` 26 662 Б; `scenario.md` 13 060 Б; `docs/archive/new_updates.md` 25 043 Б |
 | Почему не нужны | черновики/обзоры, не входят в контракт (`ARCHITECTURE`/`DECISIONS`/`ROADMAP`), нет ссылок из кода и документов-источников |
 | Ссылки из кода | нет |
 | Ссылки из БД | нет |
-| Git | `AI_Tools_Analysis.md`, `scenario.md` tracked; `docs/new_updates.md` untracked |
-| Восстановимость | да (Git для двух; `docs/new_updates.md` — нет, если не закоммичен) |
+| Git | `AI_Tools_Analysis.md`, `scenario.md` tracked; `docs/archive/new_updates.md` untracked |
+| Восстановимость | да (Git для двух; `docs/archive/new_updates.md` — нет, если не закоммичен) |
 | Откат | `git checkout HEAD -- …`; для untracked — нет |
 | Уверенность | **средняя** — по правилам сначала **ARCHIVE**, не удаление |
 

@@ -3,7 +3,7 @@
 Дата: 2026-11-05. Режим: READ-ONLY. Ничего не удалялось и не перемещалось.
 Команды: `du -sh`, `find | wc -l`, `git ls-tree -r -l`, `git status`, `df -h`, SQL `SELECT`.
 
-Корень: `/Users/vladislavkovalenko/Projects/Mary_Guiness`, суммарно **3.3 GB**.
+Корень: `~/Projects/Mary_Guiness`, суммарно **3.3 GB**.
 Свободно на томе: **66 GiB** (занято 17 % по `df -h /`).
 
 ---

@@ -2,7 +2,7 @@
 
 > **Статус:** предложение; код не менялся. Требуется решение человека.
 > **Дата аудита:** 2026-11-04.
-> **Mary Studio:** `/Users/vladislavkovalenko/Projects/Mary_Guiness`, ветка `main`,
+> **Mary Studio:** `~/Projects/Mary_Guiness`, ветка `main`,
 > коммит `2d3fc72`.
 > **Maestro:** `https://github.com/Blizaine/Maestro`, commit
 > `05f5677ff30e8fd4d1ad890be8752ee9ef4f6583` (2026-10-31), `VERSION` = `3.2.5`.

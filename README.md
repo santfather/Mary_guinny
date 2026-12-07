@@ -1,5 +1,12 @@
 # Mary_Guiness — AI-видео шоу про кота Гиннесса и Марию
 
+> **Актуальный слой — Mary Studio** (FastAPI + PostgreSQL в `backend/`, React UI в `ui/`,
+> LTX-воркер в `worker/`; запуск `./mary.sh start`, проверки `make verify`). Состояние проекта —
+> [docs/REPORTS/PROJECT_STATUS_SUMMARY.md](docs/REPORTS/PROJECT_STATUS_SUMMARY.md),
+> карта документации — [docs/README.md](docs/README.md), правила — [AGENTS.md](AGENTS.md).
+> Ниже до раздела «Mary Studio Web/API» описан **legacy CLI** (`main.py`, `pipeline/`).
+
+
 Пайплайн для производства коротких анимационных эпизодов с двумя персонажами:
 котом Гиннессом и его хозяйкой Марией. Проект сочетает локальные инструменты
 (Ollama + ComfyUI) для сценария и черновиков с облачными сервисами для финального
@@ -223,7 +230,7 @@ Custom nodes (устанавливаются через ComfyUI Manager):
 ## Установка и запуск
 
 ```bash
-cd /Users/vladislavkovalenko/Projects/Mary_Guiness
+cd ~/Projects/Mary_Guiness
 
 python3.13 -m venv .venv
 source .venv/bin/activate
@@ -409,7 +416,7 @@ pytest
 
 ---
 
-## Текущее состояние
+## Текущее состояние (снимок legacy-раздела на 2026-10-28; актуальное — в сводке выше)
 
 - Mary Studio (backend + UI + очередь) — пакеты WP-00…WP-06 выполнены; git инициализирован,
   ветки пакетов не мержатся без отдельного разрешения.

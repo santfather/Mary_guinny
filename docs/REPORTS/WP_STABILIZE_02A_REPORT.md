@@ -1,7 +1,7 @@
 # WP-STABILIZE-02A — Final Test Isolation Hardening
 
 Ветка: `fix/wp-stabilize-02-test-isolation` (от `03ce8d3`, коммит WP-STABILIZE-02).
-Рабочий каталог: `/Users/vladislavkovalenko/Projects/Mary_Guiness`.
+Рабочий каталог: `~/Projects/Mary_Guiness`.
 Дата: 2026-11-05. Статус: выполнен, cleanup/push не выполнялись.
 
 ---
@@ -257,7 +257,7 @@ Production-код, схемы, миграции, artifacts, workers и файл�
 ## 9. Как воспроизвести
 
 ```bash
-cd /Users/vladislavkovalenko/Projects/Mary_Guiness
+cd ~/Projects/Mary_Guiness
 
 # 0. read-only снимок рабочей БД и storage
 backend/.venv/bin/python /tmp/wp_stabilize_02_snapshot.py /tmp/before.json

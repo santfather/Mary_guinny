@@ -58,7 +58,7 @@ strings в отчёт не выводятся. STOP-условий не возн
 
 ## 3. Backup и проверка восстановления
 
-Каталог: `/Users/vladislavkovalenko/.mary-studio/backups/wp-cleanup-01-exec/20261105T154123`
+Каталог: `~/.mary-studio/backups/wp-cleanup-01-exec/20261105T154123`
 (вне `storage/`), создан до первой операции изменения.
 
 | Артефакт backup | Значение |
@@ -160,7 +160,7 @@ $ uv run python -m app.cleanup --quarantine-files --confirm "CLEANUP 7 ARTIFACTS
 | `storage/blobs/.DS_Store` | 14 340 | `32a11028…e3746` | `32a11028…e3746` |
 | `storage/.DS_Store` | 6 148 | `f557d9cd…f375aa` | `f557d9cd…f375aa` |
 
-Карантин: `/Users/vladislavkovalenko/.mary-studio/quarantine/wp-cleanup-01-exec-20261105T154224`
+Карантин: `~/.mary-studio/quarantine/wp-cleanup-01-exec-20261105T154224`
 (вне `storage/`), индекс — `quarantine-index.json` в том же каталоге.
 `storage/.DS_Store` и `storage/blobs/.DS_Store` больше не существуют.
 

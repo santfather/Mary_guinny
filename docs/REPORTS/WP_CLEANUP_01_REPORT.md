@@ -19,7 +19,7 @@
    PostgreSQL 16.14 Homebrew, `data_directory=/opt/homebrew/var/postgresql@16`).
    Признаков другого production-хоста нет.
 3. Создан и **проверен восстановлением** backup:
-   `/Users/vladislavkovalenko/.mary-studio/backups/wp-cleanup-01/20261105T152510`.
+   `~/.mary-studio/backups/wp-cleanup-01/20261105T152510`.
    `pg_dump --format=custom` (509 999 Б, sha256 `6fcb7161…`), изолированное восстановление
    в временную БД дало **побайтово совпадающие 25 из 25 таблиц**; временная БД удалена.
 4. Подтверждён **explicit allowlist из 7 UUID** artifacts: все 7 существуют, все 7 без
@@ -102,7 +102,7 @@ production-хостов в конфигурации нет. **Совпадени
 
 ### 3.1. Расположение и состав
 
-Корень: `/Users/vladislavkovalenko/.mary-studio/backups/wp-cleanup-01/20261105T152510`
+Корень: `~/.mary-studio/backups/wp-cleanup-01/20261105T152510`
 — **вне** `storage/` рабочего проекта.
 
 | Файл | Назначение | Байт | SHA-256 |

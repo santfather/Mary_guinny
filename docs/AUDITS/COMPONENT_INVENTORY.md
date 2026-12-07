@@ -6,7 +6,7 @@
 Статусы по §14 задания: **KEEP** / **KEEP_EXPERIMENTAL** / **DISABLE** / **ARCHIVE** /
 **DELETE_CANDIDATE** / **INVESTIGATE**.
 
-Все пути — относительно `/Users/vladislavkovalenko/Projects/Mary_Guiness`.
+Все пути — относительно `~/Projects/Mary_Guiness`.
 
 ---
 
@@ -42,8 +42,8 @@
 | C-26 | Отчёты WP | `docs/REPORTS/*` (7 файлов) | История приёмок | — | — | — | KEEP (история) |
 | C-27 | Предложения | `docs/PROPOSALS/*` (21 файл) | Планы, аудиты, GNS-документы | — | — | — | KEEP (часть — ARCHIVE-кандидаты) |
 | C-28 | `CLAUDE.md` | `CLAUDE.md` | Описывает чужой проект `github-crawler` | нет | нет | нет | DELETE_CANDIDATE |
-| C-29 | Старые заметки | `AI_Tools_Analysis.md`, `scenario.md`, `docs/new_updates.md` | Черновики вне контракта | нет | нет | нет | ARCHIVE |
-| C-30 | Личный бэклог | `i_will_do_it_later.md` | Идеи человека | нет | нет | нет | KEEP |
+| C-29 | Старые заметки | `AI_Tools_Analysis.md`, `scenario.md`, `docs/archive/new_updates.md` | Черновики вне контракта | нет | нет | нет | ARCHIVE |
+| C-30 | Личный бэклог | `docs/archive/i_will_do_it_later.md` | Идеи человека | нет | нет | нет | KEEP |
 | C-31 | Внешние LLM-видео | `export/LLM-gen/` (93 MP4, 241 MB) | Ролики, сгенерированные вне системы | нет | нет | нет ссылок из БД | ARCHIVE |
 | C-32 | A/B-материалы VOICE-06 | `export/wp_voice_06_ab/` (10 MB) | Доказательства A/B | нет | нет | нет | ARCHIVE (до решения) |
 | C-33 | Runtime ComfyUI | `runtime/ComfyUI/` (2.5 GB, 65 585 файлов) | Внешняя установка ComfyUI | воркер через HTTP | нет | output 149 MB | KEEP локально (не в Git) |

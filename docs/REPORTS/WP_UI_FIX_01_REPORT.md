@@ -53,7 +53,7 @@ video baseline — с учётом рисков §10.
 
 ## 3. Root cause D-01
 
-Две независимые причины в [App.tsx](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/ui/src/App.tsx):
+Две независимые причины в [App.tsx](../../ui/src/App.tsx):
 
 1. **Селектор скрывался по маршруту:**
 
@@ -86,12 +86,12 @@ video baseline — с учётом рисков §10.
 
 | Файл | Тип | Что сделано |
 |---|---|---|
-| [ui/src/projectSelection.ts](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/ui/src/projectSelection.ts) | новый | Чистые функции выбора: `selectProject` (приоритет «проект сущности → сохранённый → по умолчанию»), `preferredProject`, `readStoredProjectId`, `storeProjectId`, `browserStorage`; ключ `mary.projectId`; безопасная работа при недоступном `localStorage` |
-| [ui/src/hooks/useProjectSelection.ts](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/ui/src/hooks/useProjectSelection.ts) | новый | Хук-обвязка: чтение сохранённого id один раз при старте, разрешение `project_id` сущности по прямой ссылке (`api.shot`, `api.seriesRun`, перебор `api.characters` по проектам для персонажа, `libraryApi[kind].get` для локаций/предметов), отмена устаревших ответов (`cancelled`), очистка невалидного сохранённого id |
-| [ui/src/App.tsx](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/ui/src/App.tsx) | изменён | Убран `showProjectPicker`; селектор рендерится на всех маршрутах при `list.length > 1 && active !== null`; `onChange` → `selectProject`; на detail-маршруте смена проекта уводит на список выбранного проекта (`#/shots`, `#/locations`/`#/props`, `#/characters`); удалена локальная заглушка `preferredProject` |
-| [ui/src/components/MouthAnimationPanel.tsx](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/ui/src/components/MouthAnimationPanel.tsx) | изменён | Бейдж `EXPERIMENTAL / LEGACY` и уточняющий текст в шапке панели Talking Preview (§5 задания) |
-| [ui/tests/projectSelection.test.ts](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/ui/tests/projectSelection.test.ts) | новый | 10 тестов навигации: reload, прямая ссылка, невалидный сохранённый id, асинхронная загрузка списка, недоступное хранилище |
-| [ui/package.json](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/ui/package.json) | изменён | Скрипт `test`: `node --test tests/projectSelection.test.ts` |
+| [ui/src/projectSelection.ts](../../ui/src/projectSelection.ts) | новый | Чистые функции выбора: `selectProject` (приоритет «проект сущности → сохранённый → по умолчанию»), `preferredProject`, `readStoredProjectId`, `storeProjectId`, `browserStorage`; ключ `mary.projectId`; безопасная работа при недоступном `localStorage` |
+| [ui/src/hooks/useProjectSelection.ts](../../ui/src/hooks/useProjectSelection.ts) | новый | Хук-обвязка: чтение сохранённого id один раз при старте, разрешение `project_id` сущности по прямой ссылке (`api.shot`, `api.seriesRun`, перебор `api.characters` по проектам для персонажа, `libraryApi[kind].get` для локаций/предметов), отмена устаревших ответов (`cancelled`), очистка невалидного сохранённого id |
+| [ui/src/App.tsx](../../ui/src/App.tsx) | изменён | Убран `showProjectPicker`; селектор рендерится на всех маршрутах при `list.length > 1 && active !== null`; `onChange` → `selectProject`; на detail-маршруте смена проекта уводит на список выбранного проекта (`#/shots`, `#/locations`/`#/props`, `#/characters`); удалена локальная заглушка `preferredProject` |
+| [ui/src/components/MouthAnimationPanel.tsx](../../ui/src/components/MouthAnimationPanel.tsx) | изменён | Бейдж `EXPERIMENTAL / LEGACY` и уточняющий текст в шапке панели Talking Preview (§5 задания) |
+| [ui/tests/projectSelection.test.ts](../../ui/tests/projectSelection.test.ts) | новый | 10 тестов навигации: reload, прямая ссылка, невалидный сохранённый id, асинхронная загрузка списка, недоступное хранилище |
+| [ui/package.json](../../ui/package.json) | изменён | Скрипт `test`: `node --test tests/projectSelection.test.ts` |
 | `docs/REPORTS/WP_UI_FIX_01_REPORT.md` | новый | Настоящий отчёт |
 
 Backend, БД, миграции, API-контракты, `artifacts`-структура, `pipeline/`, `worker/` не менялись.
@@ -134,7 +134,7 @@ Backend, БД, миграции, API-контракты, `artifacts`-струк�
 | PostgreSQL / Ollama / ComfyUI / worker | — | не затрагивались | без изменений |
 
 Проверка принадлежности: устаревший uvicorn работал из того же каталога
-`/Users/vladislavkovalenko/Projects/Mary_Guiness/backend` и того же проекта — другая рабочая
+`~/Projects/Mary_Guiness/backend` и того же проекта — другая рабочая
 сессия не затронута. `runtime/pids` пуст, поэтому `./mary.sh status` показывал
 `RUNNING (external)`; процессы запущены не через `mary.sh`.
 

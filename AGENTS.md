@@ -99,6 +99,9 @@
 
 ## 8. Текущее состояние (на 2026-11-04)
 
+> **Внимание:** этот раздел — исторический журнал на 2026-11-04 и дальше не ведётся.
+> Актуальное состояние: `docs/REPORTS/PROJECT_STATUS_SUMMARY.md`; карта документов: `docs/README.md`.
+
 - WP-00 выполнен: `docs/ARCHITECTURE.md`, `docs/DECISIONS.md`, `docs/ENV-AUDIT.md`, `AGENTS.md`.
 - WP-00B выполнен: git инициализирован, ветка `main`, remote `git@github.com:santfather/Mary_guinny.git`.
 - WP-00C выполнен: 15 passed.

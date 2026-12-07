@@ -1,6 +1,6 @@
 # WP-MARY-STUDIO-FULL-AUDIT-04 — Comprehensive Project Audit
 
-> Проект: **Mary Studio**. Репозиторий: `/Users/vladislavkovalenko/Projects/Mary_Guiness`.
+> Проект: **Mary Studio**. Репозиторий: `~/Projects/Mary_Guiness`.
 > Дата: **2026-11-09**. Ветка: `fix/wp-stabilize-02-test-isolation`, HEAD: `c7acd02`.
 > Режим: **FULL READ-ONLY AUDIT + SAFE TESTS + ARCHITECTURE REVIEW**.
 > GPU/inference/render не запускались; production DB/storage не изменялись; миграции,

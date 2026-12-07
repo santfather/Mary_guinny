@@ -114,7 +114,7 @@ Severity: **HIGH** (может испортить данные/работу), **
 ### R-10 Хардкод чужого пути в legacy-коде
 
 - **Факт:** `pipeline/comfyui/generator.py:121` —
-  `Path("/Users/vladislavkovalenko/Projects/RETRO_LINUX_TERMINAL_GAME/ComfyUI")`.
+  `Path("~/Projects/RETRO_LINUX_TERMINAL_GAME/ComfyUI")`.
 - **Почему риск:** запуск legacy `main.py` на другой машине сломается; вводит в
   заблуждение при чтении кода.
 - **Что нужно:** ARCHIVE/INVESTIGATE, не править в аудите.

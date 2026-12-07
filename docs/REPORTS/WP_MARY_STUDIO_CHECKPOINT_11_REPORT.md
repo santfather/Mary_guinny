@@ -96,7 +96,7 @@ production.**
 Existing vault found and used (no new vault):
 
 ```text
-/Users/vladislavkovalenko/Projects/My_Projects
+~/Projects/My_Projects
 ```
 
 The vault is outside the Git repository; these Obsidian files were not added to
@@ -126,7 +126,7 @@ Created:
   (attach result to project, expanded workflows, preset management).
 
 Report link used in vault:
-`file:///Users/vladislavkovalenko/Projects/Mary_Guiness/docs/REPORTS/WP_MARY_STUDIO_STAGE_6F_REPORT.md`
+`file://~/Projects/Mary_Guiness/docs/REPORTS/WP_MARY_STUDIO_STAGE_6F_REPORT.md`
 
 ## 4. Architecture/roadmap recorded
 

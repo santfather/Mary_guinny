@@ -40,14 +40,14 @@ Commit: `566cc3e5c75de68d105aa36ada6c279761dc1f64`
 
 | Параметр | Значение |
 |---|---|
-| Абсолютный путь | `/Users/vladislavkovalenko/Projects/Mary_Guiness` |
+| Абсолютный путь | `~/Projects/Mary_Guiness` |
 | Ветка | `wp-m0-maestro-audit` (до WP) |
 | HEAD | `e3c391bb44585551f41a079857ee5435833735e4` — `feat: complete WP-M1–M8 and WP-THERMAL-02` |
 | Remote | `git@github.com:santfather/Mary_guinny.git` |
 | Upstream | `origin/wp-m0-maestro-audit` |
 | `git status --porcelain=v1 -uall` | 82 строки: **31 modified + 51 untracked**, 0 deleted, 0 renamed |
 | Stash | отсутствует |
-| Worktree | один (`/Users/vladislavkovalenko/Projects/Mary_Guiness`) |
+| Worktree | один (`~/Projects/Mary_Guiness`) |
 | Незавершённый merge/rebase/cherry-pick | нет (`MERGE_HEAD`, `rebase-*`, `CHERRY_PICK_HEAD` отсутствуют) |
 | Alembic head в файлах | `0011_mouth_calibrations` (untracked), 0001–0010 tracked |
 | Alembic в БД | `0011_mouth_calibrations` |
@@ -117,7 +117,7 @@ Job `852adc5d-5a56-415b-8d3f-0fa6077c9653` — все существенные �
 
 | Параметр | Значение |
 |---|---|
-| Каталог | `/Users/vladislavkovalenko/.mary-studio/backups/wp-stabilize-01/20261105T134650` |
+| Каталог | `~/.mary-studio/backups/wp-stabilize-01/20261105T134650` |
 | Права | каталог `0700`, дамп `0600`, `secrets/env.root` `0600` |
 | Размер | 196 MB, 199 файлов |
 | Git | каталог вне репозитория; в commit не попал |

@@ -2,7 +2,7 @@
 
 **WP-AUDIT-01: Full Project Audit, Consolidation & Safe Cleanup Plan**
 
-Дата: **2026-11-05**. Рабочий каталог: `/Users/vladislavkovalenko/Projects/Mary_Guiness`.
+Дата: **2026-11-05**. Рабочий каталог: `~/Projects/Mary_Guiness`.
 Режим: **READ-ONLY**. Не добавлено ни одной функции, не изменён ни один файл кода или
 существующий документ, не выполнено ни одной миграции, не изменена ни одна строка БД,
 не запущена и не отменена ни одна job, ни один asset не утверждён/отклонён, коммитов нет.
@@ -56,7 +56,7 @@
    `~/.cache/huggingface` 65 GB.
 10. **Документация в целом актуальна, но есть мусор:** `CLAUDE.md` описывает чужой
     проект `github-crawler`; `docs/VIDEO-ORCHESTRATOR.md` отсутствует; три черновика
-    (`AI_Tools_Analysis.md`, `scenario.md`, `docs/new_updates.md`) вне контракта.
+    (`AI_Tools_Analysis.md`, `scenario.md`, `docs/archive/new_updates.md`) вне контракта.
 11. **Ничего не удалено и не изменено.** Все действия вынесены в план из трёх этапов и
     требуют отдельного разрешения.
 
@@ -517,8 +517,8 @@ sha256 шаблона.
 | `docs/PROPOSALS/*` (21) | смесь живых планов и исторических аудитов, нет индекса |
 | `docs/REPORTS/*` (7) | история приёмок, актуальна |
 | `CLAUDE.md` | **чужой проект** (`github-crawler`) |
-| `AI_Tools_Analysis.md`, `scenario.md`, `docs/new_updates.md` | черновики вне контракта |
-| `i_will_do_it_later.md` | личный бэклог, оставить |
+| `AI_Tools_Analysis.md`, `scenario.md`, `docs/archive/new_updates.md` | черновики вне контракта |
+| `docs/archive/i_will_do_it_later.md` | личный бэклог, оставить |
 
 **Предлагаемая компактная структура (не создавалась):**
 
@@ -530,7 +530,7 @@ docs/
   OPEN_QUESTIONS.md
   REPORTS/               # отчёты WP (история)
   PROPOSALS/             # только актуальные предложения
-  ARCHIVE/               # AI_Tools_Analysis.md, scenario.md, new_updates.md
+  ARCHIVE/               # AI_Tools_Analysis.md, scenario.md, docs/archive/new_updates.md
   AUDITS/                # эти 7 документов
 ```
 
@@ -545,7 +545,7 @@ docs/
 | **KEEP** | API/ядро backend, миграции, blob storage, импорт legacy/series, композиции, scene plans, очередь job, LTX-воркер, thermal, presets, series, экспорт/assembly, production plan, shot audio, `mary.sh`, UI, базовые документы, отчёты WP |
 | **KEEP_EXPERIMENTAL** | mouth animation (`pillow_mouth_v2`/`mvp`), viseme frame blend, Rhubarb adapter |
 | **DISABLE** | lip sync (adapter + UI + 4 теста) |
-| **ARCHIVE** | legacy `pipeline/stages/*`, `main.py`, `pipeline/comfyui/{generator,scene_draft,workflows}.py`, `export/LLM-gen`, `export/wp_voice_06_ab` (после A/B), `AI_Tools_Analysis.md`, `scenario.md`, `docs/new_updates.md`, `requirements.txt` |
+| **ARCHIVE** | legacy `pipeline/stages/*`, `main.py`, `pipeline/comfyui/{generator,scene_draft,workflows}.py`, `export/LLM-gen`, `export/wp_voice_06_ab` (после A/B), `AI_Tools_Analysis.md`, `scenario.md`, `docs/archive/new_updates.md`, `requirements.txt` |
 | **DELETE_CANDIDATE** | `storage/blobs/.DS_Store`, orphan WAV, `comfyui-input/`, `exports/`, `CLAUDE.md`, `worker_lease_seconds`, 5 мёртвых методов клиента, `ui/dist` + кэши |
 | **INVESTIGATE** | 198 artifacts без файлов, `pipeline/comfyui/generator.py:121` (чужой путь), `MARY_DISABLE_NOTIFY` вне `Settings`, stale `workers.status`, Whisper в HF-кэше |
 

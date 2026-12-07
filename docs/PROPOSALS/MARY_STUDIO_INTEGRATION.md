@@ -212,7 +212,7 @@ pipeline ->  не импортирует backend и worker
 ## 4. Границы Mary_Guiness и Video Orchestrator
 
 **[ФАКТ]** `VIDEO-ORCHESTRATOR.md` v1.3 находится вне репозитория:
-`/Users/vladislavkovalenko/Projects/My_Projects/VIDEO-ORCHESTRATOR.md`.
+`~/Projects/My_Projects/VIDEO-ORCHESTRATOR.md`.
 
 **[ПРЕДЛОЖЕНИЕ]** Разделение ответственности:
 

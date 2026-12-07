@@ -22,7 +22,7 @@
 
 Локальный репозиторий:
 
-`/Users/vladislavkovalenko/Projects/Mary_Guiness`
+`~/Projects/Mary_Guiness`
 
 GitHub:
 
@@ -275,7 +275,7 @@ LLM должна формировать структурированный пл�
 
 Основной локальный портрет:
 
-`/Users/vladislavkovalenko/Projects/Mary_Guiness/docs/cats/Chocolate Burmese Cat Portrait.png`
+`~/Projects/Mary_Guiness/docs/cats/Chocolate Burmese Cat Portrait.png`
 
 Проверять наличие файла. Не подменять его автоматически.
 

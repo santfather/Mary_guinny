@@ -1,8 +1,8 @@
 # Отчёт миграции legacy-файлов
 
 - Режим: `apply`
-- Legacy root: `/Users/vladislavkovalenko/Projects/Mary_Guiness`
-- Storage root: `/Users/vladislavkovalenko/Projects/Mary_Guiness/storage`
+- Legacy root: `~/Projects/Mary_Guiness`
+- Storage root: `~/Projects/Mary_Guiness/storage`
 - Проект: `Mary Studio`
 - Начало (UTC): 2026-10-26 14:57:54
 - Окончание (UTC): 2026-10-26 14:57:54

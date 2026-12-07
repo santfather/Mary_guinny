@@ -64,7 +64,7 @@
 | 2.4 | Удалить 5 неиспользуемых методов клиента | `ui/src/api/client.ts:451,502,515,607,648` | `npm run build` + `tsc --noEmit` | revert |
 | 2.5 | Удалить неиспользуемое поле `worker_lease_seconds` | `backend/app/config.py:53` | `pytest -q` (298) | revert |
 | 2.6 | Решение по lip sync: **DI-01** (оставить, но убрать UI-панель) **или** удаление `CC-07` | `backend/app/lipsync.py`, `api/lipsync.py`, `tests/test_lipsync.py`, `ShotDetailPage.tsx` | `pytest` 298 → 294 при удалении | revert |
-| 2.7 | Перенести черновики в `docs/ARCHIVE/` | `AI_Tools_Analysis.md`, `scenario.md`, `docs/new_updates.md` | ссылок из кода нет | `git mv` обратно |
+| 2.7 | Перенести черновики в `docs/ARCHIVE/` | `AI_Tools_Analysis.md`, `scenario.md`, `docs/archive/new_updates.md` | ссылок из кода нет | `git mv` обратно |
 | 2.8 | Уточнить статусы: `workers` со stale `active` — только отчёт, без правки БД | — | — | — |
 | 2.9 | Актуализировать `AGENTS.md` §8 и `docs/ROADMAP_MARY_STUDIO.md` по итогам аудита | 2 файла | ревью человеком | revert |
 | 2.10 | Legacy `pipeline/` пометить в README/доке как архив (без перемещения живых модулей) | `pipeline/__init__.py` docstring | `pytest tests/test_ltx_adapter.py` | revert |

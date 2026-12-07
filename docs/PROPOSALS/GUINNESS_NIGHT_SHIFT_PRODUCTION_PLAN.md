@@ -7,10 +7,10 @@
 > Задание: WP-QUALITY-05, раздел 13 — «только preflight».
 >
 > Документы пакета:
-> [REFERENCES](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/docs/PROPOSALS/GUINNESS_NIGHT_SHIFT_REFERENCES.md) ·
-> [AUDIO_PLAN](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/docs/PROPOSALS/GUINNESS_NIGHT_SHIFT_AUDIO_PLAN.md) ·
-> [RENDER_CONFIG](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/docs/PROPOSALS/GUINNESS_NIGHT_SHIFT_RENDER_CONFIG.md) ·
-> [ACCEPTANCE](file:///Users/vladislavkovalenko/Projects/Mary_Guiness/docs/PROPOSALS/GUINNESS_NIGHT_SHIFT_ACCEPTANCE.md)
+> [REFERENCES](GUINNESS_NIGHT_SHIFT_REFERENCES.md) ·
+> [AUDIO_PLAN](GUINNESS_NIGHT_SHIFT_AUDIO_PLAN.md) ·
+> [RENDER_CONFIG](GUINNESS_NIGHT_SHIFT_RENDER_CONFIG.md) ·
+> [ACCEPTANCE](GUINNESS_NIGHT_SHIFT_ACCEPTANCE.md)
 
 ---
 
