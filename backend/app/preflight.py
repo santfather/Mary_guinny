@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.config import REPO_ROOT, Settings
 from app.db import build_engine
-from app.models import Episode, Project, PromptRevision, ReferenceAsset, Shot
+from app.models import Episode, Project, PromptRevision, ReferenceAsset, RenderAttempt, Shot
 from app.models import Scene as SceneRow
 from app.series_import import asset_names
 from app.series_manifest import (
@@ -37,6 +37,7 @@ TARGET_RESOLUTIONS: dict[str, tuple[int, int]] = {
     "9:16": (1080, 1920),
     "16:9": (1920, 1080),
     "1:1": (1080, 1080),
+    "4:3": (1024, 768),
 }
 # Статические границы LTX2MLXGenerate: (min, max, step).
 NODE_LIMITS: dict[str, tuple[int, int, int]] = {
@@ -119,6 +120,42 @@ def _find_scene(
     if episode is not None:
         statement = statement.where(SceneRow.episode_id == episode.id)
     return session.scalar(statement.order_by(SceneRow.sequence_no))
+
+
+def _confirmed_render(
+    session: Session,
+    shots: list[Shot],
+    *,
+    width: int,
+    height: int,
+    frames: int,
+    fps: float,
+) -> RenderAttempt | None:
+    """Завершённая полная попытка, нативные параметры которой совпали с целевыми."""
+
+    if not shots:
+        return None
+    expected = (width, height, frames, fps)
+    for attempt in session.scalars(
+        select(RenderAttempt)
+        .where(
+            RenderAttempt.shot_id.in_([shot.id for shot in shots]),
+            RenderAttempt.status == "completed",
+        )
+        .order_by(RenderAttempt.created_at.desc())
+    ):
+        parameters = attempt.parameters or {}
+        if parameters.get("preview"):
+            continue
+        actual = (
+            parameters.get("width"),
+            parameters.get("height"),
+            parameters.get("num_frames"),
+            parameters.get("frame_rate"),
+        )
+        if actual == expected:
+            return attempt
+    return None
 
 
 def _resolve_references(
@@ -422,14 +459,32 @@ def run_preflight(
     if problems:
         report.add("video_params", FAIL, "; ".join(problems))
     else:
-        report.add(
-            "video_params",
-            WARN,
+        geometry = (
             f"{width}x{height}, {frames} кадров @ {effective_fps} fps "
             f"({frames / effective_fps:.2f} с) укладываются в границы ноды "
-            f"({limits['height'][1]}p, {limits['num_frames'][1]} кадров), "
-            "но реальная совместимость не подтверждена рендером",
+            f"({limits['height'][1]}p, {limits['num_frames'][1]} кадров)"
         )
+        confirmed = _confirmed_render(
+            session,
+            shots,
+            width=width,
+            height=height,
+            frames=frames,
+            fps=effective_fps,
+        )
+        if confirmed is not None:
+            report.add(
+                "video_params",
+                OK,
+                f"{geometry}; совместимость подтверждена реальным рендером "
+                f"(attempt {confirmed.id})",
+            )
+        else:
+            report.add(
+                "video_params",
+                WARN,
+                f"{geometry}, но реальная совместимость не подтверждена рендером",
+            )
     if object_info is None:
         report.warnings.append(
             "object_info ComfyUI не запрошен: границы взяты из статических констант"
@@ -449,12 +504,16 @@ def run_preflight(
         )
 
     duplicates = len({item.output_name_prefix for item in manifest.shots}) != expected
+    keys = ", ".join(item.output_name_prefix for item in manifest.shots[:3])
+    if expected > 3:
+        keys += ", …"
     report.add(
         "outputs",
         FAIL if duplicates else OK,
-        "префиксы вывода уникальны: nlb/<NLB_XX>/<attempt_id>"
-        if not duplicates
-        else "обнаружены повторяющиеся output_name_prefix",
+        "обнаружены повторяющиеся output_name_prefix"
+        if duplicates
+        else f"префиксы вывода уникальны: nlb/<shot_key>/<attempt_id>, "
+        f"ключи шотов {keys}",
     )
 
     return report

@@ -3,11 +3,16 @@
 Эндпоинта для prompt_revisions нет, поэтому новая ревизия создаётся этим CLI.
 Ничего, кроме `prompt_revisions`, не меняется: шоты, референсы, артефакты и
 попытки остаются прежними. Прошлые ревизии не перезаписываются (S10).
+
+`--prompts-file JSON` подменяет встроенные тексты NLB на произвольные
+`{sequence_no: prompt}` — так же создаётся ревизия для других проектов.
 """
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 
 import argparse
 from sqlalchemy import select
@@ -53,6 +58,7 @@ class PromptChange:
     sequence_no: int
     before_version: int | None
     after_version: int
+    label: str = ""
 
 
 def set_shot_prompts(
@@ -103,12 +109,14 @@ def set_shot_prompts(
             .order_by(PromptRevision.version.desc())
             .limit(1)
         )
+        parameters = (latest.parameters_json or {}) if latest is not None else {}
+        shot_key = parameters.get("shot_key")
+        if isinstance(shot_key, str) and shot_key:
+            label = shot_key
         if latest is not None and latest.prompt == prompt:
             skipped.append(f"{label}: already motion v{latest.version}")
             continue
 
-        parameters = (latest.parameters_json or {}) if latest is not None else {}
-        shot_key = parameters.get("shot_key")
         version = (latest.version + 1) if latest is not None else 1
         revision = PromptRevision(
             shot_id=shot.id,
@@ -127,6 +135,7 @@ def set_shot_prompts(
                 sequence_no=sequence_no,
                 before_version=latest.version if latest is not None else None,
                 after_version=version,
+                label=label,
             )
         )
 
@@ -135,6 +144,29 @@ def set_shot_prompts(
     else:
         session.rollback()
     return changes, skipped
+
+
+def _load_prompts(path: Path) -> dict[int, str]:
+    """JSON `{sequence_no: prompt}` → словарь с целочисленными ключами."""
+
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ValueError(f"prompts file: {error}") from error
+    except json.JSONDecodeError as error:
+        raise ValueError(f"prompts file is not valid JSON: {error}") from error
+    if not isinstance(raw, dict):
+        raise ValueError("prompts file must be a JSON object {sequence_no: prompt}")
+    prompts: dict[int, str] = {}
+    for key, value in raw.items():
+        try:
+            sequence_no = int(key)
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"prompts file: invalid sequence_no {key!r}") from error
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError(f"prompts file: prompt for {sequence_no} must be a string")
+        prompts[sequence_no] = value
+    return prompts
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -146,7 +178,21 @@ def main(argv: list[str] | None = None) -> int:
     mode.add_argument("--apply", action="store_true")
     parser.add_argument("--project-title", default=DEFAULT_PROJECT_TITLE)
     parser.add_argument("--scene-title", default=DEFAULT_SCENE_TITLE)
+    parser.add_argument(
+        "--prompts-file",
+        type=Path,
+        help='JSON {"sequence_no": "prompt"}; по умолчанию — встроенные тексты NLB',
+    )
     args = parser.parse_args(argv)
+
+    if args.prompts_file is None:
+        prompts = PROMPTS
+    else:
+        try:
+            prompts = _load_prompts(args.prompts_file)
+        except ValueError as error:
+            print(f"error: {error}")
+            return 1
 
     engine = build_engine(Settings())
     try:
@@ -156,7 +202,7 @@ def main(argv: list[str] | None = None) -> int:
                     session,
                     args.project_title,
                     args.scene_title,
-                    PROMPTS,
+                    prompts,
                     apply=args.apply,
                 )
             except LookupError as error:
@@ -168,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"mode={'apply' if args.apply else 'dry-run'} changes={len(changes)}")
     for change in changes:
         print(
-            f"NLB-{change.sequence_no:02d}: motion v{change.before_version}"
+            f"{change.label}: motion v{change.before_version}"
             f" -> v{change.after_version}"
         )
     for reason in skipped:
