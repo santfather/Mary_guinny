@@ -450,3 +450,11 @@ pytest
 - Stage 3: lifecycle проектов/персонажей/шотов/промптов, очередь job, export
   24/30/source FPS, CPU E2E; continuation feasibility —
   `docs/REPORTS/WP_MARY_STUDIO_STAGE_3_CONTINUATION_FEASIBILITY.md`.
+
+## Лицензия
+
+Код этого репозитория распространяется под лицензией MIT — см. [LICENSE](LICENSE).
+
+Веса моделей и сторонние компоненты (ComfyUI, LTX-2.3 и его MLX-сборки, custom nodes,
+ffmpeg, Rhubarb, модели Ollama и т. п.) в MIT не входят и используются на условиях их
+собственных лицензий.
