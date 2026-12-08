@@ -9,6 +9,7 @@ import { errorMessage } from "../errorMessage";
 import { Button } from "../ui/Button";
 import { useToast } from "../ui/Toast";
 import { frameDuration, validateTrim } from "../trim";
+import { AudioSections } from "../ui/AudioSections";
 
 interface Candidate {
   shotId: string;
@@ -279,22 +280,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
                 })}
               </div>
             </div>
-            {timeline.state.status === "ready" && (
-              <div className="export-audio-track" aria-label="Аудиодорожка проекта">
-                <span className="export-audio-track__label">ЗВУК</span>
-                <div className="export-audio-track__sections">
-                  {timeline.state.data.sections.map((section, sectionIndex) => (
-                    <span
-                      key={`${section.start_s}-${sectionIndex}`}
-                      className={`export-audio-section export-audio-section--${section.energy_tier}`}
-                      style={{ flexGrow: Math.max(0.1, section.end_s - section.start_s) }}
-                      title={`${section.start_s.toFixed(1)}–${section.end_s.toFixed(1)} s · ${section.energy_tier}`}
-                    />
-                  ))}
-                </div>
-                <small>{timeline.state.data.bpm === null ? "BPM —" : `${timeline.state.data.bpm.toFixed(0)} BPM`}</small>
-              </div>
-            )}
+            {timeline.state.status === "ready" && <AudioSections timeline={timeline.state.data} />}
             <div className="export-trims">
               {data.filter((item) => selected.includes(item.shotId)).map((item) => {
                 const trim = trims[item.shotId] ?? { start: 0, end: item.durationS ?? 0 };

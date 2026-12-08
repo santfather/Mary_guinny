@@ -7,6 +7,7 @@ import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
 import { Button } from "../ui/Button";
+import { AudioSections } from "../ui/AudioSections";
 
 const SOURCE_LABELS: Record<string, string> = {
   llm: "LLM",
@@ -35,27 +36,6 @@ function WarningList({ warnings }: { warnings: PlanWarning[] }) {
   );
 }
 
-function TimelineBar({ timeline }: { timeline: Timeline }) {
-  const scale = timeline.duration_s > 0 ? timeline.duration_s : 1;
-  return (
-    <div className="timeline" role="img" aria-label="Энергетические секции песни">
-      {timeline.sections.map((section, index) => {
-        const width = ((section.end_s - section.start_s) / scale) * 100;
-        return (
-          <div
-            key={`${section.start_s}-${index}`}
-            className={`timeline__section timeline__section--${section.energy_tier}`}
-            style={{ width: `${width}%` }}
-            title={`${clock(section.start_s)}–${clock(section.end_s)} · ${section.energy_tier}`}
-          >
-            <span>{clock(section.start_s)}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 function PlanBody({ plan }: { plan: ProductionPlan }) {
   return (
     <div className="plan">
@@ -79,23 +59,16 @@ function PlanBody({ plan }: { plan: ProductionPlan }) {
             </span>
           </header>
           {scene.intent !== "" && <p className="muted">{scene.intent}</p>}
-          <ul className="list">
+          <div className="plan-shot-grid">
             {scene.shots.map((shot) => (
-              <li key={shot.order} className="list__item">
-                <div className="list__main">
-                  <span>
-                    <strong>Шот {shot.order}</strong>{" "}
-                    <span className="muted">
-                      {clock(shot.start_s)}–{clock(shot.end_s)} · {shot.framing} /{" "}
-                      {shot.camera_movement}
-                    </span>
-                  </span>
-                  <span>{shot.action === "" ? <span className="muted">действие не задано</span> : shot.action}</span>
-                  <span className="mono muted">{shot.prompt}</span>
-                </div>
-              </li>
+              <article key={shot.order} className="plan-shot-card">
+                <div className="list__meta"><strong>Шот {shot.order}</strong><span className="metric-chip">{clock(shot.start_s)}–{clock(shot.end_s)}</span></div>
+                <span className="muted">{shot.framing} / {shot.camera_movement}</span>
+                <p>{shot.action === "" ? "действие не задано" : shot.action}</p>
+                <details><summary>Промпт</summary><span className="mono muted">{shot.prompt}</span></details>
+              </article>
             ))}
-          </ul>
+          </div>
         </article>
       ))}
       {plan.plan.notes.length > 0 && (
@@ -220,6 +193,8 @@ export function PlanPage({ projectId }: { projectId: string }) {
         </div>
       </header>
 
+      <div className="plan-layout">
+        <div className="plan-main">
       <section className="panel">
         <h2>Песня</h2>
         {audio === null ? (
@@ -264,7 +239,7 @@ export function PlanPage({ projectId }: { projectId: string }) {
                 <strong>{timeline.sections.length}</strong>
               </span>
             </div>
-            <TimelineBar timeline={timeline} />
+            <AudioSections timeline={timeline} showBeats />
             <WarningList warnings={timeline.warnings} />
           </>
         )}
@@ -328,7 +303,7 @@ export function PlanPage({ projectId }: { projectId: string }) {
         )}
       </section>
 
-      <section className="panel">
+      <aside className="panel plan-side">
         <h2>Ревизии</h2>
         {revisions.length === 0 ? (
           <p className="muted">Пока ничего не сгенерировано.</p>
@@ -348,7 +323,9 @@ export function PlanPage({ projectId }: { projectId: string }) {
             ))}
           </div>
         )}
-      </section>
+      </aside>
+        </div>
+      </div>
     </section>
   );
 }
