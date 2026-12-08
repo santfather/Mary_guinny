@@ -13,6 +13,7 @@ import { JobProgress } from "../components/JobProgress";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
+import { useRenderAgent } from "../shell/useRenderAgent";
 import { errorMessage } from "../errorMessage";
 import { Button } from "../ui/Button";
 
@@ -21,7 +22,7 @@ type SeedMode = "random" | "fixed";
 export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
   const presets = useAsync(() => api.presets(), []);
   const history = useAsync(() => api.quickGenerations(30), []);
-  const agent = useAsync(() => api.renderAgentStatus(), []);
+  const agent = useRenderAgent();
 
   const [prompt, setPrompt] = useState("");
   const [preset, setPreset] = useState<"safe" | "wide" | "legacy_512">("safe");
@@ -70,9 +71,9 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
   );
 
   const warning =
-    agent.state.status === "ready" && agent.state.data.worker_online
-      ? admissionWarning(agent.state.data)
-      : agent.state.status === "ready"
+    agent.data !== null && agent.data.worker_online
+      ? admissionWarning(agent.data)
+      : agent.data !== null
         ? "Worker не в сети: job останется в очереди до запуска воркера."
         : null;
 
@@ -192,7 +193,6 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
       setNotice(`Quick Generate поставлен в очередь: job ${created.job_id.slice(0, 8)}`);
       setRepeatSource(null);
       history.reload();
-      agent.reload();
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -204,7 +204,7 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
   const current = jobId === null ? null : historyItems.find((item) => item.job_id === jobId) ?? null;
 
   return (
-    <section className="page">
+    <section className="page quick-page">
       <header className="page__head">
         <div>
           <h1>Быстрая генерация</h1>
@@ -379,7 +379,6 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
           jobId={jobId}
           onSettled={() => {
             history.reload();
-            agent.reload();
           }}
         />
       )}
@@ -405,7 +404,6 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
             type="button"
             onClick={() => {
               history.reload();
-              agent.reload();
             }}
           >
             Обновить

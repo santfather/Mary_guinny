@@ -1,58 +1,6 @@
 /* R0 visual layer: repaint existing screens without changing layout/contracts. */
 
 /* shell */
-.topbar {
-  flex-wrap: wrap;
-  gap: var(--s-3) var(--s-5);
-  padding: var(--s-3) clamp(16px, 3vw, 32px);
-  background: var(--c-surface-1);
-  border-bottom: 1px solid var(--c-line);
-  box-shadow: var(--sh-1);
-}
-
-.brand {
-  align-items: center;
-  gap: var(--s-2);
-}
-
-.brand__tag {
-  color: var(--c-text-3);
-}
-
-.nav {
-  flex: 1 1 640px;
-  flex-wrap: wrap;
-  gap: var(--s-1);
-  min-width: 0;
-}
-
-.nav__link {
-  position: relative;
-  padding: 7px 11px;
-  border: 1px solid transparent;
-  border-radius: var(--r-sm);
-  color: var(--c-text-2);
-  font-size: 13px;
-  line-height: 18px;
-  transition:
-    background var(--t-fast) var(--ease-out),
-    border-color var(--t-fast) var(--ease-out),
-    color var(--t-fast) var(--ease-out);
-}
-
-.nav__link:hover {
-  background: var(--c-surface-3);
-  border-color: var(--c-line);
-  color: var(--c-text);
-}
-
-.nav__link--active,
-.nav__link--active:hover {
-  background: var(--c-surface-3);
-  border-color: var(--c-line-strong);
-  color: var(--c-text);
-  box-shadow: inset 3px 0 0 var(--c-accent);
-}
 
 .field--inline {
   margin-left: auto;
@@ -409,21 +357,6 @@
 
 /* small-screen shell: no broken pill row */
 @media (max-width: 1200px) {
-  .topbar {
-    align-items: flex-start;
-  }
-
-  .nav {
-    order: 3;
-    flex-basis: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
-    padding-bottom: 2px;
-  }
-
-  .nav__link {
-    flex: 0 0 auto;
-  }
 }
 
 @media (max-width: 720px) {

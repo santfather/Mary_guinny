@@ -58,65 +58,6 @@ p {
   font-size: 12px;
 }
 
-.app {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 14px 28px;
-  background: var(--c-surface-1);
-  border-bottom: 1px solid var(--border);
-}
-
-.brand {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
-
-.brand__name {
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
-
-.brand__tag {
-  color: var(--muted);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-}
-
-.nav {
-  display: flex;
-  gap: 6px;
-}
-
-.nav__link {
-  padding: 6px 12px;
-  border-radius: 999px;
-  color: var(--muted);
-  font-weight: 500;
-}
-
-.nav__link:hover {
-  background: var(--panel-2);
-  color: var(--text);
-}
-
-.nav__link--active,
-.nav__link--active:hover {
-  background: var(--accent);
-  color: var(--c-bg);
-}
-
 .main {
   width: 100%;
   max-width: 1180px;
@@ -484,30 +425,6 @@ p {
   line-height: 1.45;
 }
 
-.compare {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 14px;
-}
-
-.compare__item {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px;
-  background: var(--panel-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-
-.compare__video {
-  width: 100%;
-  max-height: 420px;
-  background: var(--c-black);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-}
-
 .pager {
   display: flex;
   align-items: center;
@@ -585,17 +502,6 @@ p {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 12px;
-}
-
-.lightbox__close {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  font-size: 20px;
-  line-height: 1;
 }
 
 .lightbox__image {
@@ -1215,11 +1121,6 @@ h3 {
 }
 
 @media (max-width: 720px) {
-  .topbar {
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 12px 16px;
-  }
 
   .field--inline {
     margin-left: 0;

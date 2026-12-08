@@ -1,6 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import type { RenderAgentStatus } from "../api/types";
+import { api } from "../api/client";
+
+import type { JobDetail, RenderAgentStatus, ShotDetail } from "../api/types";
 import { Icon } from "../ui/icons";
 
 function memoryLabel(mb: number | null | undefined): string {
@@ -14,6 +16,8 @@ export function RenderDock({ data, error, onOpenMenu }: {
   onOpenMenu: () => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [job, setJob] = useState<JobDetail | null>(null);
+  const [shot, setShot] = useState<ShotDetail | null>(null);
   const online = data?.worker_online === true && !data.stale;
   const rendering = data?.rendering === true;
   const queue = data?.queue;
@@ -21,6 +25,21 @@ export function RenderDock({ data, error, onOpenMenu }: {
   const state = error !== null ? "offline" : rendering ? "rendering" : online ? "online" : "offline";
   const thermal = data?.thermal.state ?? "unknown";
   const memory = data?.memory;
+
+  useEffect(() => {
+    const jobId = data?.current_job_id;
+    if (jobId === null || jobId === undefined) { setJob(null); setShot(null); return; }
+    let active = true;
+    api.job(jobId).then(async (next) => {
+      if (!active) return;
+      setJob(next);
+      if (next.shot_id !== null) {
+        const detail = await api.shot(next.shot_id).catch(() => null);
+        if (active) setShot(detail);
+      }
+    }, () => { if (active) setJob(null); });
+    return () => { active = false; };
+  }, [data?.current_job_id]);
 
   return (
     <section className={`ms-dock ${open ? "is-open" : ""}`} aria-label="Пульт рендера">
@@ -32,7 +51,11 @@ export function RenderDock({ data, error, onOpenMenu }: {
       </div>
       <div className="ms-dock__task">
         {rendering && data?.current_job_id !== null && data?.current_job_id !== undefined ? (
-          <a href="#/jobs">задача {data.current_job_id.slice(0, 8)} · прогресс в очереди</a>
+          shot !== null ? (
+            <a href={`#/shots/${shot.id}`}>Шот {shot.sequence_no} · {job?.last_event?.stage ?? "в работе"}{job?.last_event?.progress != null ? ` ${Math.round(job.last_event.progress * 100)}%` : ""}</a>
+          ) : (
+            <a href="#/jobs">задача {data.current_job_id.slice(0, 8)} · прогресс в очереди</a>
+          )
         ) : pending > 0 ? (
           <a href="#/jobs">в очереди: {pending}</a>
         ) : (

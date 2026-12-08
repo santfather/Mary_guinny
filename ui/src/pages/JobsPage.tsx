@@ -11,6 +11,7 @@ import { Button } from "../ui/Button";
 export function JobsPage({ projectId }: { projectId: string }) {
   const [jobs, setJobs] = useState<JobSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [statusFilter, setStatusFilter] = useState("");
   const requestId = useRef(0);
 
   const load = useCallback(async () => {
@@ -66,9 +67,35 @@ export function JobsPage({ projectId }: { projectId: string }) {
         <StateView kind="empty" title="Job нет" message="Здесь появятся запуски рендера и postprocess." />
       )}
 
-      {jobs !== null && jobs.length > 0 && (
-        <ul className="list">
-          {jobs.map((job) => (
+      {jobs !== null && jobs.length > 0 && (() => {
+        const active = jobs.filter((job) => ["pending", "leased", "running", "retry_wait", "cancel_requested"].includes(job.status));
+        const visible = jobs.filter((job) => statusFilter === "" || job.status === statusFilter);
+        return (
+          <>
+            {active.length > 0 && (
+              <section className="panel">
+                <div className="panel__head"><h2>Сейчас</h2><span className="muted">{active.length} активных</span></div>
+                <div className="jobs-current">
+                  {active.map((job) => (
+                    <article className="job-current" key={job.id}>
+                      <div className="list__meta"><strong className="mono">job {job.id.slice(0, 8)}</strong><StatusBadge status={job.status} /></div>
+                      <p className="muted">{job.kind} · попытка {job.attempts}/{job.max_attempts}{job.shot_id !== null && <> · <a href={`#/shots/${job.shot_id}`}>шот</a></>}</p>
+                      <div className="progress"><div className="progress__bar" style={{ width: `${Math.min(100, (job.attempts / Math.max(1, job.max_attempts)) * 100)}%` }} /></div>
+                      <div className="actions"><Button variant="danger" size="sm" type="button" onClick={() => { if (window.confirm("Отменить job?")) void api.cancelJob(job.id, projectId).then(() => void load()); }}>Отменить</Button></div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+            <section className="panel">
+              <div className="panel__head"><h2>История</h2>
+                <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} aria-label="Фильтр по статусу">
+                  <option value="">Все статусы</option>
+                  {[...new Set(jobs.map((job) => job.status))].map((status) => <option key={status} value={status}>{status}</option>)}
+                </select>
+              </div>
+              <ul className="list">
+          {visible.map((job) => (
             <li key={job.id}>
               <div className="list__item">
                 <div className="list__main">
@@ -90,8 +117,11 @@ export function JobsPage({ projectId }: { projectId: string }) {
               </div>
             </li>
           ))}
-        </ul>
-      )}
+              </ul>
+            </section>
+          </>
+        );
+      })()}
     </section>
   );
 }

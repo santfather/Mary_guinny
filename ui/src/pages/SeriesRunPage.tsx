@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "../api/client";
-import type { RenderAgentStatus, SeriesRun } from "../api/types";
+import { useRenderAgent } from "../shell/useRenderAgent";
+import type { SeriesRun } from "../api/types";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { errorMessage } from "../errorMessage";
@@ -157,25 +158,18 @@ export function SeriesRunPage({ runId }: { runId: string }) {
         )}
       </section>
 
-      <ul className="list">
+      <div className="series-shot-grid">
         {run.items.map((item) => (
-          <li key={item.order}>
-            <a className="list__item" href={`#/shots/${item.shot_id}`}>
-              <div className="list__main">
-                <strong>
-                  {item.order}. Шот {item.shot_sequence_no}
-                </strong>
-                <span className="muted">
-                  {item.job_status === null ? "job не создана" : `job: ${item.job_status}`}
-                  {item.progress !== null && ` · ${Math.round(item.progress * 100)}%`}
-                  {item.error_code !== null && ` · ${item.error_code}`}
-                </span>
-              </div>
-              <StatusBadge status={item.status} />
-            </a>
-          </li>
+          <a key={item.order} className="series-shot" href={`#/shots/${item.shot_id}`}>
+            <div className="list__meta"><strong>Шот {item.shot_sequence_no}</strong><StatusBadge status={item.status} /></div>
+            <span className="muted">
+              {item.job_status === null ? "job не создана" : `job: ${item.job_status}`}
+              {item.progress !== null && ` · ${Math.round(item.progress * 100)}%`}
+              {item.error_code !== null && ` · ${item.error_code}`}
+            </span>
+          </a>
         ))}
-      </ul>
+      </div>
 
       <RenderAgentPanel />
     </section>
@@ -266,31 +260,7 @@ function labelBlockReason(reason: string | null | undefined): string {
 }
 
 function RenderAgentPanel() {
-  const [status, setStatus] = useState<RenderAgentStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = () => {
-      api.renderAgentStatus().then(
-        (data) => {
-          if (cancelled) return;
-          setStatus(data);
-          setError(null);
-        },
-        (failure: unknown) => {
-          if (cancelled) return;
-          setError(errorMessage(failure));
-        },
-      );
-    };
-    load();
-    const timer = window.setInterval(load, POLL_MS);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, []);
+  const { data: status, error } = useRenderAgent();
 
   const lastEvent =
     status !== null && status.last_events.length > 0
