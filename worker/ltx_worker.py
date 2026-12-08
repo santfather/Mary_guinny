@@ -1353,6 +1353,7 @@ def _flux_settings(args: argparse.Namespace) -> FluxSettings | None:
     return FluxSettings(
         mflux_bin=mflux_bin,
         model=args.flux_model,
+        base_model=args.flux_base_model,
         lease_seconds=args.lease,
     )
 
@@ -1510,6 +1511,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--flux-model",
         default=os.environ.get("MARY_FLUX_MODEL", "Runpod/FLUX.2-klein-4B-mflux-4bit"),
+    )
+    parser.add_argument(
+        "--flux-base-model",
+        default=os.environ.get("MARY_FLUX_BASE_MODEL", "flux2-klein-4b"),
+        help="базовая модель mflux для --flux-model (flux2-klein-4b | flux2-klein-9b)",
     )
     parser.add_argument("--no-flux", action="store_true", help="не брать ref_keyframe")
     args = parser.parse_args(argv)

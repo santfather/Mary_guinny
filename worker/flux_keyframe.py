@@ -235,6 +235,17 @@ def _render(
 
         _heartbeat(api, job, worker_name, settings, 0.95, "upload")
         artifact = api.upload_artifact(job.job_id, worker_name, "keyframe", output, "image/png")
+        try:
+            from render_metrics import record as record_metric  # noqa: PLC0415
+
+            record_metric({
+                "job_id": job.job_id, "attempt_id": job.attempt_id, "kind": "ref_keyframe",
+                "model": settings.model, "base_model": settings.base_model,
+                "width": width, "height": height, "steps": steps,
+                "reference_count": len(images), "total_s": render_seconds, "success": True,
+            })
+        except (ImportError, OSError):
+            pass
         result = api.complete(
             job.job_id,
             worker_name,
