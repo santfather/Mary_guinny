@@ -348,7 +348,7 @@ function AttemptGridCard({ attempt, selected, canCompare, compareLimit, playing,
     else video.current.pause();
   }, [playing]);
   const metrics = attemptMetrics(attempt);
-  const chips = metrics.filter((metric) => ["duration", "render", "peak"].includes(metric.key));
+  const chips = metrics.filter((metric) => ["duration", "render", "peak"].includes(metric.key) && metric.value !== "—");
   return (
     <article className={`attempt-grid-card attempt-card ${selected ? "is-selected" : ""}`} onMouseEnter={onPlay} onMouseLeave={onStop}>
       <a className="attempt-grid-card__media" href={`#/shots/${attempt.shot_id}`} aria-label={`Шот ${attempt.shot_sequence_no}`}>
