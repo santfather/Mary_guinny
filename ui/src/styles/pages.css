@@ -254,3 +254,39 @@
 .shot-take__empty { display: grid; place-items: center; height: 100%; color: var(--c-text-3); font-size: 9px; }
 .shot-take small { position: absolute; right: 2px; bottom: 1px; padding: 0 2px; color: var(--c-text); font-family: var(--font-mono); font-size: 8px; background: var(--c-overlay); border-radius: 2px; }
 .shot-take.is-approved { border-color: var(--c-warn); box-shadow: 0 0 0 1px var(--c-warn); }
+
+/* R4 real inspector tabs + persistent stage/action bar */
+.shot-page [data-shot-tab] { display: none; }
+.shot-page[data-active-tab="prompt"] [data-shot-tab="prompt"],
+.shot-page[data-active-tab="frame"] [data-shot-tab="frame"],
+.shot-page[data-active-tab="render"] [data-shot-tab="render"],
+.shot-page[data-active-tab="refs"] [data-shot-tab="refs"],
+.shot-page[data-active-tab="takes"] [data-shot-tab="takes"],
+.shot-page[data-active-tab="lab"] [data-shot-tab="lab"] { display: block; }
+.shot-tab.is-active { color: var(--c-text); background: var(--c-surface-3); box-shadow: inset 0 -2px 0 var(--c-accent); }
+.shot-actionbar {
+  position: sticky;
+  top: 104px;
+  z-index: 14;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 8px 0;
+  margin-bottom: var(--s-2);
+  background: color-mix(in srgb, var(--c-bg) 90%, transparent);
+  border-bottom: 1px solid var(--c-line);
+  backdrop-filter: blur(10px);
+}
+.shot-actionbar > .muted { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.shot-stage { display: flex; align-items: flex-end; gap: var(--s-3); padding: var(--s-2) 0; }
+.shot-stage__media { width: 160px; max-height: 284px; aspect-ratio: 9 / 16; object-fit: cover; background: var(--c-black); border: 1px solid var(--c-line); border-radius: var(--r-md); }
+.shot-stage__empty { display: flex; flex-direction: column; justify-content: flex-end; width: 160px; height: 284px; padding: var(--s-3); color: var(--c-text-3); background: var(--c-surface-2); border: 1px dashed var(--c-line); border-radius: var(--r-md); }
+.shot-stage__empty span { color: var(--c-text-2); font-size: 13px; }
+.shot-stage__empty small { margin-top: 4px; font-size: 10px; }
+.shot-stage__caption { display: flex; flex-direction: column; gap: 2px; padding-bottom: 4px; color: var(--c-text-3); font-size: 11px; }
+.shot-stage__caption strong { color: var(--c-text); font-family: var(--font-display); font-size: 28px; line-height: 1; }
+@media (max-width: 720px) {
+  .shot-actionbar { top: 96px; }
+  .shot-stage__media, .shot-stage__empty { width: 120px; height: 214px; max-height: 214px; }
+  .shot-stage__caption strong { font-size: 22px; }
+}
