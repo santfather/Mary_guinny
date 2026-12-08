@@ -50,7 +50,11 @@ class CliBackend:
 
 @dataclass(frozen=True)
 class Ltx25Backend(CliBackend):
-    python: Path = BENCH_ROOT / "src" / "ltx-2-mlx" / ".venv" / "bin" / "python"
+    # LTX-2.5 q8 от MrMofer (открыто, с лицензией LTX-2 Community) читается его форком ltx-2-mlx
+    # (ветка ltx25, коммит 5795228): раскладка text_encoder/ отличается от паков dgrauet.
+    python: Path = Path(os.environ.get(
+        "MARY_LTX25_PYTHON", BENCH_ROOT / "src" / "ltx-2-mlx-mrmofer" / ".venv" / "bin" / "python"
+    ))
     low_ram: bool = True
 
     def build_command(self, *, image, prompt, width, height, frames, fps, seed, output):
@@ -125,9 +129,9 @@ class Kandinsky6Backend(CliBackend):
 BACKENDS: dict[str, CliBackend] = {
     "ltx25": Ltx25Backend(
         name="ltx25",
-        model=os.environ.get("MARY_LTX25_MODEL", "dgrauet/ltx-2.5-mlx-q4"),
+        model=os.environ.get("MARY_LTX25_MODEL", str(BENCH_ROOT / "weights" / "ltx25-mrmofer-q8")),
         workflow_version="bench-ltx25-mlx-distilled-cli-v1",
-        quantization="int4-g64",
+        quantization="q8",
     ),
     "k6lite": Kandinsky6Backend(
         name="k6lite",
