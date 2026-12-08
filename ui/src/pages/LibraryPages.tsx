@@ -17,6 +17,7 @@ import { useReferenceReview } from "../hooks/useReferenceReview";
 import { canApproveReference } from "../labels";
 import { errorMessage } from "../errorMessage";
 import { Button } from "../ui/Button";
+import { LibraryGrid } from "../ui/LibraryGrid";
 import { Modal } from "../ui/Modal";
 import { useToast } from "../ui/Toast";
 
@@ -150,28 +151,21 @@ export function LibraryListPage({
       )}
 
       {state.status === "ready" && state.data.length > 0 && (
-        <div className="cards">
-          {state.data.map((entity) => (
-            <a
-              key={entity.id}
-              className="card"
-              href={`${BASE_HASH[kind]}/${entity.id}`}
-            >
-              <div className="card__head">
-                <h2>{entity.name}</h2>
-                <StatusBadge status={entity.status} />
-              </div>
-              <p className="muted">{entity.slug}</p>
-              {entity.description !== null && <p>{entity.description}</p>}
-              <dl className="stats">
-                <div>
-                  <dt>Референсы</dt>
-                  <dd>{entity.reference_count}</dd>
-                </div>
-              </dl>
-            </a>
-          ))}
-        </div>
+        <LibraryGrid
+          aspect={kind === "location" ? "16/9" : "1/1"}
+          loadCover={(item) => client.get(item.id).then((detail) => detail.references)}
+          items={state.data.map((entity) => ({
+            id: entity.id,
+            name: entity.name,
+            href: `${BASE_HASH[kind]}/${entity.id}`,
+            status: entity.status,
+            subtitle: entity.slug,
+            description: entity.description,
+            count: entity.reference_count,
+            approved: 0,
+            meta: `Референсы ${entity.reference_count}`,
+          }))}
+        />
       )}
     </section>
   );
@@ -307,15 +301,19 @@ export function LibraryDetailPage({
         ← К списку
       </a>
 
-      <header className="page__head">
-        <div>
-          <h1>{snapshot.name}</h1>
-          <p className="muted">{snapshot.slug}</p>
+      <section className="library-hero">
+        <div className="library-hero__cover">
+          {(() => {
+            const cover = snapshot.references.find((asset) => asset.status === "approved") ?? snapshot.references[0];
+            return cover === undefined ? <span>Нет обложки</span> : <img src={cover.content_url} alt={`Обложка ${snapshot.name}`} />;
+          })()}
         </div>
-        <StatusBadge status={snapshot.status} />
-      </header>
-
-      {snapshot.description !== null && <p>{snapshot.description}</p>}
+        <div className="library-hero__body">
+          <div className="character-hero__title"><h1>{snapshot.name}</h1><StatusBadge status={snapshot.status} /></div>
+          <p className="muted">{snapshot.slug}</p>
+          {snapshot.description !== null && <p>{snapshot.description}</p>}
+        </div>
+      </section>
 
       <dl className="stats">
         <div>
