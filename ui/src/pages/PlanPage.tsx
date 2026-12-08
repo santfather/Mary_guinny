@@ -302,6 +302,7 @@ export function PlanPage({ projectId }: { projectId: string }) {
           </>
         )}
       </section>
+        </div>
 
       <aside className="panel plan-side">
         <h2>Ревизии</h2>
@@ -324,7 +325,6 @@ export function PlanPage({ projectId }: { projectId: string }) {
           </div>
         )}
       </aside>
-        </div>
       </div>
     </section>
   );
