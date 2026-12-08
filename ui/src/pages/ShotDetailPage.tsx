@@ -306,6 +306,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         shot={shot}
         scenes={sceneShots.state.status === "ready" ? sceneShots.state.data : []}
       />
+      <ShotTakesStrip shot={shot} />
 
       {error !== null && (
         <p className="alert" role="alert">
@@ -741,6 +742,22 @@ function ShotWorkspaceNav({ shot, scenes }: { shot: ShotDetail; scenes: import("
       <nav className="shot-tabs" aria-label="Разделы шота">
         {tabs.map((tab) => <button key={tab.id} type="button" className="shot-tab" onClick={() => scrollTo(tab.id)}>{tab.label}</button>)}
       </nav>
+    </div>
+  );
+}
+
+
+function ShotTakesStrip({ shot }: { shot: ShotDetail }) {
+  if (shot.attempts.length === 0) return null;
+  return (
+    <div className="shot-takes-strip" aria-label="Дубли шота">
+      <span className="shot-takes-strip__label">ДУБЛИ</span>
+      {shot.attempts.slice(-8).map((attempt) => (
+        <a key={attempt.id} className={`shot-take ${shot.approved_attempt_id === attempt.id ? "is-approved" : ""}`} href={attempt.artifact_content_url ?? "#"} title={`${attempt.kind} · ${attempt.status}`}>
+          {attempt.artifact_content_url !== null && attempt.kind === "video" ? <video src={attempt.artifact_content_url} preload="metadata" muted /> : <span className="shot-take__empty">KF</span>}
+          <small>{attempt.status === "completed" ? "✓" : attempt.status.slice(0, 4)}{shot.approved_attempt_id === attempt.id ? " ★" : ""}</small>
+        </a>
+      ))}
     </div>
   );
 }

@@ -7,6 +7,8 @@
 - First selected clip preview in a 9:16 player.
 - Per-clip trim start/end number inputs are sent as existing
   `trim_start_s`/`trim_end_s` export fields.
+- Project audio map: `api.projectTimeline` sections rendered as an energy-coloured
+  strip (low/mid/high) with BPM; no browser audio decoding.
 - FPS selector, audio upload, build action and export gallery retained; e2e passes.
 
 ## Not done

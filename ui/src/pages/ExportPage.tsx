@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { ChangeEvent } from "react";
 
 import { api } from "../api/client";
-import type { ExportResult, ProjectAudio } from "../api/types";
+import type { ExportResult, ProjectAudio, Timeline } from "../api/types";
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
@@ -54,6 +54,7 @@ function formatBytes(bytes: number): string {
 export function ExportPage({ projectId }: { projectId: string }) {
   const candidates = useAsync(() => loadCandidates(projectId), [projectId]);
   const exportsList = useAsync(() => api.exports(projectId), [projectId]);
+  const timeline = useAsync<Timeline>(() => api.projectTimeline(projectId), [projectId]);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [initialized, setInitialized] = useState(false);
@@ -230,6 +231,22 @@ export function ExportPage({ projectId }: { projectId: string }) {
                 );
               })}
             </div>
+            {timeline.state.status === "ready" && (
+              <div className="export-audio-track" aria-label="Аудиодорожка проекта">
+                <span className="export-audio-track__label">ЗВУК</span>
+                <div className="export-audio-track__sections">
+                  {timeline.state.data.sections.map((section, sectionIndex) => (
+                    <span
+                      key={`${section.start_s}-${sectionIndex}`}
+                      className={`export-audio-section export-audio-section--${section.energy_tier}`}
+                      style={{ flexGrow: Math.max(0.1, section.end_s - section.start_s) }}
+                      title={`${section.start_s.toFixed(1)}–${section.end_s.toFixed(1)} s · ${section.energy_tier}`}
+                    />
+                  ))}
+                </div>
+                <small>{timeline.state.data.bpm === null ? "BPM —" : `${timeline.state.data.bpm.toFixed(0)} BPM`}</small>
+              </div>
+            )}
             <div className="export-trims">
               {data.filter((item) => selected.includes(item.shotId)).map((item) => {
                 const trim = trims[item.shotId] ?? { start: 0, end: item.durationS ?? 0 };

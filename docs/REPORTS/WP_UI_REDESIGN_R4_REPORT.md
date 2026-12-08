@@ -7,6 +7,8 @@
   (Промпт, Стартовый кадр, Рендер, Лаборатория β, Дубли).
 - Sections have stable anchors; «Лаборатория β» is visibly marked EXPERIMENTAL.
 - Existing render/prompt/frame/attempts logic unchanged; e2e contracts preserved.
+- Bottom takes strip: poster/status/approved-star shortcuts for the shot’s attempts,
+  without duplicating approve/reject controls.
 
 ## Not done
 The 11 panels are not yet split into Prompt / Render / Lab / Takes components;
