@@ -1,15 +1,15 @@
 :root {
-  --bg: #101216;
-  --panel: #171a20;
-  --panel-2: #1d2129;
-  --border: #2a2f38;
-  --text: #e8eaee;
-  --muted: #9aa3b2;
-  --accent: #f2b544;
-  --ok: #4cc38a;
-  --danger: #ef6b6b;
-  --warn: #e5a34c;
-  --radius: 10px;
+  --bg: var(--c-bg);
+  --panel: var(--c-surface-1);
+  --panel-2: var(--c-surface-2);
+  --border: var(--c-line);
+  --text: var(--c-text);
+  --muted: var(--c-text-2);
+  --accent: var(--c-accent);
+  --ok: var(--c-ok);
+  --danger: var(--c-danger);
+  --warn: var(--c-warn);
+  --radius: var(--r-md);
   color-scheme: dark;
 }
 
@@ -72,7 +72,7 @@ p {
   align-items: center;
   gap: 24px;
   padding: 14px 28px;
-  background: #14171c;
+  background: var(--c-surface-1);
   border-bottom: 1px solid var(--border);
 }
 
@@ -114,7 +114,7 @@ p {
 .nav__link--active,
 .nav__link--active:hover {
   background: var(--accent);
-  color: #101216;
+  color: var(--c-bg);
 }
 
 .main {
@@ -264,20 +264,20 @@ p {
 
 .badge--ok {
   color: var(--ok);
-  background: rgba(76, 195, 138, 0.12);
-  border-color: rgba(76, 195, 138, 0.4);
+  background: var(--c-ok-bg);
+  border-color: var(--c-ok-border);
 }
 
 .badge--danger {
   color: var(--danger);
-  background: rgba(239, 107, 107, 0.12);
-  border-color: rgba(239, 107, 107, 0.4);
+  background: var(--c-danger-bg);
+  border-color: var(--c-danger-border);
 }
 
 .badge--warn {
   color: var(--warn);
-  background: rgba(229, 163, 76, 0.12);
-  border-color: rgba(229, 163, 76, 0.4);
+  background: var(--c-warn-bg);
+  border-color: var(--c-warn-border);
 }
 
 .badge--muted {
@@ -325,20 +325,20 @@ p {
 
 .button--ok {
   color: var(--ok);
-  border-color: rgba(76, 195, 138, 0.45);
+  border-color: var(--c-ok-border);
 }
 
 .button--ok:hover:not(:disabled) {
-  background: rgba(76, 195, 138, 0.12);
+  background: var(--c-ok-bg);
 }
 
 .button--danger {
   color: var(--danger);
-  border-color: rgba(239, 107, 107, 0.45);
+  border-color: var(--c-danger-border);
 }
 
 .button--danger:hover:not(:disabled) {
-  background: rgba(239, 107, 107, 0.12);
+  background: var(--c-danger-bg);
 }
 
 .filters {
@@ -399,7 +399,7 @@ p {
   aspect-ratio: 1;
   padding: 0;
   overflow: hidden;
-  background: repeating-conic-gradient(#20242b 0% 25%, #191c22 0% 50%) 0 0 / 20px 20px;
+  background: repeating-conic-gradient(var(--c-surface-3) 0% 25%, var(--c-surface-2) 0% 50%) 0 0 / 20px 20px;
   border: 1px solid var(--border);
   border-radius: 8px;
   cursor: zoom-in;
@@ -474,7 +474,7 @@ p {
   flex: none;
   width: 220px;
   max-width: 100%;
-  background: #000;
+  background: var(--c-black);
   border: 1px solid var(--border);
   border-radius: 6px;
 }
@@ -503,7 +503,7 @@ p {
 .compare__video {
   width: 100%;
   max-height: 420px;
-  background: #000;
+  background: var(--c-black);
   border: 1px solid var(--border);
   border-radius: 6px;
 }
@@ -557,8 +557,8 @@ p {
 .alert {
   padding: 10px 12px;
   color: var(--danger);
-  background: rgba(239, 107, 107, 0.1);
-  border: 1px solid rgba(239, 107, 107, 0.35);
+  background: var(--c-danger-bg);
+  border: 1px solid var(--c-danger-border);
   border-radius: 8px;
 }
 
@@ -570,7 +570,7 @@ p {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(6, 8, 11, 0.85);
+  background: var(--c-overlay);
   backdrop-filter: blur(4px);
 }
 
@@ -602,7 +602,7 @@ p {
   max-width: 100%;
   max-height: 70vh;
   object-fit: contain;
-  background: repeating-conic-gradient(#20242b 0% 25%, #191c22 0% 50%) 0 0 / 20px 20px;
+  background: repeating-conic-gradient(var(--c-surface-3) 0% 25%, var(--c-surface-2) 0% 50%) 0 0 / 20px 20px;
   border-radius: 8px;
 }
 
@@ -701,7 +701,7 @@ h3 {
   width: 48px;
   height: 48px;
   object-fit: contain;
-  background: repeating-conic-gradient(#20242b 0% 25%, #191c22 0% 50%) 0 0 / 12px 12px;
+  background: repeating-conic-gradient(var(--c-surface-3) 0% 25%, var(--c-surface-2) 0% 50%) 0 0 / 12px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
 }
@@ -743,7 +743,7 @@ h3 {
   width: 100%;
   max-height: 280px;
   object-fit: contain;
-  background: repeating-conic-gradient(#20242b 0% 25%, #191c22 0% 50%) 0 0 / 20px 20px;
+  background: repeating-conic-gradient(var(--c-surface-3) 0% 25%, var(--c-surface-2) 0% 50%) 0 0 / 20px 20px;
   border: 1px solid var(--border);
   border-radius: 8px;
 }
@@ -809,16 +809,16 @@ h3 {
 .notice {
   padding: 10px 12px;
   color: var(--ok);
-  background: rgba(76, 195, 138, 0.1);
-  border: 1px solid rgba(76, 195, 138, 0.35);
+  background: var(--c-ok-bg);
+  border: 1px solid var(--c-ok-border);
   border-radius: 8px;
 }
 
 .warn {
   padding: 10px 12px;
   color: var(--warn);
-  background: rgba(229, 163, 76, 0.1);
-  border: 1px solid rgba(229, 163, 76, 0.35);
+  background: var(--c-warn-bg);
+  border: 1px solid var(--c-warn-border);
   border-radius: 8px;
   font-size: 13px;
 }
@@ -977,18 +977,18 @@ h3 {
 }
 
 .timeline__section--low {
-  background: #39414f;
+  background: var(--c-surface-4);
   color: var(--muted);
 }
 
 .timeline__section--mid {
-  background: #6d7688;
-  color: #101216;
+  background: var(--c-text-3);
+  color: var(--c-bg);
 }
 
 .timeline__section--high {
   background: var(--accent);
-  color: #101216;
+  color: var(--c-bg);
 }
 
 .plan {
@@ -1111,7 +1111,7 @@ h3 {
 
 .mouth-region {
   position: absolute;
-  background: rgba(242, 181, 68, 0.18);
+  background: var(--c-accent-soft);
   border: 2px solid var(--accent);
   border-radius: 12px;
   pointer-events: none;
@@ -1209,7 +1209,7 @@ h3 {
 .mouth-result video {
   width: 260px;
   max-width: 100%;
-  background: #000;
+  background: var(--c-black);
   border: 1px solid var(--border);
   border-radius: 8px;
 }

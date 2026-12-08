@@ -134,7 +134,7 @@ export function App() {
       <header className="topbar">
         <div className="brand">
           <span className="brand__name">Mary Studio</span>
-          <span className="brand__tag">библиотека</span>
+          <span className="brand__tag">студия</span>
         </div>
         <nav className="nav" aria-label="Разделы">
           <a

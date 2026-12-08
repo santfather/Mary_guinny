@@ -1,0 +1,76 @@
+/* R0 design tokens — night-stage palette, spacing, type, motion, elevation. */
+:root {
+  color-scheme: dark;
+
+  /* surfaces */
+  --c-bg: #0b0b0f;
+  --c-surface-1: #121218;
+  --c-surface-2: #1a1a22;
+  --c-surface-3: #23232d;
+  --c-surface-4: #2d2d3a;
+  --c-line: #2a2a35;
+  --c-line-strong: #3a3a48;
+  --c-black: #000000;
+  --c-overlay: rgba(6, 8, 11, 0.85);
+
+  /* text */
+  --c-text: #f2f0ec;
+  --c-text-2: #a9a7b3;
+  --c-text-3: #8c8996;
+
+  /* accents */
+  --c-accent: #ff5c8a;
+  --c-accent-2: #ffb547;
+  --c-accent-3: #8b7bff;
+  --c-accent-soft: rgba(255, 92, 138, 0.16);
+  --g-accent: linear-gradient(135deg, #ff5c8a 0%, #ff8a5c 50%, #ffb547 100%);
+  --g-glow: radial-gradient(60% 60% at 50% 0%, rgba(255, 92, 138, 0.18), transparent 70%);
+
+  /* tally statuses */
+  --c-ok: #3ddc97;
+  --c-warn: #ffc145;
+  --c-danger: #ff5d5d;
+  --c-info: #4cc9f0;
+  --c-muted: #8c8996;
+  --c-ok-bg: rgba(61, 220, 151, 0.14);
+  --c-warn-bg: rgba(255, 193, 69, 0.14);
+  --c-danger-bg: rgba(255, 93, 93, 0.14);
+  --c-info-bg: rgba(76, 201, 240, 0.14);
+  --c-muted-bg: rgba(111, 109, 122, 0.14);
+  --c-ok-border: rgba(61, 220, 151, 0.4);
+  --c-warn-border: rgba(255, 193, 69, 0.4);
+  --c-danger-border: rgba(255, 93, 93, 0.4);
+
+  /* spacing */
+  --s-1: 4px;
+  --s-2: 8px;
+  --s-3: 12px;
+  --s-4: 16px;
+  --s-5: 24px;
+  --s-6: 32px;
+  --s-7: 48px;
+  --s-8: 64px;
+
+  /* radii */
+  --r-sm: 6px;
+  --r-md: 12px;
+  --r-lg: 20px;
+  --r-pill: 999px;
+
+  /* elevation */
+  --sh-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sh-2: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --sh-glow: 0 0 0 1px rgba(255, 92, 138, 0.35), 0 8px 32px rgba(255, 92, 138, 0.18);
+
+  /* type */
+  --font-display: "Avenir Next", "Unbounded", "Segoe UI", system-ui, sans-serif;
+  --font-ui: "Manrope", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* motion */
+  --t-fast: 120ms;
+  --t-base: 200ms;
+  --t-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
