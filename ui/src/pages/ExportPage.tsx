@@ -14,6 +14,7 @@ interface Candidate {
   shotNo: number;
   durationS: number | null;
   seed: number | null;
+  artifactUrl: string | null;
 }
 
 /** Шоты с утверждённым дублем в порядке сцен и шотов. */
@@ -38,6 +39,7 @@ async function loadCandidates(projectId: string): Promise<Candidate[]> {
         shotNo: shot.sequence_no,
         durationS: attempt.duration_s,
         seed: attempt.seed,
+        artifactUrl: attempt.artifact_content_url,
       },
     ];
   });
@@ -61,12 +63,14 @@ export function ExportPage({ projectId }: { projectId: string }) {
   const [result, setResult] = useState<ExportResult | null>(null);
   const [fpsPolicy, setFpsPolicy] = useState<"24" | "30" | "source">("24");
   const [projectTrack, setProjectTrack] = useState<ProjectAudio | null>(null);
+  const [trims, setTrims] = useState<Record<string, { start: number; end: number }>>({});
 
   const data = candidates.state.status === "ready" ? candidates.state.data : [];
 
   useEffect(() => {
     setInitialized(false);
     setSelected([]);
+    setTrims({});
     setAudio(null);
     setResult(null);
     setProjectTrack(null);
@@ -87,6 +91,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (initialized || candidates.state.status !== "ready") return;
     setSelected(candidates.state.data.map((item) => item.shotId));
+    setTrims(Object.fromEntries(candidates.state.data.map((item) => [item.shotId, { start: 0, end: item.durationS ?? 0 }])));
     setInitialized(true);
   }, [initialized, candidates.state]);
 
@@ -120,7 +125,17 @@ export function ExportPage({ projectId }: { projectId: string }) {
     try {
       const clips = data
         .filter((item) => selected.includes(item.shotId))
-        .map((item) => ({ shot_id: item.shotId, attempt_id: item.attemptId }));
+        .map((item) => {
+          const trim = trims[item.shotId];
+          const start = trim?.start ?? 0;
+          const end = trim?.end ?? (item.durationS ?? 0);
+          return {
+            shot_id: item.shotId,
+            attempt_id: item.attemptId,
+            ...(start > 0 ? { trim_start_s: start } : {}),
+            ...(end > 0 && (item.durationS === null || end < item.durationS) ? { trim_end_s: end } : {}),
+          };
+        });
       const created = await api.createExport(projectId, {
         clips,
         audio_artifact_id: audio?.id,
@@ -150,7 +165,11 @@ export function ExportPage({ projectId }: { projectId: string }) {
   }
 
   const ordered = data.filter((item) => selected.includes(item.shotId));
-  const totalSeconds = ordered.reduce((sum, item) => sum + (item.durationS ?? 0), 0);
+  const totalSeconds = ordered.reduce((sum, item) => {
+    const trim = trims[item.shotId];
+    if (trim === undefined) return sum + (item.durationS ?? 0);
+    return sum + Math.max(0, trim.end - trim.start);
+  }, 0);
   const exports = exportsList.state.status === "ready" ? exportsList.state.data : [];
 
   return (
@@ -186,31 +205,45 @@ export function ExportPage({ projectId }: { projectId: string }) {
             Нет утверждённых дублей. Утвердите видео на странице шота — здесь появится клип.
           </p>
         ) : (
-          <ul className="list">
-            {data.map((item) => (
-              <li key={item.shotId} className="list__item">
-                <label className="list__main">
-                  <span>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(item.shotId)}
-                      onChange={() => toggle(item.shotId)}
-                    />{" "}
-                    <strong>
-                      Сцена {item.sceneNo} · шот {item.shotNo}
-                    </strong>
-                  </span>
-                  <span className="muted">
-                    {item.durationS === null ? "длительность неизвестна" : `${item.durationS.toFixed(2)} с`}
-                    {item.seed !== null && ` · seed ${item.seed}`}
-                  </span>
-                </label>
-                <a className="link" href={`#/shots/${item.shotId}`}>
-                  к шоту
-                </a>
-              </li>
-            ))}
-          </ul>
+          <div className="export-editor">
+            {ordered[0]?.artifactUrl !== undefined && ordered[0]?.artifactUrl !== null && (
+              <video className="export-preview" src={ordered[0].artifactUrl} controls preload="metadata" />
+            )}
+            <div className="export-timeline" role="list" aria-label="Дорожка видео">
+              {data.map((item) => {
+                const active = selected.includes(item.shotId);
+                const trim = trims[item.shotId];
+                const duration = trim === undefined ? (item.durationS ?? 3) : Math.max(0.1, trim.end - trim.start);
+                return (
+                  <button
+                    key={item.shotId}
+                    type="button"
+                    className={`export-clip ${active ? "is-active" : ""}`}
+                    style={{ flexGrow: Math.max(1, duration) }}
+                    aria-pressed={active}
+                    onClick={() => toggle(item.shotId)}
+                    title={`Сцена ${item.sceneNo} · шот ${item.shotNo}`}
+                  >
+                    <span>{String(item.shotNo).padStart(2, "0")}</span>
+                    <small>{duration.toFixed(1)} с</small>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="export-trims">
+              {data.filter((item) => selected.includes(item.shotId)).map((item) => {
+                const trim = trims[item.shotId] ?? { start: 0, end: item.durationS ?? 0 };
+                return (
+                  <div className="export-trim" key={item.shotId}>
+                    <span>Сцена {item.sceneNo} · шот {item.shotNo}</span>
+                    <label>Начало <input type="number" min={0} step={0.04} value={trim.start} onChange={(event) => setTrims((current) => ({ ...current, [item.shotId]: { ...trim, start: Math.max(0, Number(event.target.value)) } }))} /></label>
+                    <label>Конец <input type="number" min={0} step={0.04} value={trim.end} onChange={(event) => setTrims((current) => ({ ...current, [item.shotId]: { ...trim, end: Math.max(0, Number(event.target.value)) } }))} /></label>
+                    <a className="ms-link-button" href={`#/shots/${item.shotId}`}>к шоту</a>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
       </section>
 

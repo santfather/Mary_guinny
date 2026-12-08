@@ -2,6 +2,7 @@ import type { Route } from "../hooks/useHashRoute";
 import type { Project } from "../api/types";
 
 const LABELS: Partial<Record<Route["name"], string>> = {
+  overview: "Обзор",
   projects: "Все проекты",
   characters: "Персонажи",
   character: "Персонаж",

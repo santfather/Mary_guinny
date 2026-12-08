@@ -102,10 +102,8 @@ export function ShotsPage({ projectId }: { projectId: string }) {
     <section className="page">
       <header className="page__head">
         <div>
-          <h1>Шоты</h1>
-          <p className="muted">
-            Сцены и шоты проекта: привязка референсов, композиция и стартовый кадр.
-          </p>
+          <h1>Раскадровка</h1>
+          <p className="muted">Сцены → шоты → стартовый кадр → рендер. Одна сцена читается как лента кадров.</p>
         </div>
       </header>
 
@@ -127,7 +125,7 @@ export function ShotsPage({ projectId }: { projectId: string }) {
         </div>
       </form>
 
-      <form className="panel" onSubmit={addRun}>
+      <form className="panel storyboard-run" onSubmit={addRun}>
         <h2>Прогон серии</h2>
         <p className="muted">
           Одна тяжёлая job за раз. Неготовые шоты попадают в прогон как пропущенные.
@@ -221,7 +219,7 @@ export function ShotsPage({ projectId }: { projectId: string }) {
 
       {scenes.state.status === "ready" &&
         scenes.state.data.map((scene) => (
-          <section key={scene.id} className="panel">
+          <section key={scene.id} className="panel storyboard-scene">
             <div className="panel__head">
               <h2>
                 Сцена {scene.sequence_no}
@@ -284,27 +282,26 @@ export function ShotsPage({ projectId }: { projectId: string }) {
             {scene.shots.length === 0 ? (
               <p className="muted">В сцене пока нет шотов.</p>
             ) : (
-              <ul className="list">
+              <div className="storyboard-strip">
                 {scene.shots.map((shot) => (
-                  <li key={shot.id}>
-                    <a className="list__item" href={`#/shots/${shot.id}`}>
-                      <div className="list__main">
-                        <strong>Шот {shot.sequence_no}</strong>
-                        <span className="muted">
-                          {shot.target_duration_frames === null
-                            ? "длительность не задана"
-                            : `${shot.target_duration_frames} кадров`}
-                          {" · "}
-                          {shot.start_keyframe_content_url === null
-                            ? "стартовый кадр не выбран"
-                            : "стартовый кадр есть"}
-                        </span>
-                      </div>
+                  <a key={shot.id} className="shot-card" href={`#/shots/${shot.id}`}>
+                    <span className="shot-card__media">
+                      {shot.start_keyframe_content_url !== null ? (
+                        <img src={shot.start_keyframe_content_url} alt="" loading="lazy" />
+                      ) : (
+                        <span className="shot-card__empty">нет кадра</span>
+                      )}
+                      <span className="shot-card__number">{String(shot.sequence_no).padStart(2, "0")}</span>
+                      {shot.approved_attempt_id !== null && <span className="shot-card__star" title="Утверждённый дубль">★</span>}
+                    </span>
+                    <span className="shot-card__body">
+                      <strong>Шот {shot.sequence_no}</strong>
+                      <span>{shot.target_duration_frames === null ? "—" : `${shot.target_duration_frames} кадров`}</span>
                       <StatusBadge status={shot.status} />
-                    </a>
-                  </li>
+                    </span>
+                  </a>
                 ))}
-              </ul>
+              </div>
             )}
           </section>
         ))}

@@ -67,6 +67,10 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
     () => api.projectReferences(shot.project_id),
     [shot.project_id],
   );
+  const sceneShots = useAsync(
+    () => api.scenes(shot.project_id),
+    [shot.project_id],
+  );
   const assets = references.state.status === "ready" ? references.state.data : [];
   const imageAssets = assets.filter(
     (asset) => asset.mime_type === null || asset.mime_type.startsWith("image/"),
@@ -298,6 +302,11 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         <StatusBadge status={shot.status} />
       </header>
 
+      <ShotWorkspaceNav
+        shot={shot}
+        scenes={sceneShots.state.status === "ready" ? sceneShots.state.data : []}
+      />
+
       {error !== null && (
         <p className="alert" role="alert">
           {error}
@@ -306,7 +315,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
 
       {notice !== null && <p className="notice">{notice}</p>}
 
-      <form className="panel" onSubmit={saveShotSettings}>
+      <form className="panel" id="shot-render" onSubmit={saveShotSettings}>
         <h2>Параметры шота</h2>
         <div className="form-row">
           <label className="field">
@@ -324,7 +333,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         {shotEditError !== null && <p className="alert" role="alert">{shotEditError}</p>}
       </form>
 
-      <section className="panel">
+      <section className="panel" id="shot-prompt">
         <div className="panel__head">
           <h2>Промпт</h2>
           <span className={shot.render_ready ? "badge badge--ok" : "badge"}>
@@ -374,7 +383,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         )}
       </section>
 
-      <section className="panel">
+      <section className="panel" id="shot-frame">
         <div className="panel__head">
           <h2>Стартовый кадр</h2>
           {shot.start_keyframe_artifact_id !== null && (
@@ -466,6 +475,11 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
       </section>
 
       <RefKeyframePanel shot={shot} assets={imageAssets} onChanged={onReload} />
+
+      <section className="panel shot-lab-anchor" id="shot-lab">
+        <div className="panel__head"><h2>Лаборатория β</h2><span className="badge">EXPERIMENTAL</span></div>
+        <p className="muted">Talking Preview, continuation, scene plan и композиции. Логика не изменена; это вторичные инструменты.</p>
+      </section>
 
       <ContinuationPanel shot={shot} onChanged={onReload} />
 
@@ -591,7 +605,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         )}
       </section>
 
-      <section className="panel">
+      <section className="panel" id="shot-attempts">
         <div className="panel__head">
           <h2>Попытки</h2>
           <span className="muted">{shot.attempts.length}</span>
@@ -697,5 +711,36 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         )}
       </section>
     </section>
+  );
+}
+
+
+function ShotWorkspaceNav({ shot, scenes }: { shot: ShotDetail; scenes: import("../api/types").SceneSummary[] }) {
+  const scene = scenes.find((item) => item.id === shot.scene_id);
+  const items = scene?.shots ?? [];
+  const tabs = [
+    { id: "shot-prompt", label: "Промпт" },
+    { id: "shot-frame", label: "Стартовый кадр" },
+    { id: "shot-render", label: "Рендер" },
+    { id: "shot-lab", label: "Лаборатория β" },
+    { id: "shot-attempts", label: "Дубли" },
+  ];
+  function scrollTo(id: string): void {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  return (
+    <div className="shot-workspace-nav">
+      <div className="shot-rail" aria-label="Шоты сцены">
+        {items.map((item) => (
+          <a key={item.id} className={`shot-rail__item ${item.id === shot.id ? "is-active" : ""}`} href={`#/shots/${item.id}`} title={`Шот ${item.sequence_no}`}>
+            {item.start_keyframe_content_url !== null ? <img src={item.start_keyframe_content_url} alt="" loading="lazy" /> : <span>{item.sequence_no}</span>}
+            <small>{String(item.sequence_no).padStart(2, "0")}</small>
+          </a>
+        ))}
+      </div>
+      <nav className="shot-tabs" aria-label="Разделы шота">
+        {tabs.map((tab) => <button key={tab.id} type="button" className="shot-tab" onClick={() => scrollTo(tab.id)}>{tab.label}</button>)}
+      </nav>
+    </div>
   );
 }

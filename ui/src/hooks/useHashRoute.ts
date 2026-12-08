@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import type { LibraryKind } from "../api/types";
 
 export type Route =
+  | { name: "overview" }
   | { name: "projects" }
   | { name: "quick" }
   | { name: "characters" }
@@ -22,9 +23,11 @@ export type Route =
 export function parseRoute(hash: string): Route {
   const path = hash.replace(/^#\/?/, "").replace(/\/+$/, "");
   const [head, id] = path.split("/");
+  if (head === "overview") return { name: "overview" };
   if (head === "projects") return { name: "projects" };
   if (head === "quick") return { name: "quick" };
   if (head === "characters" && id) return { name: "character", id };
+  if (head === "characters") return { name: "characters" };
   if (head === "locations" && id) return { name: "location", id };
   if (head === "locations") return { name: "locations" };
   if (head === "props" && id) return { name: "prop", id };
@@ -36,7 +39,7 @@ export function parseRoute(hash: string): Route {
   if (head === "jobs") return { name: "jobs" };
   if (head === "plan") return { name: "plan" };
   if (head === "series" && id) return { name: "series", id };
-  return { name: "characters" };
+  return { name: "overview" };
 }
 
 export function libraryKindOf(route: Route): LibraryKind | null {

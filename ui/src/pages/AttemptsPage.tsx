@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { api } from "../api/client";
 import type { AttemptListItem, SceneSummary } from "../api/types";
-import { attemptMeta, isPreviewAttempt } from "../attemptMeta";
+import { attemptMetrics, attemptMeta, isPreviewAttempt } from "../attemptMeta";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
@@ -279,6 +279,7 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
               );
             })}
           </div>
+          <CompareMetrics attempts={compared} />
         </section>
       )}
 
@@ -413,5 +414,35 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
         </>
       )}
     </section>
+  );
+}
+
+
+function CompareMetrics({ attempts }: { attempts: AttemptListItem[] }) {
+  const rows = attemptMetrics(attempts[0]);
+  return (
+    <div className="compare-metrics" role="region" aria-label="Метрики дублей">
+      <div className="compare-metrics__row compare-metrics__head">
+        <span>Метрика</span>
+        {attempts.map((attempt) => <span key={attempt.id}>Шот {attempt.shot_sequence_no}</span>)}
+      </div>
+      {rows.map((row) => {
+        const values = attempts.map((attempt) => attemptMetrics(attempt).find((item) => item.key === row.key) ?? row);
+        const numeric = values.map((item) => item.numeric);
+        const best = row.better === null ? null : row.better === "lower"
+          ? Math.min(...numeric.filter((value): value is number => value !== null))
+          : Math.max(...numeric.filter((value): value is number => value !== null));
+        return (
+          <div className="compare-metrics__row" key={row.key}>
+            <span>{row.label}</span>
+            {values.map((value, index) => (
+              <strong key={attempts[index].id} className={best !== null && value.numeric === best ? "is-best" : ""}>
+                {value.value}
+              </strong>
+            ))}
+          </div>
+        );
+      })}
+    </div>
   );
 }

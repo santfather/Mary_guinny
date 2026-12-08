@@ -10,6 +10,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
   {
     title: "Производство",
     items: [
+      { label: "Обзор", hash: "#/overview", icon: "overview", match: ["overview"] },
       { label: "Персонажи", hash: "#/characters", icon: "users", match: ["characters", "character"] },
       { label: "Раскадровка", hash: "#/shots", icon: "grid", match: ["shots", "shot"] },
       { label: "Дубли", hash: "#/attempts", icon: "layers", match: ["attempts"] },

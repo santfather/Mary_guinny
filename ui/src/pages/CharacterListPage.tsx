@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import type { FormEvent } from "react";
 
 import { api } from "../api/client";
+import type { CharacterSummary, ReferenceAsset } from "../api/types";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
 import { kindLabel } from "../labels";
 import { errorMessage } from "../errorMessage";
+import { Icon } from "../ui/icons";
 
 export function CharacterListPage({ projectId }: { projectId: string }) {
   const { state, reload } = useAsync(() => api.characters(projectId), [projectId]);
@@ -92,37 +94,46 @@ export function CharacterListPage({ projectId }: { projectId: string }) {
       )}
 
       {state.status === "ready" && state.data.length > 0 && (
-        <div className="cards">
+        <div className="cards casting-grid">
           {state.data.map((character) => (
-            <a key={character.id} className="card" href={`#/characters/${character.id}`}>
-              <div className="card__head">
-                <h2>{character.name}</h2>
-                <StatusBadge status={character.status} />
-              </div>
-              <p className="muted">
-                {kindLabel(character.kind)} · {character.slug}
-              </p>
-              {character.description !== null && <p>{character.description}</p>}
-              <dl className="stats">
-                <div>
-                  <dt>Референсы</dt>
-                  <dd>
-                    {character.approved_reference_count} / {character.reference_count}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Bible</dt>
-                  <dd>
-                    {character.latest_bible_version === null
-                      ? "—"
-                      : `v${character.latest_bible_version}`}
-                  </dd>
-                </div>
-              </dl>
-            </a>
+            <CharacterCard key={character.id} character={character} />
           ))}
         </div>
       )}
     </section>
+  );
+}
+
+
+function CharacterCard({ character }: { character: CharacterSummary }) {
+  const references = useAsync<ReferenceAsset[]>(
+    () => api.references(character.id, { status: "approved", view: "", pose: "" }),
+    [character.id],
+  );
+  const portrait = references.state.status === "ready" ? references.state.data[0] : undefined;
+  const ratio = character.reference_count === 0 ? 0 : character.approved_reference_count / character.reference_count;
+  return (
+    <a className="card character-card" href={`#/characters/${character.id}`}>
+      <div className="character-card__media">
+        {portrait !== undefined ? (
+          <img src={portrait.content_url} alt={`Портрет ${character.name}`} loading="lazy" />
+        ) : (
+          <span className="character-card__placeholder"><Icon name="users" size={30} /><span>Нет портрета</span></span>
+        )}
+        <span className="character-card__ring" style={{ "--value": `${Math.round(ratio * 100)}%` } as CSSProperties}>
+          {character.approved_reference_count}/{character.reference_count}
+        </span>
+      </div>
+      <div className="card__head">
+        <h2>{character.name}</h2>
+        <StatusBadge status={character.status} />
+      </div>
+      <p className="muted">{kindLabel(character.kind)} · {character.slug}</p>
+      {character.description !== null && <p className="character-card__description">{character.description}</p>}
+      <div className="character-card__meta">
+        <span>Референсы {character.approved_reference_count}/{character.reference_count}</span>
+        <span>Bible {character.latest_bible_version === null ? "—" : `v${character.latest_bible_version}`}</span>
+      </div>
+    </a>
   );
 }

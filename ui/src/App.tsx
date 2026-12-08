@@ -11,6 +11,7 @@ import { CharacterListPage } from "./pages/CharacterListPage";
 import { ExportPage } from "./pages/ExportPage";
 import { JobsPage } from "./pages/JobsPage";
 import { LibraryDetailPage, LibraryListPage } from "./pages/LibraryPages";
+import { OverviewPage } from "./pages/OverviewPage";
 import { PlanPage } from "./pages/PlanPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { QuickGeneratePage } from "./pages/QuickGeneratePage";
@@ -18,6 +19,7 @@ import { SeriesRunPage } from "./pages/SeriesRunPage";
 import { ShotDetailPage } from "./pages/ShotDetailPage";
 import { ShotsPage } from "./pages/ShotsPage";
 import { Breadcrumbs } from "./shell/Breadcrumbs";
+import { CommandPalette } from "./shell/CommandPalette";
 import { RenderDock } from "./shell/RenderDock";
 import { Sidebar } from "./shell/Sidebar";
 import { useRenderAgent } from "./shell/useRenderAgent";
@@ -37,6 +39,7 @@ export function App() {
   const projects = useAsync(() => api.projects(), []);
   const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const { data: agent, error: agentError } = useRenderAgent();
 
   const list = projects.state.status === "ready" ? projects.state.data : [];
@@ -51,6 +54,17 @@ export function App() {
   useEffect(() => {
     setMobileOpen(false);
   }, [route]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen((value) => !value);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
 
   function toggleSidebar(): void {
     setCollapsed((value) => {
@@ -86,6 +100,7 @@ export function App() {
     if (route.name === "shot") return <ShotDetailPage shotId={route.id} />;
     if (route.name === "series") return <SeriesRunPage runId={route.id} />;
     if (route.name === "quick") return <QuickGeneratePage projectId={active?.id ?? null} />;
+    if (route.name === "overview" && active !== null) return <OverviewPage project={active} agent={agent} />;
     if (route.name === "projects") {
       return (
         <ProjectsPage
@@ -112,6 +127,7 @@ export function App() {
     if (active === null) {
       return <StateView kind="empty" title="Проектов нет" message="Создайте проект в базе, чтобы наполнить библиотеку." />;
     }
+    if (route.name === "overview") return <OverviewPage project={active} agent={agent} />;
     if (route.name === "locations") return <LibraryListPage kind="location" projectId={active.id} />;
     if (route.name === "props") return <LibraryListPage kind="prop" projectId={active.id} />;
     if (inShots) return <ShotsPage projectId={active.id} />;
@@ -145,6 +161,9 @@ export function App() {
             </button>
             <Breadcrumbs project={active} route={route} />
             <div className="ms-contentbar__actions">
+              <button type="button" className="ms-command-trigger" onClick={() => setPaletteOpen(true)} aria-label="Открыть палитру команд">
+                <Icon name="search" size={14} /> <span>Команды</span> <kbd>⌘K</kbd>
+              </button>
               <a className="ms-quick-link" href="#/quick"><Icon name="bolt" size={15} /> Быстрая генерация</a>
             </div>
           </header>
@@ -152,6 +171,7 @@ export function App() {
         </div>
         {mobileOpen && <button type="button" className="ms-scrim" onClick={() => setMobileOpen(false)} aria-label="Закрыть меню" />}
         <RenderDock data={agent} error={agentError} onOpenMenu={() => setMobileOpen(true)} />
+        <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} projects={list} active={active} onSelectProject={selectProject} />
       </div>
     </ToastProvider>
   );
