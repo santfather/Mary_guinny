@@ -56,7 +56,7 @@ function shotOptions(
 export function AttemptsPage({ projectId }: { projectId: string }) {
   const [sceneId, setSceneId] = useState("");
   const [shotId, setShotId] = useState("");
-  const [kind, setKind] = useState("");
+  const [kind, setKind] = useState("video");
   const [status, setStatus] = useState("");
   const [offset, setOffset] = useState(0);
   const [compareIds, setCompareIds] = useState<string[]>([]);
@@ -133,86 +133,37 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
         </div>
       </header>
 
-      <div className="attempts-viewbar">
+      <section className="filters-row">
+        <details className="filter-chip">
+          <summary>Сцена: {sceneId === "" ? "все" : `#${sceneList.find((scene) => scene.id === sceneId)?.sequence_no ?? "?"}`} ▾</summary>
+          <select value={sceneId} onChange={(event) => { setSceneId(event.target.value); setShotId(""); setOffset(0); }}>
+            <option value="">Все сцены</option>
+            {sceneList.map((scene) => <option key={scene.id} value={scene.id}>Сцена {scene.sequence_no}{scene.title !== null && ` · ${scene.title}`}</option>)}
+          </select>
+        </details>
+        <details className={`filter-chip ${shotId !== "" ? "is-active" : ""}`}>
+          <summary>Шот: {shotId === "" ? "все" : `#${shotOptions(sceneList, sceneId).find((item) => item.id === shotId)?.label ?? "?"}`} ▾</summary>
+          <select value={shotId} onChange={(event) => { setShotId(event.target.value); setOffset(0); }}>
+            <option value="">Все шоты</option>
+            {shotOptions(sceneList, sceneId).map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}
+          </select>
+        </details>
+        <details className={`filter-chip ${kind !== "" ? "is-active" : ""}`}>
+          <summary>Тип: {KIND_OPTIONS.find(([value]) => value === kind)?.[1] ?? "все"} ▾</summary>
+          <select value={kind} onChange={(event) => { setKind(event.target.value); setOffset(0); }}>
+            {KIND_OPTIONS.map(([option, label]) => <option key={option} value={option}>{label}</option>)}
+          </select>
+        </details>
+        <details className={`filter-chip ${status !== "" ? "is-active" : ""}`}>
+          <summary>Статус: {STATUS_OPTIONS.find(([value]) => value === status)?.[1] ?? "все"} ▾</summary>
+          <select value={status} onChange={(event) => { setStatus(event.target.value); setOffset(0); }}>
+            {STATUS_OPTIONS.map(([option, label]) => <option key={option} value={option}>{label}</option>)}
+          </select>
+        </details>
+        <Button type="button" variant="ghost" size="sm" onClick={reset}>Сбросить</Button>
         <div className="segmented" role="group" aria-label="Вид дублей">
           <button type="button" className={view === "grid" ? "is-active" : ""} onClick={() => setView("grid")}>Сетка</button>
           <button type="button" className={view === "list" ? "is-active" : ""} onClick={() => setView("list")}>Список</button>
-        </div>
-      </div>
-
-      <section className="panel">
-        <div className="filters">
-          <label className="field">
-            <span>Сцена</span>
-            <select
-              value={sceneId}
-              onChange={(event) => {
-                setSceneId(event.target.value);
-                setShotId("");
-                setOffset(0);
-              }}
-            >
-              <option value="">Все сцены</option>
-              {sceneList.map((scene) => (
-                <option key={scene.id} value={scene.id}>
-                  Сцена {scene.sequence_no}
-                  {scene.title !== null && ` · ${scene.title}`}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Шот</span>
-            <select
-              value={shotId}
-              onChange={(event) => {
-                setShotId(event.target.value);
-                setOffset(0);
-              }}
-            >
-              <option value="">Все шоты</option>
-              {shotOptions(sceneList, sceneId).map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Тип</span>
-            <select
-              value={kind}
-              onChange={(event) => {
-                setKind(event.target.value);
-                setOffset(0);
-              }}
-            >
-              {KIND_OPTIONS.map(([option, label]) => (
-                <option key={option} value={option}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            <span>Статус</span>
-            <select
-              value={status}
-              onChange={(event) => {
-                setStatus(event.target.value);
-                setOffset(0);
-              }}
-            >
-              {STATUS_OPTIONS.map(([option, label]) => (
-                <option key={option} value={option}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="button" variant="ghost" onClick={reset}>
-            Сбросить
-          </Button>
         </div>
       </section>
 
@@ -335,16 +286,43 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
 }
 
 
+function humanChips(attempt: AttemptListItem): string[] {
+  const values = attempt.render_parameters ?? {};
+  const number = (keys: string[]) => {
+    for (const key of keys) if (typeof values[key] === "number") return values[key] as number;
+    return null;
+  };
+  const seed = attempt.seed ?? number(["seed"]);
+  const width = number(["width"]);
+  const height = number(["height"]);
+  const frames = number(["num_frames", "frames"]);
+  const fps = number(["frame_rate", "fps"]);
+  const preset = typeof values.preset === "string" ? values.preset : null;
+  return [
+    seed === null ? null : `Seed ${seed}`,
+    width === null || height === null ? null : `${width}×${height}`,
+    frames === null ? null : `${Math.round(frames)} к${fps === null ? "" : ` · ${fps} fps`}`,
+    preset === null ? null : `Пресет ${preset}`,
+  ].filter((value): value is string => value !== null).slice(0, 4);
+}
+
+function shortenDetails(text: string): string {
+  return text
+    .replace(/\b[0-9a-f]{16,}\b/gi, (value) => `${value.slice(0, 8)}…`)
+    .replace(/\b\d{6,}\b/g, (value) => `${value.slice(0, 4)}…`);
+}
+
 function AttemptParamSummary({ attempt }: { attempt: AttemptListItem }) {
   const meta = attemptMeta(attempt);
+  const chips = humanChips(attempt);
   return (
     <div className="attempt-params">
-      {meta.parameters.slice(0, 3).map((parameter) => <span className="metric-chip" key={parameter}>{parameter}</span>)}
-      {(meta.parameters.length > 3 || meta.summary.length > 0) && (
+      {chips.map((chip) => <span className="metric-chip" key={chip}>{chip}</span>)}
+      {(meta.parameters.length > 0 || meta.summary.length > 0) && (
         <details>
           <summary>Подробнее</summary>
-          <span className="mono muted">{meta.summary.join(" · ")}</span>
-          {meta.parameters.length > 0 && <span className="mono muted">{meta.parameters.join(" · ")}</span>}
+          <span className="mono muted">{shortenDetails(meta.summary.join(" · "))}</span>
+          {meta.parameters.length > 0 && <span className="mono muted">{shortenDetails(meta.parameters.join(" · "))}</span>}
         </details>
       )}
     </div>
@@ -372,7 +350,7 @@ function AttemptGridCard({ attempt, selected, canCompare, compareLimit, playing,
   const metrics = attemptMetrics(attempt);
   const chips = metrics.filter((metric) => ["duration", "render", "peak"].includes(metric.key));
   return (
-    <article className={`attempt-grid-card ${selected ? "is-selected" : ""}`} onMouseEnter={onPlay} onMouseLeave={onStop}>
+    <article className={`attempt-grid-card attempt-card ${selected ? "is-selected" : ""}`} onMouseEnter={onPlay} onMouseLeave={onStop}>
       <a className="attempt-grid-card__media" href={`#/shots/${attempt.shot_id}`} aria-label={`Шот ${attempt.shot_sequence_no}`}>
         {attempt.artifact_content_url !== null && attempt.kind === "video" ? (
           <video ref={video} src={attempt.artifact_content_url} muted loop playsInline preload="metadata" />
