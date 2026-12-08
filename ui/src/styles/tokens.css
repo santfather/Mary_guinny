@@ -24,7 +24,11 @@
   --c-accent-3: #8b7bff;
   --c-accent-soft: rgba(255, 92, 138, 0.16);
   --g-accent: linear-gradient(135deg, #ff5c8a 0%, #ff8a5c 50%, #ffb547 100%);
-  --g-glow: radial-gradient(60% 60% at 50% 0%, rgba(255, 92, 138, 0.18), transparent 70%);
+  --g-glow: radial-gradient(
+    60% 60% at 50% 0%,
+    rgba(255, 92, 138, 0.18),
+    transparent 70%
+  );
 
   /* tally statuses */
   --c-ok: #3ddc97;
@@ -60,12 +64,14 @@
   /* elevation */
   --sh-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 1px 2px rgba(0, 0, 0, 0.4);
   --sh-2: 0 8px 24px rgba(0, 0, 0, 0.45);
-  --sh-glow: 0 0 0 1px rgba(255, 92, 138, 0.35), 0 8px 32px rgba(255, 92, 138, 0.18);
+  --sh-glow:
+    0 0 0 1px rgba(255, 92, 138, 0.35), 0 8px 32px rgba(255, 92, 138, 0.18);
   --sh-dock: 0 -8px 24px rgba(0, 0, 0, 0.18);
 
   /* type */
   --font-display: "Avenir Next", "Unbounded", "Segoe UI", system-ui, sans-serif;
-  --font-ui: "Manrope", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-ui:
+    "Manrope", "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   /* motion */
