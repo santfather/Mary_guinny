@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import { attemptMeta, isPreviewAttempt } from "../attemptMeta";
@@ -21,8 +21,9 @@ import { ShotReferences } from "../components/ShotReferences";
 import { RefKeyframePanel } from "../components/RefKeyframePanel";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
-import { ShotStage, ShotTakesStrip, ShotWorkspaceNav, type ShotTab } from "../shot/ShotWorkspace";
+import { SHOT_TABS, ShotRail, ShotStage, ShotTabs, ShotTakesStrip, type ShotTab } from "../shot/ShotWorkspace";
 import { useAsync } from "../hooks/useAsync";
+import { useHotkeys } from "../hooks/useHotkeys";
 import { errorMessage } from "../errorMessage";
 
 // WP-M8: панель lip sync видна только при включённом флаге сборки.
@@ -38,7 +39,7 @@ function layerAssets(assets: ReferenceAsset[]): ReferenceAsset[] {
   );
 }
 
-export function ShotDetailPage({ shotId }: { shotId: string }) {
+export function ShotDetailPage({ shotId, initialTab }: { shotId: string; initialTab?: string }) {
   const detail = useAsync(() => api.shot(shotId), [shotId]);
   const [snapshot, setSnapshot] = useState<ShotDetail | null>(null);
 
@@ -61,10 +62,10 @@ export function ShotDetailPage({ shotId }: { shotId: string }) {
     }
     return <StateView kind="loading" title="Загрузка шота" />;
   }
-  return <ShotDetailBody shot={shot} onReload={detail.reload} />;
+  return <ShotDetailBody shot={shot} onReload={detail.reload} initialTab={initialTab} />;
 }
 
-function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => void }) {
+function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onReload: () => void; initialTab?: string }) {
   const references = useAsync(
     () => api.projectReferences(shot.project_id),
     [shot.project_id],
@@ -87,7 +88,18 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
   const [notice, setNotice] = useState<string | null>(null);
   // Job последнего запуска рендера: из ответа очереди либо из свежей попытки.
   const [queuedJobId, setQueuedJobId] = useState<string | null>(null);
-  const [tab, setTab] = useState<ShotTab>("render");
+  const validTab = SHOT_TABS.some((item) => item.id === initialTab) ? (initialTab as ShotTab) : "render";
+  const [tab, setTab] = useState<ShotTab>(validTab);
+  const [visited, setVisited] = useState<Set<ShotTab>>(() => new Set([validTab]));
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [stageMode, setStageMode] = useState<"single" | "compare">("single");
+  const stageVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const next = SHOT_TABS.some((item) => item.id === initialTab) ? (initialTab as ShotTab) : "render";
+    setTab(next);
+    setVisited((current) => new Set(current).add(next));
+  }, [initialTab]);
   // WPC-03: необязательный фиксированный seed; пусто — детерминированный воркером.
   const [seedText, setSeedText] = useState("");
   // §4.36: старт отрезка звука проекта для a2v; пусто — обычный I2V без звука.
@@ -286,6 +298,62 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
     );
   }
 
+  const sceneList = sceneShots.state.status === "ready" ? sceneShots.state.data : [];
+  const sceneShotList = sceneList.flatMap((scene) => scene.shots);
+  const selectedAttempts = selectedIds
+    .map((id) => shot.attempts.find((attempt) => attempt.id === id))
+    .filter((attempt): attempt is NonNullable<typeof attempt> => attempt !== undefined);
+  const selectedAttempt = selectedAttempts[0] ?? null;
+  const compareAttempts = selectedAttempts.length >= 2 ? selectedAttempts.slice(0, 2) : [];
+
+  function openTab(next: ShotTab): void {
+    setTab(next);
+    setVisited((current) => new Set(current).add(next));
+    const suffix = next === "render" ? "" : `?tab=${next}`;
+    window.history.replaceState(null, "", `#/shots/${shot.id}${suffix}`);
+  }
+
+  function goShot(delta: number): void {
+    if (sceneShotList.length === 0) return;
+    const currentIndex = sceneShotList.findIndex((item) => item.id === shot.id);
+    const next = sceneShotList[currentIndex + delta];
+    if (next !== undefined) window.location.hash = `#/shots/${next.id}`;
+  }
+
+  function selectTake(attempt: NonNullable<(typeof shot.attempts)[number]>, shift: boolean): void {
+    let next: string[];
+    if (shift) {
+      next = selectedIds.includes(attempt.id)
+        ? selectedIds.filter((id) => id !== attempt.id)
+        : [...selectedIds, attempt.id].slice(-2);
+    } else {
+      next = [attempt.id];
+    }
+    setSelectedIds(next);
+    if (next.length < 2) setStageMode("single");
+  }
+
+  function toggleStage(): void {
+    const video = stageVideoRef.current;
+    if (video === null) return;
+    if (video.paused) void video.play();
+    else video.pause();
+  }
+
+  useHotkeys({
+    "1": () => openTab("prompt"),
+    "2": () => openTab("frame"),
+    "3": () => openTab("render"),
+    "4": () => openTab("refs"),
+    "5": () => openTab("takes"),
+    "6": () => openTab("lab"),
+    "j": () => goShot(-1),
+    "k": () => goShot(1),
+    " ": toggleStage,
+    "a": () => { if (selectedAttempt !== null) reviewAttempt(selectedAttempt.id, "approve"); },
+    "x": () => { if (selectedAttempt !== null) reviewAttempt(selectedAttempt.id, "reject"); },
+  });
+
   return (
     <section className="page shot-page" data-active-tab={tab}>
       <a className="back" href="#/shots">
@@ -302,43 +370,37 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
             {shot.timeline_fps !== null && ` · ${shot.timeline_fps} fps`}
           </p>
         </div>
-        <StatusBadge status={shot.status} />
+        <div className="shot-head__right">
+          <div className="shot-head__nav" aria-label="Переключение шотов">
+            <button type="button" className="ms-icon-button" onClick={() => goShot(-1)} disabled={sceneShotList.findIndex((item) => item.id === shot.id) <= 0} aria-label="Предыдущий шот">←</button>
+            <button type="button" className="ms-icon-button" onClick={() => goShot(1)} disabled={sceneShotList.findIndex((item) => item.id === shot.id) >= sceneShotList.length - 1} aria-label="Следующий шот">→</button>
+          </div>
+          <StatusBadge status={shot.status} />
+        </div>
       </header>
 
-      <ShotWorkspaceNav
-        shot={shot}
-        tab={tab}
-        onTab={setTab}
-        scenes={sceneShots.state.status === "ready" ? sceneShots.state.data : []}
-      />
-      <ShotTakesStrip shot={shot} />
-      <ShotStage shot={shot} />
-      <div className="shot-actionbar">
-        <span className={`ms-status ${shot.render_ready ? "ms-status--ok" : "ms-status--muted"}`}>{shot.render_ready ? "render-ready" : "не готов"}</span>
-        <span className="muted">{shot.render_blockers.length > 0 ? `Не хватает: ${shot.render_blockers.join(", ")}` : "Все обязательные входы готовы"}</span>
-        <button type="button" className="button button--ok" disabled={busy !== null || !shot.render_ready} onClick={() => { setTab("render"); queueRender(); }}>
-          {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
-          Запустить рендер
-        </button>
-        <button
-          type="button"
-          className="button button--secondary"
-          title="73 кадра при том же разрешении, seed и workflow"
-          disabled={busy !== null || !shot.render_ready}
-          onClick={() => { setTab("render"); queueRender(true); }}
-        >
-          {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
-          Preview (73 кадра)
-        </button>
-      </div>
+      <div className="shot-workspace">
+        <ShotRail shot={shot} scenes={sceneList} />
+        <div className="shot-center">
+          {compareAttempts.length === 2 && (
+            <div className="shot-stage-toggle" role="group" aria-label="Режим сцены">
+              <button type="button" className={stageMode === "single" ? "is-active" : ""} onClick={() => setStageMode("single")}>Дубль</button>
+              <button type="button" className={stageMode === "compare" ? "is-active" : ""} onClick={() => setStageMode("compare")}>Сравнить</button>
+            </div>
+          )}
+          <ShotStage shot={shot} selected={selectedAttempt} compare={compareAttempts} mode={stageMode} videoRef={stageVideoRef} />
+          <ShotTakesStrip shot={shot} selectedIds={selectedIds} onSelect={selectTake} />
+        </div>
+        <aside className="shot-inspector">
+          <div className="shot-inspector__tabs"><ShotTabs tab={tab} onTab={openTab} /></div>
+          <div className="shot-inspector__body">
+            {error !== null && (
+              <p className="alert" role="alert">
+                {error}
+              </p>
+            )}
 
-      {error !== null && (
-        <p className="alert" role="alert">
-          {error}
-        </p>
-      )}
-
-      {notice !== null && <p className="notice">{notice}</p>}
+            {notice !== null && <p className="notice">{notice}</p>}
 
       <form className="panel shot-tab-panel" data-shot-tab="render" id="shot-render" onSubmit={saveShotSettings}>
         <h2>Параметры шота</h2>
@@ -408,7 +470,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         )}
       </section>
 
-      <section className="panel shot-tab-panel" data-shot-tab="render" id="shot-frame">
+      <section className="panel shot-tab-panel" data-shot-tab="frame" id="shot-frame">
         <div className="panel__head">
           <h2>Стартовый кадр</h2>
           {shot.start_keyframe_artifact_id !== null && (
@@ -439,26 +501,7 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
                 закрывает фон. Это не финальный keyframe — нужен отдельный matting.
               </p>
             )}
-            <label className="field">
-              <span>Seed (необязательно)</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                placeholder="авто"
-                value={seedText}
-                onChange={(event) => setSeedText(event.target.value)}
-              />
-            </label>
-            <label className="field">
-              <span>Под звук проекта (a2v): старт в треке, с</span>
-              <input
-                type="text"
-                inputMode="decimal"
-                placeholder="без звука"
-                value={audioStartText}
-                onChange={(event) => setAudioStartText(event.target.value)}
-              />
-            </label>
+
             <div className="reference__actions">
               <button
                 type="button"
@@ -490,7 +533,20 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         <p className="muted">Talking Preview, continuation, scene plan и композиции. Логика не изменена; это вторичные инструменты.</p>
       </section>
 
-      <div className="shot-tab-panel" data-shot-tab="lab"><ContinuationPanel shot={shot} onChanged={onReload} /></div>
+      {visited.has("lab") && <div className="shot-tab-panel" data-shot-tab="lab"><ContinuationPanel shot={shot} onChanged={onReload} /></div>}
+
+      <section className="panel shot-tab-panel" data-shot-tab="render" id="shot-render-options">
+        <div className="panel__head"><h2>Параметры рендера</h2><span className="muted">seed и звук</span></div>
+        <label className="field">
+          <span>Seed (необязательно)</span>
+          <input type="text" inputMode="numeric" placeholder="авто" value={seedText} onChange={(event) => setSeedText(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>Под звук проекта (a2v): старт в треке, с</span>
+          <input type="text" inputMode="decimal" placeholder="без звука" value={audioStartText} onChange={(event) => setAudioStartText(event.target.value)} />
+        </label>
+        <p className="muted">Seed применяется к новой попытке; a2v берёт звук проекта с указанной секунды.</p>
+      </section>
 
       {latestJobId !== null && (
         <div className="shot-tab-panel" data-shot-tab="render"><JobProgress jobId={latestJobId} projectId={shot.project_id} onSettled={onReload} /></div>
@@ -510,9 +566,9 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         />
       </div>
 
-      <div className="shot-tab-panel" data-shot-tab="lab"><MouthAnimationPanel shot={shot} onChanged={onReload} /></div>
+      {visited.has("lab") && <div className="shot-tab-panel" data-shot-tab="lab"><MouthAnimationPanel shot={shot} onChanged={onReload} /></div>}
 
-      <div className="shot-tab-panel" data-shot-tab="lab"><ScenePlanPanel shotId={shot.id} assets={availableAssets} onChanged={onReload} /></div>
+      {visited.has("lab") && <div className="shot-tab-panel" data-shot-tab="lab"><ScenePlanPanel shotId={shot.id} assets={availableAssets} onChanged={onReload} /></div>}
 
       {LIPSYNC_ENABLED && (
         <section className="panel shot-tab-panel" data-shot-tab="lab">
@@ -720,6 +776,27 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
           </ul>
         )}
       </section>
+          </div>
+          <div className="shot-actionbar">
+            <span className={`ms-status ${shot.render_ready ? "ms-status--ok" : "ms-status--muted"}`}>{shot.render_ready ? "render-ready" : "не готов"}</span>
+            <span className="muted">{shot.render_blockers.length > 0 ? `Не хватает: ${shot.render_blockers.join(", ")}` : "Все обязательные входы готовы"}</span>
+            <button type="button" className="button button--ok" disabled={busy !== null || !shot.render_ready} onClick={() => { setTab("render"); queueRender(); }}>
+              {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
+              Запустить рендер
+            </button>
+            <button
+              type="button"
+              className="button button--secondary"
+              title="73 кадра при том же разрешении, seed и workflow"
+              disabled={busy !== null || !shot.render_ready}
+              onClick={() => { setTab("render"); queueRender(true); }}
+            >
+              {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
+              Preview (73 кадра)
+            </button>
+          </div>
+        </aside>
+      </div>
     </section>
   );
 }

@@ -13,7 +13,7 @@ export type Route =
   | { name: "props" }
   | { name: "prop"; id: string }
   | { name: "shots" }
-  | { name: "shot"; id: string }
+  | { name: "shot"; id: string; tab?: string }
   | { name: "attempts" }
   | { name: "exports" }
   | { name: "jobs" }
@@ -21,8 +21,10 @@ export type Route =
   | { name: "series"; id: string };
 
 export function parseRoute(hash: string): Route {
-  const path = hash.replace(/^#\/?/, "").replace(/\/+$/, "");
+  const [rawPath, rawQuery = ""] = hash.split("?", 2);
+  const path = rawPath.replace(/^#\/?/, "").replace(/\/+$/, "");
   const [head, id] = path.split("/");
+  const tab = new URLSearchParams(rawQuery).get("tab") ?? undefined;
   if (head === "overview") return { name: "overview" };
   if (head === "projects") return { name: "projects" };
   if (head === "quick") return { name: "quick" };
@@ -32,7 +34,7 @@ export function parseRoute(hash: string): Route {
   if (head === "locations") return { name: "locations" };
   if (head === "props" && id) return { name: "prop", id };
   if (head === "props") return { name: "props" };
-  if (head === "shots" && id) return { name: "shot", id };
+  if (head === "shots" && id) return { name: "shot", id, ...(tab === undefined ? {} : { tab }) };
   if (head === "shots") return { name: "shots" };
   if (head === "attempts") return { name: "attempts" };
   if (head === "exports") return { name: "exports" };

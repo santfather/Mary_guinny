@@ -97,7 +97,7 @@ export function App() {
     if (route.name === "character") return <CharacterDetailPage characterId={route.id} />;
     if (route.name === "location") return <LibraryDetailPage kind="location" entityId={route.id} />;
     if (route.name === "prop") return <LibraryDetailPage kind="prop" entityId={route.id} />;
-    if (route.name === "shot") return <ShotDetailPage shotId={route.id} />;
+    if (route.name === "shot") return <ShotDetailPage shotId={route.id} initialTab={route.tab} />;
     if (route.name === "series") return <SeriesRunPage runId={route.id} />;
     if (route.name === "quick") return <QuickGeneratePage projectId={active?.id ?? null} />;
     if (route.name === "overview" && active !== null) return <OverviewPage project={active} agent={agent} />;

@@ -130,7 +130,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await page.locator("textarea").first().fill(PROMPT_V2);
   await page.getByRole("button", { name: "Новая версия промпта" }).click();
   await expect(page.getByText(/Создана версия промпта v2/)).toBeVisible();
-  await expect(page.getByText("не готов").first()).toBeVisible();
+  await expect(page.locator(".shot-actionbar").getByText("не готов")).toBeVisible();
 
   // 4. Render-ready via approved reference/composition/keyframe through API.
   const scenes = await apiJson(`/api/projects/${project.id}/scenes`);
@@ -173,8 +173,9 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   });
 
   await page.reload();
-  await expect(page.getByText("render-ready").first()).toBeVisible();
+  await expect(page.locator(".shot-actionbar").getByText("render-ready")).toBeVisible();
   await expect(page.getByRole("button", { name: "Запустить рендер" })).toBeEnabled();
+  await page.getByRole("button", { name: "Рендер", exact: true }).click();
 
   // 5. Invalid seed error, then queue + mock worker + approve.
   await page.getByLabel("Seed (необязательно)").fill("-1");
@@ -188,7 +189,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await page.getByRole("button", { name: "Запустить рендер" }).click();
   const queued = await renderResponse;
   expect(queued.status()).toBe(202);
-  await expect(page.getByRole("heading", { name: "Рендер" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Рендер", exact: true })).toBeVisible();
   await completeMockRender(shot.id);
   await page.reload();
   await page.getByRole("button", { name: "Дубли", exact: true }).click();
@@ -209,7 +210,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
 
   // 7. Cancel/retry in JobProgress, then jobs page polling stability.
   await page.goto(`/#/shots/${shot.id}`);
-  await expect(page.getByText("render-ready").first()).toBeVisible();
+  await expect(page.locator(".shot-actionbar").getByText("render-ready")).toBeVisible();
   await page.getByRole("button", { name: "Запустить рендер" }).click();
   await expect(page.getByRole("button", { name: "Отменить job" })).toBeVisible();
   await page.getByRole("button", { name: "Отменить job" }).click();
