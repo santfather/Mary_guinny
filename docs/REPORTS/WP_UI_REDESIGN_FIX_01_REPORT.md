@@ -267,7 +267,7 @@ F4 (4-way compare/sync), F5 (trim drag/validation), F6 (R7 экраны), F7 (CS
 
 | Проверка | Результат |
 |---|---|
-| `npm test` | **28 passed** (24 + compare/trim) |
+| `npm test` | **32 passed** (24 + 3 compare + 5 trim) |
 | `npm run build` | **PASS** |
 | Playwright Stage 5 | **PASS** |
 | Playwright Stage 6F | **PASS** |
