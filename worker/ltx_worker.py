@@ -55,6 +55,7 @@ from pipeline.comfyui.client import ComfyUIClient  # noqa: E402
 from memory import MemoryPolicy  # noqa: E402
 from flux_keyframe import FluxSettings, render_ref_keyframe, resolve_mflux_bin  # noqa: E402
 import a2v_render  # noqa: E402
+import video_backends  # noqa: E402
 from thermal import (  # noqa: E402
     DEFAULT_HELPER,
     DEFAULT_LOG_FILE,
@@ -526,6 +527,8 @@ def _render(
                 file=sys.stderr,
             )
 
+    metric_model = "dgrauet/ltx-2.3-mlx-q4"
+    metric_quant = "int4-g64"
     with tempfile.TemporaryDirectory(prefix="ltx-worker-") as directory:
         workdir = Path(directory)
         start_path = workdir / "start.png"
@@ -546,6 +549,18 @@ def _render(
             )
             workflow_version = a2v_render.WORKFLOW_VERSION
             parameters["a2v_audio_start_s"] = audio.get("start_s")
+        elif (backend := _video_backend()) is not None:
+            # Бенчмарк моделей: i2v через CLI другой модели (worker/video_backends.py).
+            video_path, workflow = _render_cli_backend(
+                api, job, worker_name, settings, gate, backend, start_path, workdir,
+                prompt=prompt, binding=binding, seed=seed,
+            )
+            workflow_version = backend.workflow_version
+            model_hash = backend.model
+            metric_model = backend.model
+            metric_quant = backend.quantization
+            parameters["video_backend"] = backend.name
+            parameters["backend_size"] = workflow.get("size")
         else:
             video_path, workflow = _render_comfy(
                 api, job, worker_name, settings, comfy, gate, template, binding,
@@ -589,7 +604,7 @@ def _render(
                 "job_id": job.job_id,
                 "attempt_id": job.attempt_id,
                 "profile": render_profile.name,
-                "model": "dgrauet/ltx-2.3-mlx-q4",
+                "model": metric_model,
                 "model_hash": model_hash,
                 "workflow_version": workflow_version,
                 "seed": seed,
@@ -597,7 +612,7 @@ def _render(
                 "frames": binding.num_frames, "fps": binding.frame_rate,
                 "stage1_steps": render_profile.stage1_steps,
                 "stage2_steps": render_profile.stage2_steps,
-                "quantization": "int4-g64",
+                "quantization": metric_quant,
                 "compute_dtype": render_profile.compute_dtype,
                 "low_ram": render_profile.low_ram,
                 "teacache": render_profile.teacache,
@@ -733,6 +748,71 @@ def _render_a2v(
     if not video_path.is_file():
         raise RenderError("invalid_output", "a2v не создал MP4", retryable=True)
     workflow = {"a2v_cli": [part if part != prompt else "<prompt>" for part in command[1:]]}
+    return video_path, workflow
+
+
+def _video_backend() -> video_backends.CliBackend | None:
+    try:
+        return video_backends.selected_backend()
+    except ValueError as error:
+        raise RenderError("invalid_video_backend", str(error)) from error
+
+
+def _render_cli_backend(
+    api: WorkerClient,
+    job: ClaimedJob,
+    worker_name: str,
+    settings: RenderSettings,
+    gate: ThermalGate | NullGate,
+    backend: video_backends.CliBackend,
+    start_path: Path,
+    workdir: Path,
+    *,
+    prompt: str,
+    binding: Any,
+    seed: int,
+) -> tuple[Path, dict[str, Any]]:
+    """Бенчмарк: i2v-рендер другой моделью через её CLI (подпроцесс, как a2v)."""
+
+    width, height = backend.render_size(binding.width, binding.height)
+    video_path = workdir / "output.mp4"
+    command = backend.build_command(
+        image=start_path,
+        prompt=prompt,
+        width=width,
+        height=height,
+        frames=binding.num_frames,
+        fps=int(binding.frame_rate),
+        seed=seed,
+        output=video_path,
+    )
+    cli_settings = a2v_render.A2VSettings(timeout_s=settings.render_timeout_s)
+    guard = _HeartbeatGuard(settings.lease_seconds)
+
+    def on_tick(elapsed: float) -> None:
+        gate.touch(job_id=job.job_id)
+        heartbeat = guard.beat(
+            lambda: _beat(api, job, worker_name, settings, min(0.9, 0.1 + elapsed / 1800.0), backend.name)
+        )
+        if heartbeat.get("status") == "cancel_requested":
+            raise RenderError("cancelled_by_user", "cancel requested by user")
+
+    log_path = workdir / f"{backend.name}.log"
+    try:
+        a2v_render.run(command, settings=cli_settings, on_tick=on_tick, log_path=log_path)
+    except a2v_render.A2VError as error:
+        raise RenderError(error.error_code, str(error), retryable=False) from error
+    finally:
+        keep = os.environ.get("MARY_BACKEND_LOG_DIR")
+        if keep and log_path.is_file():
+            Path(keep).mkdir(parents=True, exist_ok=True)
+            (Path(keep) / f"{backend.name}-{job.job_id[:8]}.log").write_bytes(log_path.read_bytes())
+    if not video_path.is_file():
+        raise RenderError("invalid_output", f"{backend.name} не создал MP4", retryable=False)
+    workflow = {
+        "cli": [part if part not in (prompt,) and "<AUDCAP>" not in part else "<prompt>" for part in command[1:]],
+        "size": [width, height],
+    }
     return video_path, workflow
 
 
