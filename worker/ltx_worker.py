@@ -426,6 +426,10 @@ def _render(
     raw_height = inputs.get("height")
     binding_width = raw_width if isinstance(raw_width, int) and not isinstance(raw_width, bool) else None
     binding_height = raw_height if isinstance(raw_height, int) and not isinstance(raw_height, bool) else None
+    # Бенчмарк: размер видео поверх размера из кадра FLUX (`MARY_RENDER_SIZE=480x864`).
+    size_override = _render_size_override()
+    if size_override is not None:
+        binding_width, binding_height = size_override
     raw_cfg = inputs.get("cfg_scale")
     cfg_scale = float(raw_cfg) if isinstance(raw_cfg, (int, float)) and not isinstance(raw_cfg, bool) else settings.cfg_scale
     quick_preset = inputs.get("preset")
@@ -498,6 +502,8 @@ def _render(
         "low_ram": render_profile.low_ram,
         "compute_dtype": render_profile.compute_dtype,
     }
+    if size_override is not None:
+        parameters["size_override"] = f"{size_override[0]}x{size_override[1]}"
     if loras:
         parameters["loras"] = [{"name": name, "strength": strength} for name, strength in loras]
     # WP-THERMAL-03 (T-07): preview — отдельная попытка, а не замена production.
@@ -760,6 +766,21 @@ def _render_a2v(
         raise RenderError("invalid_output", "a2v не создал MP4", retryable=True)
     workflow = {"a2v_cli": [part if part != prompt else "<prompt>" for part in command[1:]]}
     return video_path, workflow
+
+
+def _render_size_override() -> tuple[int, int] | None:
+    """`MARY_RENDER_SIZE=ШxВ` (кратно 32) или None."""
+
+    raw = (os.environ.get("MARY_RENDER_SIZE") or "").strip().lower()
+    if not raw:
+        return None
+    try:
+        width, height = (int(part) for part in raw.split("x"))
+    except ValueError as error:
+        raise RenderError("invalid_render_size", f"MARY_RENDER_SIZE={raw!r}: ожидается ШxВ") from error
+    if width % 32 or height % 32 or not (256 <= width <= 1280 and 256 <= height <= 1920):
+        raise RenderError("invalid_render_size", f"MARY_RENDER_SIZE={raw!r}: кратно 32, 256..1280×256..1920")
+    return width, height
 
 
 def _video_backend() -> video_backends.CliBackend | None:

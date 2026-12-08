@@ -1264,3 +1264,14 @@ def test_process_one_a2v_uses_cli_and_skips_comfy(tmp_path, monkeypatch) -> None
     assert complete["workflow_version"] == "ltx23-mlx-q4-a2v-distilled-cli-v1"
     assert complete["parameters"]["a2v_audio_start_s"] == 12.5
     assert "a2v_cli" in complete["parameters"]["workflow_snapshot"]
+
+
+def test_render_size_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MARY_RENDER_SIZE", raising=False)
+    assert ltx_worker._render_size_override() is None
+    monkeypatch.setenv("MARY_RENDER_SIZE", "480x864")
+    assert ltx_worker._render_size_override() == (480, 864)
+    for bad in ("480", "481x864", "64x64", "axb"):
+        monkeypatch.setenv("MARY_RENDER_SIZE", bad)
+        with pytest.raises(ltx_worker.RenderError):
+            ltx_worker._render_size_override()
