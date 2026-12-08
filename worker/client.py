@@ -18,6 +18,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 
+FAIL_MESSAGE_MAX = 500
+
+
 class WorkerError(RuntimeError):
     """Ошибка вызова worker API; `status` — HTTP-код или `None` (сеть/таймаут)."""
 
@@ -201,7 +204,9 @@ class WorkerClient:
                 "worker_name": worker_name,
                 "error_code": error_code,
                 "retryable": retryable,
-                "message": message,
+                # Сервер принимает не больше 500 символов; хвост трейсбека информативнее начала.
+                "message": message if message is None or len(message) <= FAIL_MESSAGE_MAX
+                else "…" + message[-(FAIL_MESSAGE_MAX - 1):],
             },
         )
         return dict(result or {})

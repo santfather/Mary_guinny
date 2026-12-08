@@ -20,6 +20,7 @@ from typing import Any
 GENERATE_NODE = "LTX2MLXGenerate"
 LOAD_IMAGE_NODE = "LoadImage"
 MODEL_LOADER_NODE = "LTX2MLXModelLoader"
+LORA_NODE = "LTX2MLXLora"
 
 # Входы, без которых рендер шота бессмысленен.
 REQUIRED_GENERATE_INPUTS = (
@@ -89,6 +90,55 @@ def workflow_version(template: dict[str, Any]) -> str:
     """Версия адаптации = префикс + хвост sha256 канонического шаблона."""
 
     return f"{WORKFLOW_VERSION_PREFIX}/{canonical_sha256(template)[:12]}"
+
+
+def parse_lora_spec(raw: str | None) -> list[tuple[str, float]]:
+    """`имя.safetensors:0.8[,другая.safetensors:0.5]` → [(имя, сила)].
+
+    Имя — файл из `models/loras` ComfyUI. Пустая строка/None — без LoRA.
+    """
+
+    loras: list[tuple[str, float]] = []
+    for item in (raw or "").split(","):
+        item = item.strip()
+        if not item:
+            continue
+        name, sep, strength = item.rpartition(":")
+        if not sep or not name.strip():
+            raise BindingError(f"LoRA: ожидается имя:сила, получено {item!r}")
+        try:
+            value = float(strength)
+        except ValueError as error:
+            raise BindingError(f"LoRA {name!r}: сила не число: {strength!r}") from error
+        if not -10.0 <= value <= 10.0:
+            raise BindingError(f"LoRA {name!r}: сила {value} вне [-10, 10]")
+        loras.append((name.strip(), value))
+    return loras
+
+
+def with_loras(template: dict[str, Any], loras: list[tuple[str, float]]) -> dict[str, Any]:
+    """Копия шаблона с нодами `LTX2MLXLora`, подключёнными к загрузчику модели.
+
+    LoRA сливается в трансформер при загрузке; шаблон меняется, поэтому меняется и
+    `workflow_version` — провенанс попытки различает рендеры с LoRA и без.
+    """
+
+    workflow = deepcopy(template)
+    if not loras:
+        return workflow
+    loader_id = _single_node(workflow, MODEL_LOADER_NODE)
+    loader = workflow[loader_id]["inputs"]
+    if any(key.startswith("loras.") for key in loader):
+        raise BindingError(f"{MODEL_LOADER_NODE}: LoRA уже заданы в шаблоне")
+    next_id = max((int(key) for key in workflow if str(key).isdigit()), default=0) + 1
+    for index, (name, strength) in enumerate(loras):
+        node_id = str(next_id + index)
+        workflow[node_id] = {
+            "class_type": LORA_NODE,
+            "inputs": {"lora_name": name, "strength": strength},
+        }
+        loader[f"loras.lora_{index}"] = [node_id, 0]
+    return workflow
 
 
 def load_template(path: Path) -> dict[str, Any]:

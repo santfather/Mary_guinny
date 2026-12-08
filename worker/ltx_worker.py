@@ -453,6 +453,9 @@ def _render(
                 f"{configured_dtype or '<unset>'})",
             )
         template = apply_profile(template, render_profile)
+        # Бенчмарк: LoRA для i2v через ComfyUI (`MARY_LTX_LORAS=имя.safetensors:0.8`).
+        loras = ltx_adapter.parse_lora_spec(os.environ.get("MARY_LTX_LORAS"))
+        template = ltx_adapter.with_loras(template, loras)
         binding = ltx_adapter.build_shot_binding(
             shot_key=shot_key,
             prompt=prompt,
@@ -495,6 +498,8 @@ def _render(
         "low_ram": render_profile.low_ram,
         "compute_dtype": render_profile.compute_dtype,
     }
+    if loras:
+        parameters["loras"] = [{"name": name, "strength": strength} for name, strength in loras]
     # WP-THERMAL-03 (T-07): preview — отдельная попытка, а не замена production.
     if inputs.get("preview"):
         parameters["preview"] = True
@@ -541,6 +546,12 @@ def _render(
         _beat(api, job, worker_name, settings, 0.05, "prepare")
 
         audio = inputs.get("audio")
+        if loras and (
+            (isinstance(audio, dict) and audio.get("content_url")) or _video_backend() is not None
+        ):
+            # a2v CLI и CLI-бэкенды не принимают пользовательские LoRA: молча
+            # рендерить без них — неверный провенанс.
+            raise RenderError("lora_not_supported", "MARY_LTX_LORAS работает только для i2v через ComfyUI")
         if isinstance(audio, dict) and audio.get("content_url"):
             # §4.36: a2v через CLI, вне ComfyUI; дальше — общий путь probe/upload/complete.
             video_path, workflow = _render_a2v(
