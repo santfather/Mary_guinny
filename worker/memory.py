@@ -171,7 +171,9 @@ class MemoryMonitor:
         if swap is not None:
             if swap.source != "sysctl" or swap.free_bytes is None:
                 return False, "swap_unknown"
-            if swap.free_bytes < self.policy.min_swap_free_gib * GIB:
+            # total=0: swap-файлов ещё нет, macOS создаст их по требованию — это не
+            # «swap кончился». Остальные проверки (RAM, давление) уже пройдены выше.
+            if swap.total_bytes and swap.free_bytes < self.policy.min_swap_free_gib * GIB:
                 return False, "swap_free_low"
         return True, None
 

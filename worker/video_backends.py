@@ -94,6 +94,8 @@ def kandinsky_prompt(prompt: str) -> str:
 class Kandinsky6Backend(CliBackend):
     root: Path = BENCH_ROOT / "src" / "kandinsky6-mlx"
     weights: Path = BENCH_ROOT / "weights" / "k6-lite-distill"
+    text_root: Path = BENCH_ROOT / "weights" / "k6-lite-distill-text"
+    qwen_bits: int = 8  # Qwen2.5-VL 7B в bf16 (15,5 ГБ) на 18 ГБ не помещается рядом с системой
     cache_limit_gib: float = 2.0
     long_side: int = 864
 
@@ -107,6 +109,8 @@ class Kandinsky6Backend(CliBackend):
             str(self.root / ".venv" / "bin" / "python"),
             str(self.root / "scripts" / "generate.py"),
             "--weights", str(self.weights),
+            "--text-root", str(self.text_root),
+            "--qwen-bits", str(self.qwen_bits),
             "--image", str(image),
             "--width", str(width), "--height", str(height),
             "--num-frames", str(frames),
