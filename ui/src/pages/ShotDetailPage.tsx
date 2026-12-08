@@ -21,6 +21,8 @@ import { ShotReferences } from "../components/ShotReferences";
 import { RefKeyframePanel } from "../components/RefKeyframePanel";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
+import { Button } from "../ui/Button";
+import { useToast } from "../ui/Toast";
 import { SHOT_TABS, ShotRail, ShotStage, ShotTabs, ShotTakesStrip, type ShotTab } from "../shot/ShotWorkspace";
 import { useAsync } from "../hooks/useAsync";
 import { useHotkeys } from "../hooks/useHotkeys";
@@ -90,6 +92,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
   const [queuedJobId, setQueuedJobId] = useState<string | null>(null);
   const validTab = SHOT_TABS.some((item) => item.id === initialTab) ? (initialTab as ShotTab) : "render";
   const [tab, setTab] = useState<ShotTab>(validTab);
+  const toast = useToast();
   const [visited, setVisited] = useState<Set<ShotTab>>(() => new Set([validTab]));
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [stageMode, setStageMode] = useState<"single" | "compare">("single");
@@ -223,6 +226,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
         const revision = result as { version: number; prompt: string };
         setPromptText(revision.prompt);
         setNotice(`Создана версия промпта v${revision.version}`);
+      toast.push({ tone: "ok", title: `Создана версия промпта v${revision.version}` });
       },
     );
   }
@@ -247,7 +251,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
           target_duration_frames: frames,
           timeline_fps: fps,
         }),
-      () => setNotice("Параметры шота сохранены"),
+      () => { setNotice("Параметры шота сохранены"); toast.push({ tone: "ok", title: "Параметры шота сохранены" }); },
     );
   }
 
@@ -299,7 +303,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
   }
 
   const sceneList = sceneShots.state.status === "ready" ? sceneShots.state.data : [];
-  const sceneShotList = sceneList.flatMap((scene) => scene.shots);
+  const sceneShotList = sceneList.find((scene) => scene.id === shot.scene_id)?.shots ?? [];
   const selectedAttempts = selectedIds
     .map((id) => shot.attempts.find((attempt) => attempt.id === id))
     .filter((attempt): attempt is NonNullable<typeof attempt> => attempt !== undefined);
@@ -413,9 +417,9 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
             <span>FPS</span>
             <input value={fpsText} inputMode="decimal" placeholder="напр. 24" onChange={(event) => setFpsText(event.target.value)} />
           </label>
-          <button className="button" type="submit" disabled={busy !== null}>
+          <Button variant="secondary" type="submit" disabled={busy !== null}>
             {busy === "shot-settings" ? "…" : "Сохранить"}
-          </button>
+          </Button>
         </div>
         {shotEditError !== null && <p className="alert" role="alert">{shotEditError}</p>}
       </form>
@@ -448,9 +452,9 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
           />
         </label>
         <div className="actions">
-          <button className="button button--ok" type="button" disabled={busy !== null} onClick={savePrompt}>
+          <Button variant="approve" type="button" disabled={busy !== null} onClick={savePrompt}>
             {busy === "prompt" ? "…" : "Новая версия промпта"}
-          </button>
+          </Button>
         </div>
         {promptError !== null && <p className="alert" role="alert">{promptError}</p>}
         {shot.prompt_revisions.length > 0 && (
@@ -503,14 +507,14 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
             )}
 
             <div className="reference__actions">
-              <button
+              <Button
                 type="button"
-                className="button button--small"
+                variant="secondary" size="sm"
                 disabled={busy !== null || approvedRevision === null}
                 onClick={createKeyframe}
               >
                 {busy === "keyframe" ? "…" : "Создать keyframe"}
-              </button>
+              </Button>
 
             </div>
             {shot.start_keyframe_artifact_id === null && (
@@ -614,14 +618,14 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
       <section className="panel shot-tab-panel" data-shot-tab="lab">
         <div className="panel__head">
           <h2>Композиции</h2>
-          <button
+          <Button
             type="button"
-            className="button button--small"
+            variant="secondary" size="sm"
             disabled={busy !== null || availableAssets.length === 0}
             onClick={() => setEditing("new")}
           >
             Новая ревизия
-          </button>
+          </Button>
         </div>
 
         {editing !== null && (
@@ -735,29 +739,29 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
                   {reviewable && (
                     <div className="list__actions">
                       {!preview && (
-                        <button
+                        <Button
                           type="button"
-                          className="button button--small button--ok"
+                          variant="approve" size="sm"
                           disabled={busy !== null || (approved && shot.status === "approved")}
                           onClick={() => reviewAttempt(attempt.id, "approve")}
                         >
                           {approved && shot.status === "approved" ? "Утверждено" : "Утвердить"}
-                        </button>
+                        </Button>
                       )}
-                      <button
+                      <Button
                         type="button"
-                        className="button button--small button--danger"
+                        variant="danger" size="sm"
                         disabled={busy !== null}
                         onClick={() => reviewAttempt(attempt.id, "reject")}
                       >
                         Отклонить
-                      </button>
+                      </Button>
                     </div>
                   )}
                   {attempt.kind === "keyframe" && attempt.status === "completed" && (
-                    <button
+                    <Button
                       type="button"
-                      className="button button--small"
+                      variant="secondary" size="sm"
                       disabled={
                         busy !== null || shot.start_keyframe_attempt_id === attempt.id
                       }
@@ -768,7 +772,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
                       }
                     >
                       Сделать стартовым
-                    </button>
+                    </Button>
                   )}
                 </li>
               );
@@ -780,20 +784,12 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
           <div className="shot-actionbar">
             <span className={`ms-status ${shot.render_ready ? "ms-status--ok" : "ms-status--muted"}`}>{shot.render_ready ? "render-ready" : "не готов"}</span>
             <span className="muted">{shot.render_blockers.length > 0 ? `Не хватает: ${shot.render_blockers.join(", ")}` : "Все обязательные входы готовы"}</span>
-            <button type="button" className="button button--ok" disabled={busy !== null || !shot.render_ready} onClick={() => { setTab("render"); queueRender(); }}>
-              {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
+            <Button variant="primary" loading={busy === "queue"} disabled={busy !== null || !shot.render_ready} onClick={() => { setTab("render"); queueRender(); }}>
               Запустить рендер
-            </button>
-            <button
-              type="button"
-              className="button button--secondary"
-              title="73 кадра при том же разрешении, seed и workflow"
-              disabled={busy !== null || !shot.render_ready}
-              onClick={() => { setTab("render"); queueRender(true); }}
-            >
-              {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
+            </Button>
+            <Button variant="secondary" loading={busy === "queue"} title="73 кадра при том же разрешении, seed и workflow" disabled={busy !== null || !shot.render_ready} onClick={() => { setTab("render"); queueRender(true); }}>
               Preview (73 кадра)
-            </button>
+            </Button>
           </div>
         </aside>
       </div>

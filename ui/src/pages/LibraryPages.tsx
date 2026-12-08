@@ -16,6 +16,9 @@ import { useAsync } from "../hooks/useAsync";
 import { useReferenceReview } from "../hooks/useReferenceReview";
 import { canApproveReference } from "../labels";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
+import { useToast } from "../ui/Toast";
 
 interface LibraryCopy {
   title: string;
@@ -69,6 +72,8 @@ export function LibraryListPage({
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const toast = useToast();
 
   async function create(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -85,6 +90,8 @@ export function LibraryListPage({
       });
       setName("");
       setDescription("");
+      setCreateOpen(false);
+      toast.push({ tone: "ok", title: "Запись создана" });
       reload();
     } catch (failure) {
       setError(errorText(failure));
@@ -100,41 +107,32 @@ export function LibraryListPage({
           <h1>{copy.title}</h1>
           <p className="muted">{copy.subtitle}</p>
         </div>
+        <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>{copy.createLabel}</Button>
       </header>
 
-      <form className="panel" onSubmit={(event) => void create(event)}>
-        <div className="panel__head">
-          <h2>{copy.createLabel}</h2>
-        </div>
-        <div className="form-row">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={copy.createLabel}
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setCreateOpen(false)}>Отмена</Button>
+            <Button variant="primary" type="submit" form="create-library" loading={busy}>Создать</Button>
+          </>
+        )}
+      >
+        <form id="create-library" onSubmit={(event) => void create(event)}>
           <label className="field field--grow">
             <span>Название</span>
-            <input
-              value={name}
-              maxLength={200}
-              placeholder={kind === "location" ? "Например, Кухня" : "Например, Красный мяч"}
-              onChange={(event) => setName(event.target.value)}
-            />
+            <input autoFocus value={name} maxLength={200} placeholder={kind === "location" ? "Например, Кухня" : "Например, Красный мяч"} onChange={(event) => setName(event.target.value)} />
           </label>
-          <button type="submit" className="button button--ok" disabled={busy}>
-            {busy ? "…" : "Создать"}
-          </button>
-        </div>
-        <label className="field">
-          <span>Описание</span>
-          <textarea
-            value={description}
-            rows={2}
-            maxLength={2000}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </label>
-        {error !== null && (
-          <p className="alert" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
+          <label className="field">
+            <span>Описание</span>
+            <textarea value={description} rows={2} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
+          </label>
+          {error !== null && <p className="alert" role="alert">{error}</p>}
+        </form>
+      </Modal>
 
       {state.status === "loading" && <StateView kind="loading" title={`Загрузка: ${copy.title}`} />}
 
@@ -339,9 +337,9 @@ export function LibraryDetailPage({
             <span>Название</span>
             <input name="name" defaultValue={snapshot.name} maxLength={200} />
           </label>
-          <button type="submit" className="button" disabled={busy !== null}>
+          <Button type="submit" variant="secondary" disabled={busy !== null}>
             {busy === "save" ? "…" : "Сохранить"}
-          </button>
+          </Button>
         </div>
         <label className="field">
           <span>Описание</span>
@@ -365,9 +363,9 @@ export function LibraryDetailPage({
               onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
             />
           </label>
-          <button type="submit" className="button button--ok" disabled={busy !== null}>
+          <Button type="submit" variant="approve" disabled={busy !== null}>
             {busy === "upload" ? "…" : "Загрузить"}
-          </button>
+          </Button>
         </form>
         <p className="muted">{copy.uploadHint}</p>
 

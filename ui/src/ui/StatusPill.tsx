@@ -3,7 +3,7 @@ import { Icon } from "./icons";
 
 function tone(status: string): "ok" | "info" | "warn" | "danger" | "muted" {
   if (["approved", "completed", "active"].includes(status)) return "ok";
-  if (["running", "leased", "pending"].includes(status)) return "info";
+  if (["running", "leased", "pending", "prompt_ready"].includes(status)) return "info";
   if (["changes_requested", "retry_wait", "paused", "cancel_requested"].includes(status)) return "warn";
   if (["rejected", "failed", "lease_expired", "cancelled"].includes(status)) return "danger";
   return "muted";

@@ -1,5 +1,6 @@
 import { Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { Button } from "../ui/Button";
 
 interface Props {
   children: ReactNode;
@@ -29,8 +30,8 @@ export class ErrorBoundary extends Component<Props, State> {
             <h1>Интерфейс столкнулся с ошибкой</h1>
             <p className="alert" role="alert">{this.state.error.message}</p>
             <div className="actions">
-              <button
-                className="button button--ok"
+              <Button
+                variant="approve"
                 type="button"
                 onClick={() => {
                   this.setState({ error: null });
@@ -38,7 +39,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 }}
               >
                 Перезагрузить
-              </button>
+              </Button>
             </div>
           </div>
         </section>

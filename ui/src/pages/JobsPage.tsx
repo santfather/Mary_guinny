@@ -5,6 +5,7 @@ import type { JobSummary } from "../api/types";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 /** STAGE 3: очередь/история job проекта (read-only, без CLI). */
 export function JobsPage({ projectId }: { projectId: string }) {
@@ -48,9 +49,7 @@ export function JobsPage({ projectId }: { projectId: string }) {
             Job проекта: статус, попытки, lease и ошибки. Обновление каждые 5 с.
           </p>
         </div>
-        <button className="button button--small" type="button" onClick={() => void load()}>
-          Обновить
-        </button>
+        <Button variant="secondary" size="sm" type="button" onClick={() => void load()}>Обновить</Button>
       </header>
 
       {jobs === null && error === null && <StateView kind="loading" title="Загрузка job" />}

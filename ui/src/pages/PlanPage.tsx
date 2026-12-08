@@ -6,6 +6,7 @@ import type { PlanWarning, ProductionPlan, ProjectAudio, Timeline } from "../api
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const SOURCE_LABELS: Record<string, string> = {
   llm: "LLM",
@@ -296,14 +297,14 @@ export function PlanPage({ projectId }: { projectId: string }) {
           </span>
         </label>
         <div className="actions">
-          <button
+          <Button
             type="button"
-            className="button button--ok"
+            variant="approve"
             disabled={busy || audio === null}
             onClick={() => void generate()}
           >
             {busy ? "Генерирую…" : "Сгенерировать план"}
-          </button>
+          </Button>
         </div>
         {error !== null && (
           <p className="alert" role="alert">

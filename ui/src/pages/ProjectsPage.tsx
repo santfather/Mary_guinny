@@ -7,6 +7,9 @@ import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { errorMessage } from "../errorMessage";
 import { useAsync } from "../hooks/useAsync";
+import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
+import { useToast } from "../ui/Toast";
 import { Icon } from "../ui/icons";
 
 export function ProjectsPage({
@@ -25,6 +28,8 @@ export function ProjectsPage({
   onReload: () => void;
 }) {
   const [title, setTitle] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const toast = useToast();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editing, setEditing] = useState<Project | null>(null);
@@ -39,6 +44,8 @@ export function ProjectsPage({
     try {
       const project = await api.createProject({ title: title.trim() });
       setTitle("");
+      setCreateOpen(false);
+      toast.push({ tone: "ok", title: "Проект создан" });
       onReload();
       onSelect(project.id);
     } catch (failure) {
@@ -74,25 +81,27 @@ export function ProjectsPage({
           <h1>Проекты</h1>
           <p className="muted">Создание и переименование проектов Mary Studio.</p>
         </div>
+        <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>Новый проект</Button>
       </header>
 
-      <form className="panel" onSubmit={create}>
-        <h2>Новый проект</h2>
-        <div className="form-row">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Новый проект"
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setCreateOpen(false)}>Отмена</Button>
+            <Button variant="primary" type="submit" form="create-project" loading={busy} disabled={title.trim() === ""}>Создать</Button>
+          </>
+        )}
+      >
+        <form id="create-project" onSubmit={create}>
           <label className="field field--grow">
             <span>Название</span>
-            <input
-              value={title}
-              maxLength={200}
-              onChange={(event) => setTitle(event.target.value)}
-              placeholder="Например, Nine Lives Band"
-            />
+            <input value={title} maxLength={200} onChange={(event) => setTitle(event.target.value)} placeholder="Например, Nine Lives Band" />
           </label>
-          <button className="button button--ok" type="submit" disabled={busy || title.trim() === ""}>
-            {busy ? "…" : "Создать"}
-          </button>
-        </div>
-      </form>
+        </form>
+      </Modal>
 
       {actionError !== null && !editing && (
         <p className="alert" role="alert">{actionError}</p>
@@ -103,7 +112,7 @@ export function ProjectsPage({
         <StateView kind="error" title="Не удалось загрузить проекты" message={error} onRetry={onReload} />
       )}
       {!loading && error === null && projects.length === 0 && (
-        <StateView kind="empty" title="Проектов нет" message="Создайте первый проект формой выше." />
+        <StateView kind="empty" title="Проектов нет" message="Создайте первый проект кнопкой «Новый проект»." />
       )}
 
       {!loading && projects.length > 0 && (
@@ -185,16 +194,16 @@ function ProjectCard({
           </label>
           {actionError !== null && <p className="alert">{actionError}</p>}
           <div className="actions">
-            <button className="button button--ok" type="submit" disabled={busy}>Сохранить</button>
-            <button className="button" type="button" onClick={onCancel}>Отмена</button>
+            <Button variant="secondary" type="submit" loading={busy}>Сохранить</Button>
+            <Button variant="ghost" type="button" onClick={onCancel}>Отмена</Button>
           </div>
         </form>
       ) : (
         <div className="actions">
-          <button className={active ? "button button--ok" : "button"} type="button" onClick={onSelect}>
+          <Button variant={active ? "approve" : "secondary"} type="button" onClick={onSelect}>
             {active ? "Текущий" : "Выбрать"}
-          </button>
-          <button className="button" type="button" onClick={onEdit}>Переименовать</button>
+          </Button>
+          <Button variant="secondary" type="button" onClick={onEdit}>Переименовать</Button>
         </div>
       )}
     </article>

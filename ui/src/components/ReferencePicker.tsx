@@ -12,6 +12,7 @@ import {
 } from "../labels";
 import { ReferenceCard } from "./ReferenceCard";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const VIEWS = ["front", "side", "three_quarter", "back", "other"] as const;
 const POSES = ["stand", "sit", "walk", "lie", "sleep", "custom"] as const;
@@ -262,9 +263,9 @@ export function ReferencePicker({ projectId, assets, onChanged }: ReferencePicke
             ))}
           </select>
         </label>
-        <button type="submit" className="button button--ok" disabled={busy !== null}>
+        <Button type="submit" variant="approve" disabled={busy !== null}>
           {busy === "upload" ? "…" : "Загрузить"}
-        </button>
+        </Button>
       </form>
 
       {error !== null && (

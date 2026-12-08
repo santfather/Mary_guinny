@@ -52,7 +52,7 @@ export function ComparePlayer({ attempts, videoRef }: {
           </div>
         ))}
       </div>
-      <button type="button" className="button button--small" onClick={toggle}>{playing ? "Пауза" : "Играть все"}</button>
+      <button type="button" className="button button--small button--secondary" onClick={toggle}>{playing ? "Пауза" : "Играть все"}</button>
     </div>
   );
 }

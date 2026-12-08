@@ -18,6 +18,7 @@ import {
 } from "../labels";
 import { StatusBadge } from "./StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 /** Один approved-кадр, к которому можно привязать калибровку рта. */
 interface MouthSource {
@@ -612,22 +613,22 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
                     />
                   </div>
                   <div className="list__actions">
-                    <button
+                    <Button
                       type="button"
-                      className="button button--small button--ok"
+                      variant="approve" size="sm"
                       disabled={busy !== null || !canApproveReference(item.status)}
                       onClick={() => reviewAudio(item, "approve")}
                     >
                       Approve Audio
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="button button--small button--danger"
+                      variant="danger" size="sm"
                       disabled={busy !== null || !canRejectReference(item.status)}
                       onClick={() => reviewAudio(item, "reject")}
                     >
                       Отклонить
-                    </button>
+                    </Button>
                   </div>
                 </li>
               );
@@ -777,30 +778,30 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
                 </label>
 
                 <div className="reference__actions">
-                  <button
+                  <Button
                     type="button"
-                    className="button button--small"
+                    variant="secondary" size="sm"
                     disabled={busy !== null || regionInvalid(form)}
                     onClick={saveCalibration}
                   >
                     {busy === "calibration" ? "…" : "Сохранить калибровку"}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="button button--small"
+                    variant="secondary" size="sm"
                     disabled={busy !== null || regionInvalid(form)}
                     onClick={() => preview("closed")}
                   >
                     Рот закрыт
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="button button--small"
+                    variant="secondary" size="sm"
                     disabled={busy !== null || regionInvalid(form)}
                     onClick={() => preview("open")}
                   >
                     Рот открыт
-                  </button>
+                  </Button>
                 </div>
                 {calibration !== null && (
                   <span className="muted mono">
@@ -886,9 +887,9 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
                     />
                     {variant !== null && variant.reference_asset_id !== null && (
                       <div className="reference__actions">
-                        <button
+                        <Button
                           type="button"
-                          className="button button--small button--ok"
+                          variant="approve" size="sm"
                           disabled={
                             busy !== null ||
                             variant.approved ||
@@ -897,17 +898,17 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
                           onClick={() => reviewViseme(variant, "approve")}
                         >
                           Утвердить
-                        </button>
-                        <button
+                        </Button>
+                        <Button
                           type="button"
-                          className="button button--small button--danger"
+                          variant="danger" size="sm"
                           disabled={
                             busy !== null || !canRejectReference(variant.status)
                           }
                           onClick={() => reviewViseme(variant, "reject")}
                         >
                           Отклонить
-                        </button>
+                        </Button>
                       </div>
                     )}
                   </li>
@@ -1020,14 +1021,14 @@ export function MouthAnimationPanel({ shot, onChanged }: MouthAnimationPanelProp
           </div>
         )}
         <div className="reference__actions">
-          <button
+          <Button
             type="button"
-            className="button button--ok"
+            variant="approve"
             disabled={busy !== null || blocked}
             onClick={generate}
           >
             {busy === "generate" ? "Генерация…" : "Сделать Talking Preview"}
-          </button>
+          </Button>
         </div>
 
         {result !== null && (

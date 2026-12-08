@@ -14,6 +14,7 @@ import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 type SeedMode = "random" | "fixed";
 
@@ -263,16 +264,16 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
               src={inputArtifact?.content_url ?? inputReference?.content_url}
               alt="Входное изображение Quick Generate"
             />
-            <button
+            <Button
               type="button"
-              className="button button--ghost"
+              variant="ghost"
               onClick={() => {
                 setInputArtifact(null);
                 setInputReference(null);
               }}
             >
               Убрать изображение
-            </button>
+            </Button>
           </div>
         )}
 
@@ -368,9 +369,7 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
         {error !== null && <p className="alert" role="alert">{error}</p>}
         {notice !== null && <p className="notice">{notice}</p>}
         <div className="actions">
-          <button className="button button--ok" type="submit" disabled={busy}>
-            {busy ? "…" : "Поставить в очередь"}
-          </button>
+          <Button variant="primary" type="submit" loading={busy}>Поставить в очередь</Button>
           {repeatSource !== null && <span className="muted">Повтор параметров: {repeatSource.id.slice(0, 8)}</span>}
         </div>
       </form>
@@ -401,8 +400,8 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
       <section className="panel">
         <div className="panel__head">
           <h2>История Quick Generate</h2>
-          <button
-            className="button button--small"
+          <Button
+            variant="secondary" size="sm"
             type="button"
             onClick={() => {
               history.reload();
@@ -410,7 +409,7 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
             }}
           >
             Обновить
-          </button>
+          </Button>
         </div>
         {history.state.status === "loading" && <StateView kind="loading" title="Загрузка истории" />}
         {history.state.status === "error" && (
@@ -450,9 +449,9 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
                       Скачать
                     </a>
                   )}
-                  <button className="button button--small" type="button" onClick={() => repeat(item)}>
+                  <Button variant="secondary" size="sm" type="button" onClick={() => repeat(item)}>
                     Повторить
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}

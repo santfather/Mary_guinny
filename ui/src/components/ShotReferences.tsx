@@ -5,6 +5,7 @@ import type { ReferenceAsset, ShotReference } from "../api/types";
 import { purposeLabel, referenceKindLabel } from "../labels";
 import { StatusBadge } from "./StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const PURPOSES = ["character", "location", "prop", "style", "other"] as const;
 
@@ -75,14 +76,14 @@ export function ShotReferences({ shotId, links, assets, onChanged }: ShotReferen
                 </div>
                 <span className="muted mono">{link.reference.sha256.slice(0, 16)}</span>
               </div>
-              <button
+              <Button
                 type="button"
-                className="button button--small button--danger"
+                variant="danger" size="sm"
                 disabled={busy}
                 onClick={() => void run(() => api.detachReference(shotId, link.id))}
               >
                 Отвязать
-              </button>
+              </Button>
             </li>
           ))}
         </ul>
@@ -124,9 +125,9 @@ export function ShotReferences({ shotId, links, assets, onChanged }: ShotReferen
               ))}
             </select>
           </label>
-          <button
+          <Button
             type="button"
-            className="button"
+            variant="secondary"
             disabled={busy || selected === null}
             onClick={() => {
               if (selected === null) return;
@@ -139,7 +140,7 @@ export function ShotReferences({ shotId, links, assets, onChanged }: ShotReferen
             }}
           >
             Привязать
-          </button>
+          </Button>
         </div>
       )}
     </section>

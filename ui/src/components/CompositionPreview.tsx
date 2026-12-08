@@ -5,6 +5,7 @@ import type {
 } from "../api/types";
 import { StatusBadge } from "./StatusBadge";
 import { WarningList } from "./WarningList";
+import { Button } from "../ui/Button";
 
 interface CompositionPreviewProps {
   composition: CompositionSummary;
@@ -73,44 +74,44 @@ export function CompositionPreview({
 
       <div className="reference__actions">
         {isDraft && (
-          <button
+          <Button
             type="button"
-            className="button button--small"
+            variant="secondary" size="sm"
             disabled={busy}
             onClick={onEdit}
           >
             Редактировать
-          </button>
+          </Button>
         )}
         {!isApproved && (
-          <button
+          <Button
             type="button"
-            className="button button--small"
+            variant="secondary" size="sm"
             disabled={busy}
             onClick={onRender}
           >
             Рендер
-          </button>
+          </Button>
         )}
         {canApprove && (
-          <button
+          <Button
             type="button"
-            className="button button--small button--ok"
+            variant="approve" size="sm"
             disabled={busy}
             onClick={onApprove}
           >
             Утвердить
-          </button>
+          </Button>
         )}
         {isApproved && (
-          <button
+          <Button
             type="button"
-            className="button button--small button--danger"
+            variant="danger" size="sm"
             disabled={busy}
             onClick={onSupersede}
           >
             Заменить
-          </button>
+          </Button>
         )}
       </div>
 
@@ -118,22 +119,22 @@ export function CompositionPreview({
         <div className="export">
           <p className="muted">Экспорт для LTX PoC: 512×512 без растяжения.</p>
           <div className="reference__actions">
-            <button
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               disabled={busy}
               onClick={() => onExport(512, "crop")}
             >
               Экспорт 512 crop
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               disabled={busy}
               onClick={() => onExport(512, "pad")}
             >
               Экспорт 512 pad
-            </button>
+            </Button>
           </div>
           {exported !== null && (
             <p className="muted">

@@ -1,5 +1,6 @@
 const STATUS_LABELS: Record<string, string> = {
   draft: "Черновик",
+  prompt_ready: "Готов к рендеру",
   approved: "Утверждён",
   rejected: "Отклонён",
   superseded: "Заменён",
@@ -138,6 +139,7 @@ export function stageLabel(stage: string): string {
 
 export function statusTone(status: string): "ok" | "danger" | "warn" | "muted" {
   if (status === "approved" || status === "active" || status === "completed") return "ok";
+  if (status === "prompt_ready" || status === "leased" || status === "running") return "warn";
   if (
     status === "rejected" ||
     status === "failed" ||

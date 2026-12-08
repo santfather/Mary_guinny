@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import type { Composition, ReferenceAsset } from "../api/types";
 import { referenceKindLabel } from "../labels";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 interface LayerDraft {
   reference_asset_id: string;
@@ -137,9 +138,9 @@ export function CompositionEditor({
             ? "Новая ревизия композиции"
             : `Правка ревизии ${composition.revision}`}
         </h3>
-        <button type="button" className="button button--small button--ghost" onClick={onCancel}>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>
           Отмена
-        </button>
+        </Button>
       </div>
 
       <div className="form-row">
@@ -163,14 +164,14 @@ export function CompositionEditor({
             onChange={(event) => setHeight(Number(event.target.value))}
           />
         </label>
-        <button
+        <Button
           type="button"
-          className="button button--small"
+          variant="secondary" size="sm"
           disabled={fallback === null}
           onClick={addLayer}
         >
           Добавить слой
-        </button>
+        </Button>
       </div>
 
       {assets.length === 0 && (
@@ -257,13 +258,13 @@ export function CompositionEditor({
                   onChange={(event) => update(index, { opacity: Number(event.target.value) })}
                 />
               </label>
-              <button
+              <Button
                 type="button"
-                className="button button--small button--danger"
+                variant="danger" size="sm"
                 onClick={() => removeLayer(index)}
               >
                 Убрать
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -276,9 +277,9 @@ export function CompositionEditor({
       )}
 
       <div className="form-row">
-        <button type="submit" className="button button--ok" disabled={busy || layers.length === 0}>
+        <Button type="submit" variant="approve" disabled={busy || layers.length === 0}>
           {busy ? "…" : composition === null ? "Сохранить ревизию" : "Сохранить правку"}
-        </button>
+        </Button>
       </div>
     </form>
   );

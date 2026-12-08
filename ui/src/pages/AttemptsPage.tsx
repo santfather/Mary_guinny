@@ -7,6 +7,7 @@ import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const PAGE_SIZE = 20;
 
@@ -201,9 +202,9 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
               ))}
             </select>
           </label>
-          <button type="button" className="button button--ghost" onClick={reset}>
+          <Button type="button" variant="ghost" onClick={reset}>
             Сбросить
-          </button>
+          </Button>
         </div>
       </section>
 
@@ -219,13 +220,13 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
         <section className="panel">
           <div className="panel__head">
             <h2>Сравнение</h2>
-            <button
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               onClick={() => setCompareIds([])}
             >
               Очистить
-            </button>
+            </Button>
           </div>
           <div className="compare">
             {compared.map((attempt) => {
@@ -259,14 +260,14 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
                   )}
                   <div className="reference__actions">
                     {!isPreviewAttempt(attempt) && (
-                      <button
+                      <Button
                         type="button"
-                        className="button button--small button--ok"
+                        variant="approve" size="sm"
                         disabled={busy !== null || attempt.approved}
                         onClick={() => void makeCurrent(attempt)}
                       >
                         {attempt.approved ? "Текущий" : "Сделать текущей"}
-                      </button>
+                      </Button>
                     )}
                     <a className="button button--small" href={`#/shots/${attempt.shot_id}`}>
                       К шоту
@@ -372,14 +373,14 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
                       </label>
                     )}
                     {canCompare && (
-                      <button
+                      <Button
                         type="button"
-                        className="button button--small button--ok"
+                        variant="approve" size="sm"
                         disabled={busy !== null || attempt.approved}
                         onClick={() => void makeCurrent(attempt)}
                       >
                         {attempt.approved ? "Текущий" : "Сделать текущей"}
-                      </button>
+                      </Button>
                     )}
                     <a className="button button--small" href={`#/shots/${attempt.shot_id}`}>
                       К шоту
@@ -391,25 +392,25 @@ export function AttemptsPage({ projectId }: { projectId: string }) {
           </ul>
 
           <div className="pager">
-            <button
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               disabled={offset === 0}
               onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
             >
               ← Назад
-            </button>
+            </Button>
             <span className="muted">
               {offset + 1}–{Math.min(offset + page.limit, page.total)} из {page.total}
             </span>
-            <button
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               disabled={offset + page.limit >= page.total}
               onClick={() => setOffset(offset + PAGE_SIZE)}
             >
               Вперёд →
-            </button>
+            </Button>
           </div>
         </>
       )}

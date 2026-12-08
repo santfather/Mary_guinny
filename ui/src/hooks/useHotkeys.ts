@@ -14,6 +14,7 @@ export function useHotkeys(handlers: Record<string, () => void>, enabled = true)
       const target = event.target as HTMLElement | null;
       if (target !== null && (target.matches(EDITABLE) || target.closest(EDITABLE) !== null)) return;
       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+      if (key === " " && target !== null && target.closest("button, a, [role='button']") !== null) return;
       const action = latest.current[key];
       if (action === undefined) return;
       event.preventDefault();

@@ -5,6 +5,7 @@ import type { RenderAgentStatus, SeriesRun } from "../api/types";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const POLL_MS = 3000;
 
@@ -95,41 +96,41 @@ export function SeriesRunPage({ runId }: { runId: string }) {
           {run.stop_on_error ? "да" : "нет"}
         </p>
         <div className="actions">
-          <button
+          <Button
             type="button"
-            className="button button--ok"
+            variant="approve"
             disabled={busy || (run.status !== "draft" && run.status !== "paused")}
             onClick={() => void act("start")}
           >
             Запустить
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="button"
+            variant="secondary"
             disabled={busy || run.status !== "running"}
             onClick={() => void act("pause")}
           >
             Пауза
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="button"
+            variant="secondary"
             disabled={busy || run.status !== "paused"}
             onClick={() => void act("resume")}
           >
             Продолжить
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="button"
+            variant="secondary"
             disabled={busy || run.status !== "running"}
             onClick={() => void act("stop-after-current")}
           >
             Остановить после текущего (prompt доиграет)
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="button button--danger"
+            variant="danger"
             disabled={busy || run.status === "cancelled" || run.status === "completed"}
             onClick={() => {
               if (
@@ -143,7 +144,7 @@ export function SeriesRunPage({ runId }: { runId: string }) {
             }}
           >
             Отменить прогон (без прерывания prompt)
-          </button>
+          </Button>
         </div>
         <p className="muted">
           «Остановить после текущего» и «Отменить прогон» не вызывают глобальный

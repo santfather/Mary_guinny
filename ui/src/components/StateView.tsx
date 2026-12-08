@@ -1,3 +1,5 @@
+import { Button } from "../ui/Button";
+
 interface StateViewProps {
   kind: "loading" | "empty" | "error";
   title: string;
@@ -12,9 +14,9 @@ export function StateView({ kind, title, message, onRetry }: StateViewProps) {
       <h2 className="state__title">{title}</h2>
       {message !== undefined && <p className="state__message">{message}</p>}
       {onRetry !== undefined && (
-        <button type="button" className="button" onClick={onRetry}>
+        <Button type="button" variant="secondary" onClick={onRetry}>
           Повторить
-        </button>
+        </Button>
       )}
     </div>
   );

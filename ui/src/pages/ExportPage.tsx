@@ -6,6 +6,8 @@ import type { ExportResult, ProjectAudio, Timeline } from "../api/types";
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
+import { useToast } from "../ui/Toast";
 
 interface Candidate {
   shotId: string;
@@ -65,6 +67,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
   const [fpsPolicy, setFpsPolicy] = useState<"24" | "30" | "source">("24");
   const [projectTrack, setProjectTrack] = useState<ProjectAudio | null>(null);
   const [trims, setTrims] = useState<Record<string, { start: number; end: number }>>({});
+  const toast = useToast();
 
   const data = candidates.state.status === "ready" ? candidates.state.data : [];
 
@@ -143,6 +146,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
         fps_policy: fpsPolicy,
       });
       setResult(created);
+      toast.push({ tone: "ok", title: "Экспорт готов" });
       exportsList.reload();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -278,19 +282,19 @@ export function ExportPage({ projectId }: { projectId: string }) {
           {audio !== null && (
             <div className="list__actions">
               <span className="muted">{audio.name}</span>
-              <button type="button" className="button button--ghost" onClick={() => setAudio(null)}>
+              <Button type="button" variant="ghost" onClick={() => setAudio(null)}>
                 Убрать
-              </button>
+              </Button>
             </div>
           )}
           {projectTrack !== null && audio?.id !== projectTrack.artifact_id && (
-            <button
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               onClick={() => setAudio({ id: projectTrack.artifact_id, name: "аудио проекта" })}
             >
               Использовать аудио проекта
-            </button>
+            </Button>
           )}
         </div>
       </section>
@@ -303,14 +307,9 @@ export function ExportPage({ projectId }: { projectId: string }) {
           </span>
         </div>
         <div className="actions">
-          <button
-            type="button"
-            className="button button--ok"
-            disabled={busy || ordered.length === 0}
-            onClick={() => void build()}
-          >
-            {busy ? "Собираю…" : "Собрать MP4"}
-          </button>
+          <Button variant="primary" loading={busy} disabled={ordered.length === 0} onClick={() => void build()}>
+            Собрать MP4
+          </Button>
         </div>
         {error !== null && (
           <p className="alert" role="alert">

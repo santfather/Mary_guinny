@@ -12,6 +12,7 @@ import {
 import { stageLabel, statusLabel } from "../labels";
 import { StatusBadge } from "./StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const POLL_MS = 3000;
 
@@ -204,26 +205,26 @@ export function JobProgress({
       {(showCancel || showRetry) && (
         <div className="actions">
           {showCancel && (
-            <button
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               onClick={cancel}
               disabled={busy}
             >
               {job.status === "pending" || job.status === "retry_wait"
                 ? "Отменить job"
                 : "Запросить отмену"}
-            </button>
+            </Button>
           )}
           {showRetry && (
-            <button
+            <Button
               type="button"
-              className="button button--small button--ok"
+              variant="approve" size="sm"
               onClick={retry}
               disabled={busy}
             >
               Повторить job
-            </button>
+            </Button>
           )}
         </div>
       )}

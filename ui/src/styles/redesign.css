@@ -240,14 +240,14 @@
   gap: var(--s-2);
   min-height: 38px;
   padding: 8px 14px;
-  border: 1px solid transparent;
+  border: 1px solid var(--c-line);
   border-radius: var(--r-sm);
-  background: var(--g-accent);
-  color: var(--c-bg);
+  background: var(--c-surface-3);
+  color: var(--c-text);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.01em;
-  box-shadow: var(--sh-1);
+  box-shadow: none;
   cursor: pointer;
   transition:
     filter var(--t-fast) var(--ease-out),
@@ -256,8 +256,8 @@
 }
 
 .button:hover:not(:disabled) {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
+  background: var(--c-surface-4);
+  border-color: var(--c-line-strong);
 }
 
 .button:active:not(:disabled) {

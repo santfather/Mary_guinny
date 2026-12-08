@@ -84,6 +84,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
 
   // 1. Project + character through UI.
   await page.goto("/#/projects");
+  await page.getByRole("button", { name: "Новый проект" }).click();
   await page.getByRole("heading", { name: "Новый проект" }).waitFor();
   await page.getByLabel("Название", { exact: true }).fill(PROJECT_TITLE);
   await page.getByRole("button", { name: "Создать", exact: true }).click();
@@ -92,6 +93,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await projectCard.getByRole("button", { name: /Выбрать|Текущий/ }).click();
   await expect(page.getByRole("heading", { name: "Персонажи" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
   await page.getByLabel("Имя").fill(CHARACTER_NAME);
   await page.getByRole("button", { name: "Создать", exact: true }).click();
   await expect(page.getByRole("heading", { name: CHARACTER_NAME })).toBeVisible();
@@ -105,13 +107,16 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
 
   // 2. Scene/shot create + edit through UI.
   await page.goto("/#/shots");
+  await page.getByRole("button", { name: "Сцена", exact: true }).click();
   await page.getByRole("heading", { name: "Новая сцена" }).waitFor();
   await page.getByLabel("Название", { exact: true }).fill("Stage5 Scene");
   await page.getByRole("button", { name: "Создать сцену" }).click();
   await expect(page.getByRole("heading", { name: /Сцена 1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Переименовать сцену 1" }).click();
   await page.getByLabel("Название сцены").fill("Stage5 Scene Edited");
-  await page.getByRole("button", { name: "Переименовать" }).click();
+  await page.getByRole("button", { name: "Переименовать", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Stage5 Scene Edited/ })).toBeVisible();
+  await page.getByRole("button", { name: "Шот", exact: true }).click();
   await page.getByLabel("Кадры").fill("73");
   await page.getByLabel("FPS").fill("24");
   await page.getByRole("button", { name: "Добавить шот" }).click();
@@ -122,14 +127,14 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await page.getByLabel("Кадры").fill("73");
   await page.getByLabel("FPS").fill("24");
   await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Параметры шота сохранены")).toBeVisible();
+  await expect(page.getByText("Параметры шота сохранены").first()).toBeVisible();
   await page.getByRole("button", { name: "Промпт", exact: true }).click();
   await page.locator("textarea").first().fill(PROMPT_V1);
   await page.getByRole("button", { name: "Новая версия промпта" }).click();
-  await expect(page.getByText(/Создана версия промпта v1/)).toBeVisible();
+  await expect(page.getByText(/Создана версия промпта v1/).first()).toBeVisible();
   await page.locator("textarea").first().fill(PROMPT_V2);
   await page.getByRole("button", { name: "Новая версия промпта" }).click();
-  await expect(page.getByText(/Создана версия промпта v2/)).toBeVisible();
+  await expect(page.getByText(/Создана версия промпта v2/).first()).toBeVisible();
   await expect(page.locator(".shot-actionbar").getByText("не готов")).toBeVisible();
 
   // 4. Render-ready via approved reference/composition/keyframe through API.

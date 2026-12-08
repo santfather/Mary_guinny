@@ -2,6 +2,7 @@ import type { ReferenceAsset } from "../api/types";
 import { canApproveReference, canRejectReference, poseLabel, viewLabel } from "../labels";
 import { AlphaBadge } from "./AlphaBadge";
 import { StatusBadge } from "./StatusBadge";
+import { Button } from "../ui/Button";
 
 interface ReferenceCardProps {
   asset: ReferenceAsset;
@@ -56,42 +57,42 @@ export function ReferenceCard({
       )}
 
       <div className="reference__actions">
-        <button
+        <Button
           type="button"
-          className="button button--small button--ghost"
+          variant="ghost" size="sm"
           onClick={() => onOpen(asset)}
         >
           Открыть
-        </button>
+        </Button>
         {extraAction !== undefined && (
-          <button
+          <Button
             type="button"
-            className="button button--small"
+            variant="secondary" size="sm"
             disabled={pending}
             onClick={() => extraAction.onSelect(asset)}
           >
             {extraAction.label}
-          </button>
+          </Button>
         )}
         {canApproveReference(asset.status) && (
-          <button
+          <Button
             type="button"
-            className="button button--small button--ok"
+            variant="approve" size="sm"
             disabled={pending}
             onClick={() => onApprove(asset)}
           >
             {pending ? "…" : "Утвердить"}
-          </button>
+          </Button>
         )}
         {canRejectReference(asset.status) && (
-          <button
+          <Button
             type="button"
-            className="button button--small button--danger"
+            variant="danger" size="sm"
             disabled={pending}
             onClick={() => onReject(asset)}
           >
             Отклонить
-          </button>
+          </Button>
         )}
       </div>
     </article>

@@ -9,6 +9,7 @@ import {
   usableForRefKeyframe,
 } from "../refKeyframe";
 import { JobProgress } from "./JobProgress";
+import { Button } from "../ui/Button";
 
 /**
  * DECISIONS §4.35: стартовый кадр по 1–5 референсам (FLUX.2 klein).
@@ -150,14 +151,14 @@ export function RefKeyframePanel({
             onChange={(event) => setSeedText(event.target.value)}
           />
         </label>
-        <button
+        <Button
           type="button"
-          className="button button--small button--ok"
+          variant="approve" size="sm"
           disabled={busy || selected.length === 0 || prompt.trim() === ""}
           onClick={() => void submit()}
         >
           {busy ? "…" : "Собрать кадр"}
-        </button>
+        </Button>
       </div>
       {error !== null && <p className="error">{error}</p>}
       {jobId !== null && (
