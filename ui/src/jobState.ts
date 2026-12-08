@@ -48,7 +48,7 @@ export function jobStatusHint(status: string): string | null {
     return "Отмена запрошена: ComfyUI prompt не прерывается, дождитесь завершения.";
   }
   if (status === "lease_expired") {
-    return "Lease истёк: нужен ручной retry; новый prompt не создаётся.";
+    return "Воркер пропал: задача вернётся в очередь автоматически? Проверьте lease и retry.";
   }
   if (status === "retry_wait") {
     return "Ожидает повтора после ошибки.";

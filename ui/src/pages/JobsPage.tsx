@@ -78,7 +78,7 @@ export function JobsPage({ projectId }: { projectId: string }) {
                 <div className="jobs-current">
                   {active.map((job) => (
                     <article className="job-current" key={job.id}>
-                      <div className="list__meta"><strong className="mono">job {job.id.slice(0, 8)}</strong><StatusBadge status={job.status} /></div>
+                      <div className="list__meta"><strong className="mono">job {job.id.slice(0, 8)}</strong><span title={job.status === "lease_expired" ? "Задача вернётся в очередь автоматически" : undefined}><StatusBadge status={job.status} /></span></div>
                       <p className="muted">{job.kind} · попытка {job.attempts}/{job.max_attempts}{job.shot_id !== null && <> · <a href={`#/shots/${job.shot_id}`}>шот</a></>}</p>
                       <div className="progress"><div className="progress__bar" style={{ width: `${Math.min(100, (job.attempts / Math.max(1, job.max_attempts)) * 100)}%` }} /></div>
                       <div className="actions"><Button variant="danger" size="sm" type="button" onClick={() => { if (window.confirm("Отменить job?")) void api.cancelJob(job.id, projectId).then(() => void load()); }}>Отменить</Button></div>
@@ -113,7 +113,7 @@ export function JobsPage({ projectId }: { projectId: string }) {
                       ` · lease до ${new Date(job.lease_until).toLocaleTimeString()}`}
                   </span>
                 </div>
-                <StatusBadge status={job.status} />
+                <span title={job.status === "lease_expired" ? "Задача вернётся в очередь автоматически" : undefined}><StatusBadge status={job.status} /></span>
               </div>
             </li>
           ))}

@@ -8,11 +8,11 @@ const STATUS_LABELS: Record<string, string> = {
   active: "Активен",
   archived: "В архиве",
   pending: "В очереди",
-  leased: "Взят воркером",
+  leased: "Взят в работу",
   running: "Идёт",
   retry_wait: "Ждёт повтора",
-  cancel_requested: "Запрошена отмена",
-  lease_expired: "Lease истёк",
+  cancel_requested: "Отменяется",
+  lease_expired: "Воркер пропал",
   paused: "Пауза",
   stopping: "Останавливается",
   completed: "Завершён",
@@ -137,13 +137,12 @@ export function stageLabel(stage: string): string {
   return STAGE_LABELS[stage] ?? stage;
 }
 
-export function statusTone(status: string): "ok" | "danger" | "warn" | "muted" {
+export function statusTone(status: string): "ok" | "danger" | "warn" | "info" | "muted" {
   if (status === "approved" || status === "active" || status === "completed") return "ok";
-  if (status === "prompt_ready" || status === "leased" || status === "running") return "warn";
+  if (status === "prompt_ready" || status === "leased" || status === "running" || status === "pending") return "info";
   if (
     status === "rejected" ||
     status === "failed" ||
-    status === "changes_requested" ||
     status === "lease_expired"
   ) {
     return "danger";
@@ -152,8 +151,7 @@ export function statusTone(status: string): "ok" | "danger" | "warn" | "muted" {
     status === "superseded" ||
     status === "paused" ||
     status === "stopping" ||
-    status === "running" ||
-    status === "leased" ||
+    status === "changes_requested" ||
     status === "retry_wait" ||
     status === "cancel_requested"
   ) {

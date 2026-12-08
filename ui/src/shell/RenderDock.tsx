@@ -77,6 +77,7 @@ export function RenderDock({ data, error, onOpenMenu }: {
           <div><span>Очередь</span><strong>{pending}</strong></div>
           <div><span>Термо</span><strong>{thermal}</strong></div>
           {data?.admission.reason != null && <p className="ms-dock__reason">{data.admission.reason}</p>}
+          {job?.status === "lease_expired" && <p className="ms-dock__reason">Задача вернётся в очередь автоматически</p>}
         </div>
       )}
     </section>
