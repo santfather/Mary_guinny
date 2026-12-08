@@ -317,7 +317,18 @@ function ShotDetailBody({ shot, onReload }: { shot: ShotDetail; onReload: () => 
         <span className={`ms-status ${shot.render_ready ? "ms-status--ok" : "ms-status--muted"}`}>{shot.render_ready ? "render-ready" : "не готов"}</span>
         <span className="muted">{shot.render_blockers.length > 0 ? `Не хватает: ${shot.render_blockers.join(", ")}` : "Все обязательные входы готовы"}</span>
         <button type="button" className="button button--ok" disabled={busy !== null || !shot.render_ready} onClick={() => { setTab("render"); queueRender(); }}>
-          {busy === "queue" ? "Постановка…" : "Запустить рендер"}
+          {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
+          Запустить рендер
+        </button>
+        <button
+          type="button"
+          className="button button--secondary"
+          title="73 кадра при том же разрешении, seed и workflow"
+          disabled={busy !== null || !shot.render_ready}
+          onClick={() => { setTab("render"); queueRender(true); }}
+        >
+          {busy === "queue" && <span className="ms-spinner" aria-hidden="true" />}
+          Preview (73 кадра)
         </button>
       </div>
 

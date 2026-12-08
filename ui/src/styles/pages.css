@@ -290,3 +290,6 @@
   .shot-stage__media, .shot-stage__empty { width: 120px; height: 214px; max-height: 214px; }
   .shot-stage__caption strong { font-size: 22px; }
 }
+.button--secondary { color: var(--c-text); background: var(--c-surface-3); border-color: var(--c-line); }
+.button--secondary:hover:not(:disabled) { background: var(--c-surface-4); border-color: var(--c-line-strong); }
+.shot-actionbar .button { white-space: nowrap; }
