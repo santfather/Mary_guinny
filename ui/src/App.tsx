@@ -1,4 +1,4 @@
-import type { ChangeEvent } from "react";
+import { useEffect, useState } from "react";
 
 import { api } from "./api/client";
 import { StateView } from "./components/StateView";
@@ -17,16 +17,30 @@ import { QuickGeneratePage } from "./pages/QuickGeneratePage";
 import { SeriesRunPage } from "./pages/SeriesRunPage";
 import { ShotDetailPage } from "./pages/ShotDetailPage";
 import { ShotsPage } from "./pages/ShotsPage";
+import { Breadcrumbs } from "./shell/Breadcrumbs";
+import { RenderDock } from "./shell/RenderDock";
+import { Sidebar } from "./shell/Sidebar";
+import { useRenderAgent } from "./shell/useRenderAgent";
+import { ToastProvider } from "./ui/Toast";
+import { Icon } from "./ui/icons";
+
+function readSidebarCollapsed(): boolean {
+  try {
+    return window.localStorage.getItem("mary.sidebar") === "1";
+  } catch {
+    return false;
+  }
+}
 
 export function App() {
   const route = useHashRoute();
   const projects = useAsync(() => api.projects(), []);
+  const [collapsed, setCollapsed] = useState(readSidebarCollapsed);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const { data: agent, error: agentError } = useRenderAgent();
 
   const list = projects.state.status === "ready" ? projects.state.data : [];
   const { project: active, selectProject } = useProjectSelection(route, list);
-  const inProjects = route.name === "projects";
-  const inQuick = route.name === "quick";
-  const inCharacters = route.name === "characters" || route.name === "character";
   const inShots = route.name === "shots" || route.name === "shot";
   const inAttempts = route.name === "attempts";
   const inExports = route.name === "exports";
@@ -34,25 +48,44 @@ export function App() {
   const inPlan = route.name === "plan";
   const libraryKind = libraryKindOf(route);
 
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [route]);
+
+  function toggleSidebar(): void {
+    setCollapsed((value) => {
+      const next = !value;
+      try {
+        window.localStorage.setItem("mary.sidebar", next ? "1" : "0");
+      } catch {
+        // localStorage is best-effort here; layout still works without it.
+      }
+      return next;
+    });
+  }
+
+  function changeProject(projectId: string): void {
+    selectProject(projectId);
+    setMobileOpen(false);
+    if (!("id" in route)) return;
+    if (route.name === "shot" || route.name === "series") {
+      navigate("#/shots");
+      return;
+    }
+    if (route.name === "location" || route.name === "prop") {
+      navigate(libraryKind === "prop" ? "#/props" : "#/locations");
+      return;
+    }
+    navigate("#/characters");
+  }
+
   function renderContent() {
-    if (route.name === "character") {
-      return <CharacterDetailPage characterId={route.id} />;
-    }
-    if (route.name === "location") {
-      return <LibraryDetailPage kind="location" entityId={route.id} />;
-    }
-    if (route.name === "prop") {
-      return <LibraryDetailPage kind="prop" entityId={route.id} />;
-    }
-    if (route.name === "shot") {
-      return <ShotDetailPage shotId={route.id} />;
-    }
-    if (route.name === "series") {
-      return <SeriesRunPage runId={route.id} />;
-    }
-    if (route.name === "quick") {
-      return <QuickGeneratePage projectId={active?.id ?? null} />;
-    }
+    if (route.name === "character") return <CharacterDetailPage characterId={route.id} />;
+    if (route.name === "location") return <LibraryDetailPage kind="location" entityId={route.id} />;
+    if (route.name === "prop") return <LibraryDetailPage kind="prop" entityId={route.id} />;
+    if (route.name === "shot") return <ShotDetailPage shotId={route.id} />;
+    if (route.name === "series") return <SeriesRunPage runId={route.id} />;
+    if (route.name === "quick") return <QuickGeneratePage projectId={active?.id ?? null} />;
     if (route.name === "projects") {
       return (
         <ProjectsPage
@@ -65,9 +98,7 @@ export function App() {
         />
       );
     }
-    if (projects.state.status === "loading") {
-      return <StateView kind="loading" title="Загрузка проектов" />;
-    }
+    if (projects.state.status === "loading") return <StateView kind="loading" title="Загрузка проектов" />;
     if (projects.state.status === "error") {
       return (
         <StateView
@@ -79,144 +110,49 @@ export function App() {
       );
     }
     if (active === null) {
-      return (
-        <StateView
-          kind="empty"
-          title="Проектов нет"
-          message="Создайте проект в базе, чтобы наполнить библиотеку."
-        />
-      );
+      return <StateView kind="empty" title="Проектов нет" message="Создайте проект в базе, чтобы наполнить библиотеку." />;
     }
-    if (route.name === "locations") {
-      return <LibraryListPage kind="location" projectId={active.id} />;
-    }
-    if (route.name === "props") {
-      return <LibraryListPage kind="prop" projectId={active.id} />;
-    }
-    if (route.name === "shots") {
-      return <ShotsPage projectId={active.id} />;
-    }
-    if (route.name === "attempts") {
-      return <AttemptsPage projectId={active.id} />;
-    }
-    if (route.name === "exports") {
-      return <ExportPage projectId={active.id} />;
-    }
-    if (route.name === "jobs") {
-      return <JobsPage projectId={active.id} />;
-    }
-    if (route.name === "plan") {
-      return <PlanPage projectId={active.id} />;
-    }
+    if (route.name === "locations") return <LibraryListPage kind="location" projectId={active.id} />;
+    if (route.name === "props") return <LibraryListPage kind="prop" projectId={active.id} />;
+    if (inShots) return <ShotsPage projectId={active.id} />;
+    if (inAttempts) return <AttemptsPage projectId={active.id} />;
+    if (inExports) return <ExportPage projectId={active.id} />;
+    if (inJobs) return <JobsPage projectId={active.id} />;
+    if (inPlan) return <PlanPage projectId={active.id} />;
     return <CharacterListPage projectId={active.id} />;
   }
 
-  const hasEntityId = "id" in route;
-
-  // На detail-маршруте проект задаётся сущностью из прямой ссылки, поэтому после
-  // явного выбора уводим на список страниц выбранного проекта.
-  function changeProject(projectId: string): void {
-    selectProject(projectId);
-    if (!hasEntityId) return;
-    if (route.name === "shot" || route.name === "series") {
-      navigate("#/shots");
-      return;
-    }
-    if (route.name === "location" || route.name === "prop") {
-      navigate(libraryKind === "prop" ? "#/props" : "#/locations");
-      return;
-    }
-    navigate("#/characters");
-  }
+  const pending = (agent?.queue.active_render_jobs ?? 0) + (agent?.queue.pending_render_jobs ?? 0);
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand__name">Mary Studio</span>
-          <span className="brand__tag">студия</span>
+    <ToastProvider>
+      <div className={`ms-app ${collapsed ? "is-sidebar-collapsed" : ""}`}>
+        <Sidebar
+          projects={list}
+          project={active}
+          route={route}
+          collapsed={collapsed}
+          mobileOpen={mobileOpen}
+          onToggle={toggleSidebar}
+          onSelectProject={changeProject}
+          onCloseMobile={() => setMobileOpen(false)}
+          queueCount={pending}
+        />
+        <div className="ms-shell">
+          <header className="ms-contentbar">
+            <button type="button" className="ms-icon-button ms-menu-button" onClick={() => setMobileOpen(true)} aria-label="Открыть меню">
+              <Icon name="menu" size={18} />
+            </button>
+            <Breadcrumbs project={active} route={route} />
+            <div className="ms-contentbar__actions">
+              <a className="ms-quick-link" href="#/quick"><Icon name="bolt" size={15} /> Быстрая генерация</a>
+            </div>
+          </header>
+          <main className="main ms-content">{renderContent()}</main>
         </div>
-        <nav className="nav" aria-label="Разделы">
-          <a
-            href="#/projects"
-            className={inProjects ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Проекты
-          </a>
-          <a
-            href="#/quick"
-            className={inQuick ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Быстрая генерация
-          </a>
-          <a
-            href="#/characters"
-            className={inCharacters ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Персонажи
-          </a>
-          <a
-            href="#/locations"
-            className={libraryKind === "location" ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Локации
-          </a>
-          <a
-            href="#/props"
-            className={libraryKind === "prop" ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Предметы
-          </a>
-          <a
-            href="#/shots"
-            className={inShots ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Шоты
-          </a>
-          <a
-            href="#/attempts"
-            className={inAttempts ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Попытки
-          </a>
-          <a
-            href="#/jobs"
-            className={inJobs ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Очередь
-          </a>
-          <a
-            href="#/exports"
-            className={inExports ? "nav__link nav__link--active" : "nav__link"}
-          >
-            Сборка
-          </a>
-          <a
-            href="#/plan"
-            className={inPlan ? "nav__link nav__link--active" : "nav__link"}
-          >
-            План
-          </a>
-        </nav>
-        {list.length > 1 && active !== null && (
-          <label className="field field--inline">
-            <span>Проект</span>
-            <select
-              value={active.id}
-              onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-                changeProject(event.target.value)
-              }
-            >
-              {list.map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.title}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-      </header>
-      <main className="main">{renderContent()}</main>
-    </div>
+        {mobileOpen && <button type="button" className="ms-scrim" onClick={() => setMobileOpen(false)} aria-label="Закрыть меню" />}
+        <RenderDock data={agent} error={agentError} onOpenMenu={() => setMobileOpen(true)} />
+      </div>
+    </ToastProvider>
   );
 }
