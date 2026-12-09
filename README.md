@@ -5,7 +5,7 @@
 [![CI](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml/badge.svg)](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
-![Tests](https://img.shields.io/badge/tests-649%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-657%20passed-brightgreen)
 
 **Статус: working MVP, только локально.** Работает: библиотека персонажей и
 референсов, стартовый кадр, очередь и воркер LTX, ревью/утверждение попыток,
@@ -26,8 +26,10 @@ NO-GO для регулярного выпуска роликов — [отчё�
 
 </details>
 
-> Демо-GIF появится в `docs/demo/` (пакет WP-POLISH-M5): источник — готовые рендеры
-> автора, они не хранятся в git (там только лёгкие PNG выше).
+> Демо-GIF появятся в [`docs/demo/`](docs/demo/README.md): скрипт
+> [`scripts/make_demo_gif.sh`](scripts/make_demo_gif.sh) готов (ffmpeg, два прохода
+> палитры, автопроверка лимита 5 МБ), нужны исходные рендеры — их даёт автор.
+> Полные ролики — в GitHub Releases (решение D-2), не в git.
 
 ## Быстрый старт
 
@@ -119,7 +121,7 @@ stateDiagram-v2
 
 | Что | Значение | Источник |
 |---|---|---|
-| Автотесты | **649** (429 backend + 186 корневых + 34 UI), `make verify` → EXIT=0 | [evidence/hygiene.md](docs/evidence/hygiene.md), [RESUME_CLAIMS.md](docs/RESUME_CLAIMS.md) |
+| Автотесты | **657** (429 backend + 194 корневых + 34 UI), `make verify` → EXIT=0 | [evidence/hygiene.md](docs/evidence/hygiene.md), [RESUME_CLAIMS.md](docs/RESUME_CLAIMS.md) |
 | CI | pytest backend и корня на сервисном PostgreSQL, `npm test`, `tsc`, build | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Рендер профиля `safe` | 576×1024, **1062.5 с/шот** (24 шота серии «NLB-single») | [backend/app/presets.py](backend/app/presets.py) |
 | Формат готового шота | 576×1024, 24 fps, 193 кадра, 8.04 с, h264 + aac | [PROJECT_STATUS_SUMMARY](docs/REPORTS/PROJECT_STATUS_SUMMARY.md) |
@@ -162,6 +164,7 @@ stateDiagram-v2
 | [docs/evidence/hygiene.md](docs/evidence/hygiene.md) | H1/H2/H3/H10: секреты, личные данные, большие файлы — с командами |
 | [docs/RESUME_CLAIMS.md](docs/RESUME_CLAIMS.md) | сверка утверждений резюме с фактическими числами |
 | [docs/BRANCHES.md](docs/BRANCHES.md) | ветви и worktree: что оставить, что закрыть |
+| [docs/demo/README.md](docs/demo/README.md) | демо-GIF: правила, имена, как собрать и где лежат полные ролики |
 | [AGENTS.md](AGENTS.md) | правила работы в репозитории (один WP за раз, запреты) |
 
 ## Legacy: исходный CLI-пайплайн
