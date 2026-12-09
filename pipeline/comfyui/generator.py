@@ -75,7 +75,7 @@ class ComfyUISetupChecker:
 
         missing_models = self._missing_models(workflow_cfg)
         if missing_nodes:
-            notes.append("Установите custom nodes через ComfyUI Manager (см. scenario.md).")
+            notes.append("Установите custom nodes через ComfyUI Manager (см. docs/SCENARIO.md).")
         if missing_models:
             notes.append("Скачайте модели в ComfyUI/models/ (см. workflow_config.json).")
 
@@ -118,7 +118,8 @@ class ComfyUISetupChecker:
     def _resolve_comfyui_root(self) -> Path | None:
         if self.settings.comfyui_root and self.settings.comfyui_root.exists():
             return self.settings.comfyui_root
-        candidate = Path("/Users/vladislavkovalenko/Projects/RETRO_LINUX_TERMINAL_GAME/ComfyUI")
+        # Фолбэк: локальная копия ComfyUI внутри репозитория (runtime/ComfyUI, вне Git).
+        candidate = Path(__file__).resolve().parents[2] / "runtime" / "ComfyUI"
         return candidate if candidate.exists() else None
 
 
