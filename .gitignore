@@ -30,3 +30,9 @@ export/
 # Playwright local artifacts
 ui/test-results/
 ui/playwright-report/
+
+# Логи и локальные настройки редакторов
+*.log
+.idea/
+.vscode/
+node_modules/

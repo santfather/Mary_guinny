@@ -1,6 +1,6 @@
 # Документация Mary Studio — карта
 
-> Обновлено: 2026-12-07. Этот файл — точка входа в `docs/`. Если документ ниже
+> Обновлено: 2026-12-09. Этот файл — точка входа в `docs/`. Если документ ниже
 > противоречит более новому, верить более новому и поправить карту.
 
 ## С чего начать
@@ -57,6 +57,9 @@ PROJECT_AUDIT_2026_11 (сводный), OPEN_RISKS, DATABASE_INTEGRITY, STORAGE_
 
 | Документ | Что это |
 |---|---|
+| [RUNNING.md](RUNNING.md) | Локальный запуск и эксплуатация: `mary.sh`, монитор, импорт серии, воркер, прогоны серий |
+| [LEGACY_CLI.md](LEGACY_CLI.md) | Первая версия проекта: CLI-пайплайн `main.py` + `pipeline/` (снимок 2026-10-28) |
+| [SCENARIO.md](SCENARIO.md) | Исходная концепция шоу про Марию и Гиннесса и стека |
 | [ENV-AUDIT.md](ENV-AUDIT.md) | Аудит окружения, 2026-10-26 |
 | [MIGRATION-REPORT.md](MIGRATION-REPORT.md) | Импорт legacy-файлов (WP-03), 2026-10-26 |
 | [STAGE_3_E2E.md](STAGE_3_E2E.md) | Заметки CPU-only E2E Stage 3 |
@@ -77,3 +80,4 @@ PROJECT_AUDIT_2026_11 (сводный), OPEN_RISKS, DATABASE_INTEGRITY, STORAGE_
 
 - `new_updates.md` — исходное задание программы интеграции Maestro (Phase A–I), выполнено как WP-M0…M8.
 - `i_will_do_it_later.md` — бэклог на 2026-11-04.
+- `AI_Tools_Analysis.md` — справочник AI-инструментов с GitHub (2026-06-22), к проекту не относится.
