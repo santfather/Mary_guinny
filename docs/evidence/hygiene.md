@@ -6,8 +6,8 @@
 > **База:** ветка `main`, commit `5f53b44` (Merge PR #3), работа — ветка `wp-polish-m1-hygiene`.
 > **Инструменты:** gitleaks 8.30.1 (darwin/arm64, sha256 бинарника сверен с `gitleaks_8.30.1_checksums.txt`).
 
-Все команды ниже выполнены в `/Users/vladislavkovalenko/Projects/Mary_Guiness` (путь в тексте
-команд сокращён до пути репозитория; в самом репозитории он не хранится — см. H2).
+Все команды ниже выполнены в корне репозитория (в тексте он обозначен `<repo>`;
+абсолютный путь с именем пользователя в репозитории не хранится — см. H2).
 
 ---
 
@@ -93,7 +93,7 @@ $ gitleaks dir <tmp-with-4-files> --redact --no-banner --exit-code 0 -f json -r 
 ### После правки
 
 ```console
-$ git grep -in "vladislavkovalenko" -- . | wc -l
+$ git grep -in "$(id -un)" -- . | wc -l
 0
 $ git grep -nI -E "/Users/|/home/" -- .
 docs/REPORTS/WP_STABILIZE_01_REPORT.md:140:| `files/runtime/ltx-worker-state.json`, `files/home/ltx-worker-state.json` | state воркера | 2 Б каждый |
@@ -102,6 +102,11 @@ docs/REPORTS/WP_STABILIZE_01_REPORT.md:140:| `files/runtime/ltx-worker-state.jso
 Единственное совпадение по `/home/` — относительный путь внутри списка файлов
 (`files/home/ltx-worker-state.json`), домашний каталог он не раскрывает. Ложное
 срабатывание, оставлено как есть.
+
+Проверка включает сам этот файл evidence: первый вариант доказательства цитировал
+команды с абсолютным путём и тем самым снова вносил имя пользователя в дерево. Сейчас
+все команды в документе записаны через `<repo>` и `$(id -un)`, повторный
+`git grep -in "$(id -un)" -- .` → `0`.
 
 ### Как заменено
 
@@ -166,7 +171,7 @@ $ git rev-list --objects --all | git cat-file --batch-check='%(objecttype) %(obj
 ## Проверки пакета (не гигиена, но требование «готово когда»)
 
 ```console
-$ cd /Users/vladislavkovalenko/Projects/Mary_Guiness && make verify
+$ cd <repo> && make verify
 cd backend && .venv/bin/python -m pytest -q
 429 passed, 1 warning in 46.70s
 
@@ -199,11 +204,11 @@ $ cd backend && .venv/bin/python -m pytest -q \
 ## Как воспроизвести
 
 ```bash
-cd /Users/vladislavkovalenko/Projects/Mary_Guiness
+cd <repo>
 gitleaks git . --log-opts="--all" --redact --no-banner        # история
 git archive HEAD | tar -x -C /tmp/mary-head && \
   gitleaks dir /tmp/mary-head --redact --no-banner            # дерево HEAD
-git grep -in "vladislavkovalenko" -- .                        # H2
+git grep -in "$(id -un)" -- .                                # H2
 git ls-files -z | xargs -0 ls -l | awk '$5>5242880'           # H10
 ```
 
