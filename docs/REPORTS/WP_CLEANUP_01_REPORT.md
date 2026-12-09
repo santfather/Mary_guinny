@@ -68,7 +68,7 @@
 | Параметр | Значение |
 |---|---|
 | database | `mary_studio` |
-| user | `vladislavkovalenko` |
+| user | `<local-user>` |
 | server addr / port | `::1/128` / `5432` (loopback) |
 | server version | `PostgreSQL 16.14 (Homebrew) on aarch64-apple-darwin25.4.0` |
 | `data_directory` | `/opt/homebrew/var/postgresql@16` |

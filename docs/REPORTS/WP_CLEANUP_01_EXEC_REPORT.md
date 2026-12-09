@@ -38,7 +38,7 @@ Backend-suite — **332 passed** дважды, рабочая БД при про
 | HEAD до работы | `c3ac553` (поверх `5e49225`) |
 | Рабочее дерево | чистое |
 | Backup-ветка | `backup/wp-stabilize-01-2026-11-05` = `09d56350368d0f577a2d9f79279b0c709ec00634` — **не изменена** |
-| База | `mary_studio`, пользователь `vladislavkovalenko` |
+| База | `mary_studio`, пользователь `<local-user>` |
 | Сервер | `::1/128:5432`, PostgreSQL 16.14 (Homebrew) aarch64-apple-darwin25.4.0 |
 | `data_directory` | `/opt/homebrew/var/postgresql@16` |
 | `postmaster start` | `2026-11-04 17:01:03.994379+01` (сервер не перезапускался) |

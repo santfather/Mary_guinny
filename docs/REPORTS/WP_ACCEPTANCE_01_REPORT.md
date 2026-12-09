@@ -68,7 +68,7 @@ Mary Studio после WP-STABILIZE-01/02/02A и WP-CLEANUP-01/01-EXEC сохр�
 
 ## 3. Database integrity
 
-Идентификация: `mary_studio`, `vladislavkovalenko`, `::1/128:5432`,
+Идентификация: `mary_studio`, `<local-user>`, `::1/128:5432`,
 `PostgreSQL 16.14 (Homebrew) on aarch64-apple-darwin25.4.0`,
 `data_directory=/opt/homebrew/var/postgresql@16`, тот же postmaster, что и при
 WP-CLEANUP-01-EXEC.
