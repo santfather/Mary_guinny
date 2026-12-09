@@ -5,7 +5,7 @@
 [![CI](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml/badge.svg)](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 ![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
-![Tests](https://img.shields.io/badge/tests-637%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-649%20passed-brightgreen)
 
 **Статус: working MVP, только локально.** Работает: библиотека персонажей и
 референсов, стартовый кадр, очередь и воркер LTX, ревью/утверждение попыток,
@@ -119,10 +119,11 @@ stateDiagram-v2
 
 | Что | Значение | Источник |
 |---|---|---|
-| Автотесты | **637** (429 backend + 174 корневых + 34 UI), `make verify` → EXIT=0 | [evidence/hygiene.md](docs/evidence/hygiene.md), [RESUME_CLAIMS.md](docs/RESUME_CLAIMS.md) |
+| Автотесты | **649** (429 backend + 186 корневых + 34 UI), `make verify` → EXIT=0 | [evidence/hygiene.md](docs/evidence/hygiene.md), [RESUME_CLAIMS.md](docs/RESUME_CLAIMS.md) |
 | CI | pytest backend и корня на сервисном PostgreSQL, `npm test`, `tsc`, build | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
 | Рендер профиля `safe` | 576×1024, **1062.5 с/шот** (24 шота серии «NLB-single») | [backend/app/presets.py](backend/app/presets.py) |
 | Формат готового шота | 576×1024, 24 fps, 193 кадра, 8.04 с, h264 + aac | [PROJECT_STATUS_SUMMARY](docs/REPORTS/PROJECT_STATUS_SUMMARY.md) |
+| Сравнение видеомоделей (LTX-2.3 / LTX-2.5 / Kandinsky) | **ждёт прогона** — скрипт и рубрика готовы | [docs/evidence/model-comparison.md](docs/evidence/model-comparison.md) |
 
 Чего здесь **нет** и почему: сравнения моделей (LTX-2.3 / LTX-2.5 / Kandinsky) и
 метрик стабильности лица — это пакет WP-POLISH-M3, прогоны делает человек на Mac,

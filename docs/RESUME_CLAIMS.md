@@ -11,7 +11,7 @@
 
 | Утверждение в резюме | Вердикт | Факт |
 |---|---|---|
-| «100+ автотестов» | **ВЕРНО, с запасом** | **603** автотеста: 429 backend + 174 корневых |
+| «100+ автотестов» | **ВЕРНО, с запасом** | **615** автотестов: 429 backend + 186 корневых (+34 UI) |
 | «CI гоняет тесты» (следствие из плана) | **ВЕРНО** | `.github/workflows/ci.yml` запускает оба набора и UI |
 
 ## 1. «100+ автотестов» — ВЕРНО
@@ -20,10 +20,10 @@
 $ cd backend && .venv/bin/python -m pytest --collect-only -q
 429 tests collected in 0.29s
 $ cd .. && .venv/bin/python -m pytest --collect-only -q
-174 tests collected in 0.40s
+186 tests collected in 0.40s
 ```
 
-Сумма: **429 + 174 = 603**. Наборы не пересекаются: корневой `pytest.ini` содержит
+Сумма: **429 + 186 = 615**. Наборы не пересекаются: корневой `pytest.ini` содержит
 `testpaths = tests` (12 файлов), `backend/pyproject.toml` — `testpaths = ["tests"]`
 (53 файла), символических ссылок между каталогами нет.
 
@@ -32,13 +32,13 @@ $ cd .. && .venv/bin/python -m pytest --collect-only -q
 ```console
 $ make verify
 429 passed, 1 warning in 46.70s      # backend
-174 passed in 2.04s                  # root
+186 passed in 2.82s                  # root
 ℹ tests 34   ℹ pass 34   ℹ fail 0    # ui (node --test)
 npx tsc --noEmit                     # без ошибок
 EXIT=0
 ```
 
-Итог по репозиторию: **637** зелёных проверок (429 + 174 + 34).
+Итог по репозиторию: **649** зелёных проверок (429 + 186 + 34).
 
 ## Оговорки, которые нужно знать, если спросят на интервью
 
@@ -52,7 +52,7 @@ EXIT=0
    в отчёте выше пропусков нет (`skipped 0`).
 3. **GPU не проверяется автоматически.** Рендер, ComfyUI и LTX требуют Mac с
    моделями и в CI не запускаются — это зафиксировано в README CI и в
-   `docs/evidence/hygiene.md`. Число 603 не означает «603 GPU-прогона».
+   `docs/evidence/hygiene.md`. Число 615 не означает «615 GPU-прогона».
 4. Исторические числа в отчётах (`docs/REPORTS/*`) ниже текущих (399 backend/124 root
    на Stage 3, 390/124 на Stage 2) — это снимки на дату отчёта, не регресс.
 
