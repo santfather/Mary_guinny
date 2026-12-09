@@ -1,7 +1,5 @@
 /* R0 design tokens — night-stage palette, spacing, type, motion, elevation. */
 :root {
-  color-scheme: dark;
-
   /* surfaces */
   --c-bg: #0b0b0f;
   --c-surface-1: #121218;

@@ -206,7 +206,6 @@
   place-items: center;
   width: 46px;
   height: 46px;
-  color: var(--c-bg);
   background: conic-gradient(
     var(--c-ok) var(--value, 0%),
     var(--c-surface-4) 0
@@ -535,7 +534,6 @@
 }
 .compare-metrics__row {
   display: grid;
-  grid-template-columns: 1.4fr repeat(2, minmax(100px, 1fr));
   gap: var(--s-3);
   align-items: center;
   padding: 7px var(--s-3);
@@ -732,8 +730,6 @@
 .shot-take {
   position: relative;
   display: block;
-  flex: 0 0 46px;
-  height: 64px;
   overflow: hidden;
   background: var(--c-surface-3);
   border: 1px solid var(--c-line);
@@ -1344,7 +1340,6 @@
 }
 .attempts-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: var(--s-3);
 }
 .attempt-grid-card {
@@ -1371,7 +1366,6 @@
 .attempt-grid-card__media img {
   width: 100%;
   height: 100%;
-  object-fit: cover;
 }
 .attempt-grid-card__media > span {
   display: grid;

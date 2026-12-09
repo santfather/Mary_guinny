@@ -313,8 +313,6 @@
 }
 
 /* small-screen shell: no broken pill row */
-@media (max-width: 1200px) {
-}
 
 @media (max-width: 720px) {
   .main {
