@@ -909,3 +909,24 @@ export interface QuickGenerateRequest {
   fps?: number;
   cfg_scale?: number;
 }
+
+// DECISIONS §4.35: кадр по нескольким референсам (FLUX.2 klein).
+export interface RefKeyframeRequest {
+  reference_asset_ids: string[];
+  prompt: string;
+  video_width: number;
+  video_height: number;
+  seed: number | null;
+}
+
+export interface RefKeyframeQueued {
+  job_id: string;
+  status: string;
+  shot_id: string;
+  reference_asset_ids: string[];
+  image_width: number;
+  image_height: number;
+  video_width: number;
+  video_height: number;
+  seed: number;
+}

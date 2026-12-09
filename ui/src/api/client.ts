@@ -3,6 +3,8 @@ import type {
   Attempt,
   AttemptFilters,
   AttemptPage,
+  RefKeyframeQueued,
+  RefKeyframeRequest,
   BibleVersion,
   CharacterCreate,
   CharacterDetail,
@@ -820,6 +822,9 @@ export const api = {
       { method: "POST" },
     ),
 
+  refKeyframe: (shotId: string, body: RefKeyframeRequest) =>
+    send<RefKeyframeQueued>(`/api/shots/${shotId}/ref-keyframe`, "POST", body),
+
   promoteKeyframe: (shotId: string, attemptId: string) =>
     request<ShotSummary>(
       `/api/shots/${shotId}/attempts/${attemptId}/promote-keyframe`,
@@ -864,12 +869,18 @@ export const api = {
       { method: "POST" },
     ),
 
-  renderShot: (shotId: string, preview = false, seed: number | null = null) =>
-    send<RenderQueued>(
-      `/api/shots/${shotId}/render`,
-      "POST",
-      seed === null ? { preview } : { preview, seed },
-    ),
+  renderShot: (
+    shotId: string,
+    preview = false,
+    seed: number | null = null,
+    audioStartS: number | null = null,
+  ) =>
+    send<RenderQueued>(`/api/shots/${shotId}/render`, "POST", {
+      preview,
+      ...(seed === null ? {} : { seed }),
+      // §4.36: a2v — видео под звук проекта с этой секунды.
+      ...(audioStartS === null ? {} : { audio_start_s: audioStartS }),
+    }),
 
   seriesRuns: (projectId: string) =>
     request<SeriesRunSummary[]>(`/api/projects/${projectId}/series/runs`),

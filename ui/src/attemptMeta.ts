@@ -63,3 +63,58 @@ export function attemptMeta(attempt: Attempt): { summary: string[]; parameters: 
         );
   return { summary, parameters };
 }
+
+export interface AttemptMetric {
+  key: string;
+  label: string;
+  value: string;
+  numeric: number | null;
+  better: "lower" | "higher" | null;
+}
+
+function numberValue(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function firstNumber(values: Record<string, unknown> | null | undefined, keys: string[]): number | null {
+  if (values == null) return null;
+  for (const key of keys) {
+    const value = numberValue(values[key]);
+    if (value !== null) return value;
+  }
+  return null;
+}
+
+/** Structured metrics for the Attempts comparison table. */
+export function attemptMetrics(attempt: Attempt): AttemptMetric[] {
+  const values = attempt.render_parameters;
+  const thermal = values?.thermal;
+  const t = thermal !== null && typeof thermal === "object" && !Array.isArray(thermal)
+    ? thermal as Record<string, unknown>
+    : null;
+  const duration = attempt.duration_s;
+  const renderS = firstNumber(values, ["render_s", "elapsed_s", "render_seconds"]);
+  const peak = firstNumber(t, ["peak_mem_mb", "peak_metal_mb"]);
+  const min = firstNumber(t, ["min_available_mb"]);
+  const swap = firstNumber(t, ["swap_used_mb_peak", "swap_peak_mb"]);
+  const pressure = firstNumber(t, ["max_pressure_level"]);
+  const width = firstNumber(values, ["width"]);
+  const height = firstNumber(values, ["height"]);
+  const frames = firstNumber(values, ["num_frames"]);
+  const fps = firstNumber(values, ["frame_rate", "fps"]);
+  const preset = values?.preset;
+  return [
+    { key: "duration", label: "Длительность", value: duration === null ? "—" : `${duration.toFixed(2)} с`, numeric: duration, better: null },
+    { key: "render", label: "Время рендера", value: renderS === null ? "—" : `${renderS.toFixed(0)} с`, numeric: renderS, better: "lower" },
+    { key: "peak", label: "Пик памяти", value: peak === null ? "—" : `${Math.round(peak)} MB`, numeric: peak, better: "lower" },
+    { key: "min", label: "Мин. свободно", value: min === null ? "—" : `${Math.round(min)} MB`, numeric: min, better: "higher" },
+    { key: "swap", label: "Swap пик", value: swap === null ? "—" : `${Math.round(swap)} MB`, numeric: swap, better: "lower" },
+    { key: "pressure", label: "Давление", value: pressure === null ? "—" : String(pressure), numeric: pressure, better: "lower" },
+    { key: "preset", label: "Пресет", value: typeof preset === "string" ? preset : "—", numeric: null, better: null },
+    { key: "resolution", label: "Разрешение", value: width !== null && height !== null ? `${Math.round(width)}×${Math.round(height)}` : "—", numeric: null, better: null },
+    { key: "frames", label: "Кадры", value: frames === null ? "—" : String(Math.round(frames)), numeric: null, better: null },
+    { key: "fps", label: "FPS", value: fps === null ? "—" : String(fps), numeric: null, better: null },
+    { key: "seed", label: "Seed", value: attempt.seed === null ? "—" : String(attempt.seed), numeric: null, better: null },
+    { key: "face", label: "Похожесть лица", value: "—", numeric: null, better: "higher" },
+  ];
+}

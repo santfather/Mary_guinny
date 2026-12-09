@@ -84,6 +84,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
 
   // 1. Project + character through UI.
   await page.goto("/#/projects");
+  await page.getByRole("button", { name: "Новый проект" }).click();
   await page.getByRole("heading", { name: "Новый проект" }).waitFor();
   await page.getByLabel("Название", { exact: true }).fill(PROJECT_TITLE);
   await page.getByRole("button", { name: "Создать", exact: true }).click();
@@ -92,6 +93,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await projectCard.getByRole("button", { name: /Выбрать|Текущий/ }).click();
   await expect(page.getByRole("heading", { name: "Персонажи" })).toBeVisible();
 
+  await page.getByRole("button", { name: "Персонаж", exact: true }).click();
   await page.getByLabel("Имя").fill(CHARACTER_NAME);
   await page.getByRole("button", { name: "Создать", exact: true }).click();
   await expect(page.getByRole("heading", { name: CHARACTER_NAME })).toBeVisible();
@@ -105,13 +107,16 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
 
   // 2. Scene/shot create + edit through UI.
   await page.goto("/#/shots");
+  await page.getByRole("button", { name: "Сцена", exact: true }).click();
   await page.getByRole("heading", { name: "Новая сцена" }).waitFor();
   await page.getByLabel("Название", { exact: true }).fill("Stage5 Scene");
   await page.getByRole("button", { name: "Создать сцену" }).click();
   await expect(page.getByRole("heading", { name: /Сцена 1/ })).toBeVisible();
+  await page.getByRole("button", { name: "Переименовать сцену 1" }).click();
   await page.getByLabel("Название сцены").fill("Stage5 Scene Edited");
-  await page.getByRole("button", { name: "Переименовать" }).click();
+  await page.getByRole("button", { name: "Переименовать", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Stage5 Scene Edited/ })).toBeVisible();
+  await page.getByRole("button", { name: "Шот", exact: true }).click();
   await page.getByLabel("Кадры").fill("73");
   await page.getByLabel("FPS").fill("24");
   await page.getByRole("button", { name: "Добавить шот" }).click();
@@ -122,14 +127,15 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await page.getByLabel("Кадры").fill("73");
   await page.getByLabel("FPS").fill("24");
   await page.getByRole("button", { name: "Сохранить" }).click();
-  await expect(page.getByText("Параметры шота сохранены")).toBeVisible();
+  await expect(page.getByText("Параметры шота сохранены").first()).toBeVisible();
+  await page.getByRole("button", { name: "Промпт", exact: true }).click();
   await page.locator("textarea").first().fill(PROMPT_V1);
   await page.getByRole("button", { name: "Новая версия промпта" }).click();
-  await expect(page.getByText(/Создана версия промпта v1/)).toBeVisible();
+  await expect(page.getByText(/Создана версия промпта v1/).first()).toBeVisible();
   await page.locator("textarea").first().fill(PROMPT_V2);
   await page.getByRole("button", { name: "Новая версия промпта" }).click();
-  await expect(page.getByText(/Создана версия промпта v2/)).toBeVisible();
-  await expect(page.getByText("не готов")).toBeVisible();
+  await expect(page.getByText(/Создана версия промпта v2/).first()).toBeVisible();
+  await expect(page.locator(".shot-actionbar").getByText("не готов")).toBeVisible();
 
   // 4. Render-ready via approved reference/composition/keyframe through API.
   const scenes = await apiJson(`/api/projects/${project.id}/scenes`);
@@ -172,8 +178,9 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   });
 
   await page.reload();
-  await expect(page.getByText("render-ready")).toBeVisible();
+  await expect(page.locator(".shot-actionbar").getByText("render-ready")).toBeVisible();
   await expect(page.getByRole("button", { name: "Запустить рендер" })).toBeEnabled();
+  await page.getByRole("button", { name: "Рендер", exact: true }).click();
 
   // 5. Invalid seed error, then queue + mock worker + approve.
   await page.getByLabel("Seed (необязательно)").fill("-1");
@@ -187,9 +194,10 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await page.getByRole("button", { name: "Запустить рендер" }).click();
   const queued = await renderResponse;
   expect(queued.status()).toBe(202);
-  await expect(page.getByRole("heading", { name: "Рендер" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Рендер", exact: true })).toBeVisible();
   await completeMockRender(shot.id);
   await page.reload();
+  await page.getByRole("button", { name: "Дубли", exact: true }).click();
   const videoAttempt = page.locator("li.list__item--attempt").filter({ has: page.locator("video") }).first();
   await videoAttempt.getByRole("button", { name: "Утвердить" }).click();
   await expect(videoAttempt.getByText("утверждённый дубль")).toBeVisible();
@@ -207,7 +215,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
 
   // 7. Cancel/retry in JobProgress, then jobs page polling stability.
   await page.goto(`/#/shots/${shot.id}`);
-  await expect(page.getByText("render-ready")).toBeVisible();
+  await expect(page.locator(".shot-actionbar").getByText("render-ready")).toBeVisible();
   await page.getByRole("button", { name: "Запустить рендер" }).click();
   await expect(page.getByRole("button", { name: "Отменить job" })).toBeVisible();
   await page.getByRole("button", { name: "Отменить job" }).click();
@@ -229,6 +237,7 @@ test("Stage 5 browser acceptance: lifecycle, jobs, review, export", async ({
   await page.goto(`/#/shots/${shot.id}`);
   await completeMockRenderViaUi(page, shot.id, request, WORKER, FIXTURES);
   await page.goto(`/#/shots/${shot.id}`);
+  await page.getByRole("button", { name: "Дубли", exact: true }).click();
   const videoAttempts = page.locator("li.list__item--attempt").filter({ has: page.locator("video") });
   await expect(videoAttempts).toHaveCount(2);
   await videoAttempts.last().getByRole("button", { name: "Отклонить" }).click();

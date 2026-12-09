@@ -110,3 +110,13 @@ def test_read_timeout_is_worker_error(monkeypatch: pytest.MonkeyPatch) -> None:
     api = WorkerClient("http://127.0.0.1:8000", TOKEN)
     with pytest.raises(WorkerError, match="timed out"):
         api.heartbeat("job", "w")
+
+
+def test_fail_truncates_long_message_keeping_tail(captured: list) -> None:
+    api = WorkerClient("http://127.0.0.1:8000", TOKEN)
+    api.fail("job", "w", "flux_failed", message="x" * 2000 + "ValueError: boom")
+    body = json.loads(captured[-1].data)
+    assert len(body["message"]) == client_module.FAIL_MESSAGE_MAX
+    assert body["message"].startswith("…") and body["message"].endswith("ValueError: boom")
+    api.fail("job", "w", "flux_failed", message="short")
+    assert json.loads(captured[-1].data)["message"] == "short"

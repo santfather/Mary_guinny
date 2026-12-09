@@ -11,6 +11,7 @@ import { useAsync } from "../hooks/useAsync";
 import { canApproveReference, canRejectReference } from "../labels";
 import { StatusBadge } from "./StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const POSITIONS: FramePosition[] = ["last", "first", "time_s"];
 
@@ -389,14 +390,14 @@ export function ContinuationPanel({ shot, onChanged }: ContinuationPanelProps) {
                   />
                 </label>
               )}
-              <button
+              <Button
                 type="button"
-                className="button"
+                variant="secondary"
                 disabled={busy !== null}
                 onClick={extract}
               >
                 {busy === "extract" ? "…" : "Извлечь кадр"}
-              </button>
+              </Button>
             </div>
             <p className="muted">
               Кадр декодируется на сервере через FFmpeg и сохраняется как PNG-референс
@@ -433,25 +434,25 @@ export function ContinuationPanel({ shot, onChanged }: ContinuationPanelProps) {
                   )}
                 </div>
                 <div className="list__actions">
-                  <button
+                  <Button
                     type="button"
-                    className="button button--small button--ok"
+                    variant="approve" size="sm"
                     disabled={busy !== null || !canApproveReference(frame.status)}
                     onClick={() => review(frame, "approve")}
                   >
                     Утвердить кадр
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="button button--small button--danger"
+                    variant="danger" size="sm"
                     disabled={busy !== null || !canRejectReference(frame.status)}
                     onClick={() => review(frame, "reject")}
                   >
                     Отклонить
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="button button--small"
+                    variant="secondary" size="sm"
                     disabled={busy !== null || frame.status !== "approved"}
                     title={
                       frame.status === "approved"
@@ -461,7 +462,7 @@ export function ContinuationPanel({ shot, onChanged }: ContinuationPanelProps) {
                     onClick={() => createKeyframe(frame)}
                   >
                     Создать keyframe
-                  </button>
+                  </Button>
                 </div>
               </li>
             ))}
@@ -479,22 +480,22 @@ export function ContinuationPanel({ shot, onChanged }: ContinuationPanelProps) {
               : "Стартовый кадр шота уже выбран (не из видео)."}
         </span>
         <div className="reference__actions">
-          <button
+          <Button
             type="button"
-            className="button button--small"
+            variant="secondary" size="sm"
             disabled={busy !== null || pendingKeyframe === null}
             onClick={promote}
           >
             {busy === "promote" ? "…" : "Сделать стартовым"}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="button button--small button--ok"
+            variant="approve" size="sm"
             disabled={busy !== null || shot.start_keyframe_artifact_id === null}
             onClick={prepare}
           >
             {busy === "queue" ? "…" : "Подготовить рендер продолжения"}
-          </button>
+          </Button>
         </div>
         {pendingKeyframe !== null && (
           <p className="muted mono">

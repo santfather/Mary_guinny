@@ -20,6 +20,7 @@ import {
   kindLabel,
 } from "../labels";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const SOURCE_LABELS: Record<string, string> = {
   manual: "вручную",
@@ -30,6 +31,7 @@ type LibraryData = [CharacterDetail, BibleVersion[]];
 
 export function CharacterDetailPage({ characterId }: { characterId: string }) {
   const [filters, setFilters] = useState<ReferenceFilters>({ status: "", view: "", pose: "" });
+  const [tab, setTab] = useState<"refs" | "bible" | "voice">("refs");
   const [snapshot, setSnapshot] = useState<LibraryData | null>(null);
   const [preview, setPreview] = useState<ReferenceAsset | null>(null);
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
@@ -152,20 +154,26 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
         ← К персонажам
       </a>
 
-      <header className="page__head">
-        <div>
-          <h1>{character.name}</h1>
-          <p className="muted">
-            {kindLabel(character.kind)} · {character.slug}
-          </p>
+      <section className="character-hero">
+        <div className="character-hero__portrait">
+          {imageReferences[0] !== undefined ? <img src={imageReferences[0].content_url} alt={`Портрет ${character.name}`} /> : <span>Нет портрета</span>}
         </div>
-        <StatusBadge status={character.status} />
-      </header>
+        <div className="character-hero__body">
+          <div className="character-hero__title"><h1>{character.name}</h1><StatusBadge status={character.status} /></div>
+          <p className="muted">{kindLabel(character.kind)} · {character.slug}</p>
+          {character.description !== null && <p>{character.description}</p>}
+          <dl className="stats stats--wide">
+            <div><dt>Референсы</dt><dd>{character.reference_count}</dd></div>
+            <div><dt>Утверждено</dt><dd>{character.approved_reference_count}</dd></div>
+            <div><dt>Версий bible</dt><dd>{character.bible_version_count}</dd></div>
+            <div><dt>Последняя bible</dt><dd>{character.latest_bible_version === null ? "—" : `v${character.latest_bible_version}`}</dd></div>
+          </dl>
+        </div>
+      </section>
 
-      {character.description !== null && <p>{character.description}</p>}
-
-      <form className="panel" onSubmit={saveCharacter}>
-        <h2>Карточка персонажа</h2>
+      <details className="panel character-edit">
+        <summary>Редактировать карточку</summary>
+      <form onSubmit={saveCharacter}>
         <div className="form-row">
           <label className="field field--grow">
             <span>Имя</span>
@@ -179,9 +187,9 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
               <option value="other">другое</option>
             </select>
           </label>
-          <button className="button button--ok" type="submit" disabled={editBusy || editName.trim() === ""}>
+          <Button variant="approve" type="submit" disabled={editBusy || editName.trim() === ""}>
             {editBusy ? "…" : "Сохранить"}
-          </button>
+          </Button>
         </div>
         <label className="field field--grow">
           <span>Описание</span>
@@ -189,29 +197,15 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
         </label>
         {editError !== null && <p className="alert" role="alert">{editError}</p>}
       </form>
+      </details>
 
-      <dl className="stats stats--wide">
-        <div>
-          <dt>Референсы</dt>
-          <dd>{character.reference_count}</dd>
-        </div>
-        <div>
-          <dt>Утверждено</dt>
-          <dd>{character.approved_reference_count}</dd>
-        </div>
-        <div>
-          <dt>Версий bible</dt>
-          <dd>{character.bible_version_count}</dd>
-        </div>
-        <div>
-          <dt>Последняя bible</dt>
-          <dd>
-            {character.latest_bible_version === null ? "—" : `v${character.latest_bible_version}`}
-          </dd>
-        </div>
-      </dl>
+      <div className="character-tabs" role="tablist" aria-label="Разделы персонажа">
+        {([["refs", "Референсы"], ["bible", "Bible"], ["voice", "Голос"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? "is-active" : ""} onClick={() => setTab(id)}>{label}</button>
+        ))}
+      </div>
 
-      <section className="panel">
+      <section className={`panel character-tab ${tab === "bible" ? "is-active" : ""}`} data-char-tab="bible">
         <h2>Bible</h2>
         {latestBible === null ? (
           <p className="muted">Bible ещё не загружена.</p>
@@ -229,7 +223,7 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
         )}
       </section>
 
-      <section className="panel">
+      <section className={`panel character-tab ${tab === "refs" ? "is-active" : ""}`} data-char-tab="refs">
         <div className="panel__head">
           <h2>Референсы</h2>
           <span className="muted">
@@ -283,7 +277,7 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
           ))}
       </section>
 
-      <section className="panel">
+      <section className={`panel character-tab ${tab === "voice" ? "is-active" : ""}`} data-char-tab="voice">
         <div className="panel__head">
           <h2>Голос</h2>
           <span className="muted">
@@ -307,14 +301,14 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
               setVoiceNotice(null);
             }}
           />
-          <button
+          <Button
             type="button"
-            className="button"
+            variant="secondary"
             disabled={voiceBusy || voiceFile === null}
             onClick={() => void handleVoiceUpload()}
           >
             {voiceBusy ? "Загрузка…" : "Загрузить голос"}
-          </button>
+          </Button>
         </div>
 
         {voiceNotice !== null && <p className="notice">{voiceNotice}</p>}
@@ -344,24 +338,24 @@ export function CharacterDetailPage({ characterId }: { characterId: string }) {
                 </audio>
                 <div className="reference__actions">
                   {canApproveReference(asset.status) && (
-                    <button
+                    <Button
                       type="button"
-                      className="button button--small button--ok"
+                      variant="approve" size="sm"
                       disabled={pendingId === asset.id}
                       onClick={() => void handleReview(asset, "approve")}
                     >
                       {pendingId === asset.id ? "…" : "Утвердить"}
-                    </button>
+                    </Button>
                   )}
                   {canRejectReference(asset.status) && (
-                    <button
+                    <Button
                       type="button"
-                      className="button button--small button--danger"
+                      variant="danger" size="sm"
                       disabled={pendingId === asset.id}
                       onClick={() => void handleReview(asset, "reject")}
                     >
                       Отклонить
-                    </button>
+                    </Button>
                   )}
                 </div>
               </li>

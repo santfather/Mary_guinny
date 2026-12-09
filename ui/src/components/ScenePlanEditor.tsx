@@ -19,6 +19,7 @@ import {
   referenceKindLabel,
 } from "../labels";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 const ROLES: PlanRole[] = ["character", "location", "prop", "style", "storyboard"];
 const FRAMINGS: CameraFraming[] = ["wide", "medium", "close_up", "other"];
@@ -299,13 +300,13 @@ export function ScenePlanEditor({
         <h3>
           {plan === null ? "Новый Visual Scene Plan" : `Правка плана ревизии ${plan.revision}`}
         </h3>
-        <button
+        <Button
           type="button"
-          className="button button--small button--ghost"
+          variant="ghost" size="sm"
           onClick={onCancel}
         >
           Отмена
-        </button>
+        </Button>
       </div>
 
       <datalist id="plan-alias-options">
@@ -352,14 +353,14 @@ export function ScenePlanEditor({
             onChange={(event) => setUseVision(event.target.checked)}
           />
         </label>
-        <button
+        <Button
           type="button"
-          className="button button--small"
+          variant="secondary" size="sm"
           disabled={busy !== null}
           onClick={() => void generate()}
         >
           {busy === "generate" ? "…" : "Предложить план"}
-        </button>
+        </Button>
       </div>
       <p className="muted">
         Vision — только предложение по геометрии и объектам; утверждение всегда вручную.
@@ -368,14 +369,14 @@ export function ScenePlanEditor({
 
       <div className="panel__head">
         <h3>Референсы</h3>
-        <button
+        <Button
           type="button"
-          className="button button--small"
+          variant="secondary" size="sm"
           disabled={assets.length === 0}
           onClick={addRow}
         >
           Добавить референс
-        </button>
+        </Button>
       </div>
 
       {assets.length === 0 && (
@@ -427,15 +428,15 @@ export function ScenePlanEditor({
                   onChange={(event) => update(index, { alias: event.target.value })}
                 />
               </label>
-              <button
+              <Button
                 type="button"
-                className="button button--small button--danger"
+                variant="danger" size="sm"
                 onClick={() =>
                   setRows((current) => current.filter((_, position) => position !== index))
                 }
               >
                 Убрать
-              </button>
+              </Button>
             </div>
           ))}
         </div>
@@ -468,13 +469,13 @@ export function ScenePlanEditor({
             ))}
           </select>
         </label>
-        <button
+        <Button
           type="button"
-          className="button button--small"
+          variant="secondary" size="sm"
           onClick={() => setMotion(motionPrompt(framing, movement, action))}
         >
           Собрать motion prompt
-        </button>
+        </Button>
       </div>
 
       <label className="field">
@@ -490,9 +491,9 @@ export function ScenePlanEditor({
 
       <div className="panel__head">
         <h3>Начальное состояние</h3>
-        <button
+        <Button
           type="button"
-          className="button button--small"
+          variant="secondary" size="sm"
           disabled={aliases.length === 0}
           onClick={() =>
             setStates((current) => [
@@ -502,7 +503,7 @@ export function ScenePlanEditor({
           }
         >
           Добавить
-        </button>
+        </Button>
       </div>
       {states.map((entry, index) => (
         <div key={index} className="layer-row">
@@ -531,23 +532,23 @@ export function ScenePlanEditor({
               onChange={(event) => updateState(index, { action: event.target.value })}
             />
           </label>
-          <button
+          <Button
             type="button"
-            className="button button--small button--danger"
+            variant="danger" size="sm"
             onClick={() =>
               setStates((current) => current.filter((_, position) => position !== index))
             }
           >
             Убрать
-          </button>
+          </Button>
         </div>
       ))}
 
       <div className="panel__head">
         <h3>Действия по порядку</h3>
-        <button
+        <Button
           type="button"
-          className="button button--small"
+          variant="secondary" size="sm"
           disabled={aliases.length === 0}
           onClick={() =>
             setBeats((current) => [
@@ -557,7 +558,7 @@ export function ScenePlanEditor({
           }
         >
           Добавить
-        </button>
+        </Button>
       </div>
       {beats.map((beat, index) => (
         <div key={index} className="layer-row">
@@ -587,15 +588,15 @@ export function ScenePlanEditor({
               onChange={(event) => updateBeat(index, { target: event.target.value })}
             />
           </label>
-          <button
+          <Button
             type="button"
-            className="button button--small button--danger"
+            variant="danger" size="sm"
             onClick={() =>
               setBeats((current) => current.filter((_, position) => position !== index))
             }
           >
             Убрать
-          </button>
+          </Button>
         </div>
       ))}
 
@@ -657,9 +658,9 @@ export function ScenePlanEditor({
       {notice !== null && <p className="notice">{notice}</p>}
 
       <div className="form-row">
-        <button type="submit" className="button button--ok" disabled={busy !== null}>
+        <Button type="submit" variant="approve" disabled={busy !== null}>
           {busy === "save" ? "…" : plan === null ? "Сохранить ревизию" : "Сохранить правку"}
-        </button>
+        </Button>
       </div>
     </form>
   );

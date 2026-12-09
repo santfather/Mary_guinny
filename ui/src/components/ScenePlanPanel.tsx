@@ -14,6 +14,7 @@ import { ScenePlanEditor } from "./ScenePlanEditor";
 import { StateView } from "./StateView";
 import { StatusBadge } from "./StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 interface ScenePlanPanelProps {
   shotId: string;
@@ -57,14 +58,14 @@ export function ScenePlanPanel({ shotId, assets, onChanged }: ScenePlanPanelProp
     <section className="panel">
       <div className="panel__head">
         <h2>Visual Scene Plan</h2>
-        <button
+        <Button
           type="button"
-          className="button button--small"
+          variant="secondary" size="sm"
           disabled={busy !== null}
           onClick={() => setEditing("new")}
         >
           Новый план
-        </button>
+        </Button>
       </div>
 
       <p className="muted">
@@ -195,17 +196,17 @@ export function ScenePlanPanel({ shotId, assets, onChanged }: ScenePlanPanelProp
               <div className="reference__actions">
                 {plan.status === "draft" && (
                   <>
-                    <button
+                    <Button
                       type="button"
-                      className="button button--small"
+                      variant="secondary" size="sm"
                       disabled={busy !== null}
                       onClick={() => setEditing(plan)}
                     >
                       Редактировать
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="button button--small button--ok"
+                      variant="approve" size="sm"
                       disabled={busy !== null || approved !== null}
                       title={
                         approved === null
@@ -221,14 +222,14 @@ export function ScenePlanPanel({ shotId, assets, onChanged }: ScenePlanPanelProp
                       }
                     >
                       Утвердить
-                    </button>
+                    </Button>
                   </>
                 )}
                 {plan.status === "approved" && (
                   <>
-                    <button
+                    <Button
                       type="button"
-                      className="button button--small button--ok"
+                      variant="approve" size="sm"
                       disabled={busy !== null}
                       onClick={() =>
                         void run(
@@ -239,10 +240,10 @@ export function ScenePlanPanel({ shotId, assets, onChanged }: ScenePlanPanelProp
                       }
                     >
                       Создать композицию
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="button button--small button--danger"
+                      variant="danger" size="sm"
                       disabled={busy !== null}
                       onClick={() =>
                         void run(
@@ -253,7 +254,7 @@ export function ScenePlanPanel({ shotId, assets, onChanged }: ScenePlanPanelProp
                       }
                     >
                       Заменить
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>

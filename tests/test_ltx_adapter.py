@@ -180,3 +180,34 @@ def test_quick_size_must_be_complete_and_aligned() -> None:
         _binding(width=576)
     with pytest.raises(BindingError, match="кратность 8"):
         _binding(width=577, height=1024)
+
+
+def test_parse_lora_spec() -> None:
+    from pipeline.comfyui.ltx_adapter import parse_lora_spec
+
+    assert parse_lora_spec(None) == []
+    assert parse_lora_spec(" ") == []
+    assert parse_lora_spec("a.safetensors:0.8, b.safetensors:0.5") == [
+        ("a.safetensors", 0.8),
+        ("b.safetensors", 0.5),
+    ]
+    for bad in ("a.safetensors", ":0.5", "a.safetensors:x", "a.safetensors:50"):
+        with pytest.raises(BindingError):
+            parse_lora_spec(bad)
+
+
+def test_with_loras_wires_loader_and_changes_version(template) -> None:
+    from pipeline.comfyui.ltx_adapter import LORA_NODE, MODEL_LOADER_NODE, with_loras
+
+    assert with_loras(template, []) == template
+    patched = with_loras(template, [("dual.safetensors", 0.8)])
+    loader_id = next(k for k, v in patched.items() if v["class_type"] == MODEL_LOADER_NODE)
+    link = patched[loader_id]["inputs"]["loras.lora_0"]
+    assert patched[link[0]] == {
+        "class_type": LORA_NODE,
+        "inputs": {"lora_name": "dual.safetensors", "strength": 0.8},
+    }
+    assert "loras.lora_0" not in template[loader_id]["inputs"]
+    assert workflow_version(patched) != workflow_version(template)
+    with pytest.raises(BindingError):
+        with_loras(patched, [("x.safetensors", 1.0)])

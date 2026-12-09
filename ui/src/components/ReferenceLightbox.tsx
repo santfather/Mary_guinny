@@ -5,6 +5,7 @@ import { canApproveReference, canRejectReference, poseLabel, viewLabel } from ".
 import { AlphaBadge } from "./AlphaBadge";
 import { StatusBadge } from "./StatusBadge";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
 
 interface ReferenceLightboxProps {
   asset: ReferenceAsset;
@@ -61,14 +62,14 @@ export function ReferenceLightbox({
       onClick={onClose}
     >
       <div className="lightbox__body" onClick={(event) => event.stopPropagation()}>
-        <button
+        <Button
           type="button"
-          className="button button--ghost lightbox__close"
+          variant="ghost"
           onClick={onClose}
           aria-label="Закрыть"
         >
           ×
-        </button>
+        </Button>
 
         <img
           className="lightbox__image"
@@ -91,24 +92,24 @@ export function ReferenceLightbox({
           <span className="mono muted">{asset.sha256.slice(0, 16)}</span>
           <div className="lightbox__actions">
             {canApprove && (
-              <button
+              <Button
                 type="button"
-                className="button button--ok"
+                variant="approve"
                 disabled={pending}
                 onClick={() => onApprove(asset)}
               >
                 {pending ? "…" : "Утвердить"}
-              </button>
+              </Button>
             )}
             {canReject && (
-              <button
+              <Button
                 type="button"
-                className="button button--danger"
+                variant="danger"
                 disabled={pending}
                 onClick={() => onReject(asset)}
               >
                 Отклонить
-              </button>
+              </Button>
             )}
           </div>
         </div>

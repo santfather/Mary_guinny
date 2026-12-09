@@ -53,6 +53,9 @@ from worker.render_profiles import (  # noqa: E402
 )
 from pipeline.comfyui.client import ComfyUIClient  # noqa: E402
 from memory import MemoryPolicy  # noqa: E402
+from flux_keyframe import FluxSettings, render_ref_keyframe, resolve_mflux_bin  # noqa: E402
+import a2v_render  # noqa: E402
+import video_backends  # noqa: E402
 from thermal import (  # noqa: E402
     DEFAULT_HELPER,
     DEFAULT_LOG_FILE,
@@ -156,6 +159,15 @@ class RenderSettings:
     comfy_queue_timeout_s: float = 10.0
     # default_factory, а не значение: путь разрешается при создании настроек.
     state_path: Path = field(default_factory=lambda: DEFAULT_STATE_FILE)
+    # §4.35: кадр по референсам (FLUX.2 klein); None — `ref_keyframe` не берём.
+    flux: FluxSettings | None = None
+
+    @property
+    def claim_kinds(self) -> list[str]:
+        kinds = ["render_video", "quick_generate"]
+        if self.flux is not None:
+            kinds.append("ref_keyframe")
+        return kinds
 
 
 DEFAULT_ASPECT_RATIO = "9:16"
@@ -338,6 +350,16 @@ def process_one(
     """Обрабатывает один job; возвращает ответ complete/fail."""
 
     settings = settings or RenderSettings()
+    if job.kind == "ref_keyframe":
+        if settings.flux is None:
+            return api.fail(
+                job.job_id,
+                worker_name,
+                "flux_not_configured",
+                retryable=False,
+                message="у воркера не настроен mflux (--flux-bin / MARY_MFLUX_BIN)",
+            )
+        return render_ref_keyframe(api, job, worker_name, settings.flux)
     started = time.monotonic()
     swap_before = __import__('worker.render_metrics', fromlist=['_swap_mb'])._swap_mb()
     try:
@@ -404,6 +426,10 @@ def _render(
     raw_height = inputs.get("height")
     binding_width = raw_width if isinstance(raw_width, int) and not isinstance(raw_width, bool) else None
     binding_height = raw_height if isinstance(raw_height, int) and not isinstance(raw_height, bool) else None
+    # Бенчмарк: размер видео поверх размера из кадра FLUX (`MARY_RENDER_SIZE=480x864`).
+    size_override = _render_size_override()
+    if size_override is not None:
+        binding_width, binding_height = size_override
     raw_cfg = inputs.get("cfg_scale")
     cfg_scale = float(raw_cfg) if isinstance(raw_cfg, (int, float)) and not isinstance(raw_cfg, bool) else settings.cfg_scale
     quick_preset = inputs.get("preset")
@@ -431,6 +457,9 @@ def _render(
                 f"{configured_dtype or '<unset>'})",
             )
         template = apply_profile(template, render_profile)
+        # Бенчмарк: LoRA для i2v через ComfyUI (`MARY_LTX_LORAS=имя.safetensors:0.8`).
+        loras = ltx_adapter.parse_lora_spec(os.environ.get("MARY_LTX_LORAS"))
+        template = ltx_adapter.with_loras(template, loras)
         binding = ltx_adapter.build_shot_binding(
             shot_key=shot_key,
             prompt=prompt,
@@ -473,6 +502,10 @@ def _render(
         "low_ram": render_profile.low_ram,
         "compute_dtype": render_profile.compute_dtype,
     }
+    if size_override is not None:
+        parameters["size_override"] = f"{size_override[0]}x{size_override[1]}"
+    if loras:
+        parameters["loras"] = [{"name": name, "strength": strength} for name, strength in loras]
     # WP-THERMAL-03 (T-07): preview — отдельная попытка, а не замена production.
     if inputs.get("preview"):
         parameters["preview"] = True
@@ -505,6 +538,8 @@ def _render(
                 file=sys.stderr,
             )
 
+    metric_model = "dgrauet/ltx-2.3-mlx-q4"
+    metric_quant = "int4-g64"
     with tempfile.TemporaryDirectory(prefix="ltx-worker-") as directory:
         workdir = Path(directory)
         start_path = workdir / "start.png"
@@ -516,45 +551,38 @@ def _render(
             )
         _beat(api, job, worker_name, settings, 0.05, "prepare")
 
-        polls = {"count": 0}
-        guard = _HeartbeatGuard(settings.lease_seconds)
-
-        def on_poll() -> None:
-            # Lease продлевается на каждом опросе: иначе долгий рендер
-            # превратится в `lease_expired` и job потеряется.
-            polls["count"] += 1
-            gate.touch(job_id=job.job_id)
-            gate.sample(telemetry)
-            heartbeat = guard.beat(
-                lambda: _beat(
-                    api,
-                    job,
-                    worker_name,
-                    settings,
-                    min(0.9, 0.2 + polls["count"] * 0.02),
-                    "sampling",
-                )
+        audio = inputs.get("audio")
+        if loras and (
+            (isinstance(audio, dict) and audio.get("content_url")) or _video_backend() is not None
+        ):
+            # a2v CLI и CLI-бэкенды не принимают пользовательские LoRA: молча
+            # рендерить без них — неверный провенанс.
+            raise RenderError("lora_not_supported", "MARY_LTX_LORAS работает только для i2v через ComfyUI")
+        if isinstance(audio, dict) and audio.get("content_url"):
+            # §4.36: a2v через CLI, вне ComfyUI; дальше — общий путь probe/upload/complete.
+            video_path, workflow = _render_a2v(
+                api, job, worker_name, settings, gate, audio, start_path, workdir,
+                prompt=prompt, binding=binding, seed=seed, render_profile=render_profile,
             )
-            # STAGE 2: cancel signal приходит в ответе heartbeat. Мы не вызываем
-            # глобальный /interrupt; прекращаем polling и фиксируем failed-attempt.
-            if heartbeat.get("status") == "cancel_requested":
-                raise RenderError(
-                    "cancelled_by_user",
-                    "cancel requested by user; ComfyUI prompt is not interrupted",
-                )
-
-        try:
-            _, workflow, history = asyncio.run(
-                _run_comfy(
-                    comfy, template, binding, start_path, settings, on_poll, on_prompt
-                )
+            workflow_version = a2v_render.WORKFLOW_VERSION
+            parameters["a2v_audio_start_s"] = audio.get("start_s")
+        elif (backend := _video_backend()) is not None:
+            # Бенчмарк моделей: i2v через CLI другой модели (worker/video_backends.py).
+            video_path, workflow = _render_cli_backend(
+                api, job, worker_name, settings, gate, backend, start_path, workdir,
+                prompt=prompt, binding=binding, seed=seed,
             )
-            video_path = workdir / "output.mp4"
-            _save_video(comfy, history, video_path)
-        except RenderError:
-            raise
-        except (httpx.HTTPError, TimeoutError, OSError) as error:
-            raise RenderError("comfy_error", str(error), retryable=True) from error
+            workflow_version = backend.workflow_version
+            model_hash = backend.model
+            metric_model = backend.model
+            metric_quant = backend.quantization
+            parameters["video_backend"] = backend.name
+            parameters["backend_size"] = workflow.get("size")
+        else:
+            video_path, workflow = _render_comfy(
+                api, job, worker_name, settings, comfy, gate, template, binding,
+                start_path, workdir, on_prompt, telemetry,
+            )
 
         try:
             duration, has_video = probe_duration(video_path)
@@ -593,7 +621,7 @@ def _render(
                 "job_id": job.job_id,
                 "attempt_id": job.attempt_id,
                 "profile": render_profile.name,
-                "model": "dgrauet/ltx-2.3-mlx-q4",
+                "model": metric_model,
                 "model_hash": model_hash,
                 "workflow_version": workflow_version,
                 "seed": seed,
@@ -601,7 +629,7 @@ def _render(
                 "frames": binding.num_frames, "fps": binding.frame_rate,
                 "stage1_steps": render_profile.stage1_steps,
                 "stage2_steps": render_profile.stage2_steps,
-                "quantization": "int4-g64",
+                "quantization": metric_quant,
                 "compute_dtype": render_profile.compute_dtype,
                 "low_ram": render_profile.low_ram,
                 "teacache": render_profile.teacache,
@@ -613,6 +641,211 @@ def _render(
             pass
         _forget_prompt(settings.state_path, job.job_id)
         return result | {"artifact_id": artifact.get("id")}
+
+
+def _render_comfy(
+    api: WorkerClient,
+    job: ClaimedJob,
+    worker_name: str,
+    settings: RenderSettings,
+    comfy: ComfyUIClient,
+    gate: ThermalGate | NullGate,
+    template: dict[str, Any],
+    binding: Any,
+    start_path: Path,
+    workdir: Path,
+    on_prompt: Callable[[str, dict[str, Any]], None],
+    telemetry: dict[str, Any] | None,
+) -> tuple[Path, dict[str, Any]]:
+    """Штатный I2V через ComfyUI: очередь, опрос с heartbeat, скачивание MP4."""
+
+    polls = {"count": 0}
+    guard = _HeartbeatGuard(settings.lease_seconds)
+
+    def on_poll() -> None:
+        # Lease продлевается на каждом опросе: иначе долгий рендер
+        # превратится в `lease_expired` и job потеряется.
+        polls["count"] += 1
+        gate.touch(job_id=job.job_id)
+        gate.sample(telemetry)
+        heartbeat = guard.beat(
+            lambda: _beat(
+                api,
+                job,
+                worker_name,
+                settings,
+                min(0.9, 0.2 + polls["count"] * 0.02),
+                "sampling",
+            )
+        )
+        # STAGE 2: cancel signal приходит в ответе heartbeat. Мы не вызываем
+        # глобальный /interrupt; прекращаем polling и фиксируем failed-attempt.
+        if heartbeat.get("status") == "cancel_requested":
+            raise RenderError(
+                "cancelled_by_user",
+                "cancel requested by user; ComfyUI prompt is not interrupted",
+            )
+
+    try:
+        _, workflow, history = asyncio.run(
+            _run_comfy(
+                comfy, template, binding, start_path, settings, on_poll, on_prompt
+            )
+        )
+        video_path = workdir / "output.mp4"
+        _save_video(comfy, history, video_path)
+    except RenderError:
+        raise
+    except (httpx.HTTPError, TimeoutError, OSError) as error:
+        raise RenderError("comfy_error", str(error), retryable=True) from error
+
+    return video_path, workflow
+
+
+def _render_a2v(
+    api: WorkerClient,
+    job: ClaimedJob,
+    worker_name: str,
+    settings: RenderSettings,
+    gate: ThermalGate | NullGate,
+    audio: dict[str, Any],
+    start_path: Path,
+    workdir: Path,
+    *,
+    prompt: str,
+    binding: Any,
+    seed: int,
+    render_profile: Any,
+) -> tuple[Path, dict[str, Any]]:
+    """§4.36: a2v-рендер под отрезок звука проекта через CLI LTX (подпроцесс)."""
+
+    audio_path = workdir / "audio.bin"
+    try:
+        actual = api.download(str(audio["content_url"]), audio_path)
+    except WorkerError as error:
+        raise RenderError("audio_download_failed", str(error), retryable=True) from error
+    if audio.get("sha256") and actual != audio["sha256"]:
+        raise RenderError("audio_sha256_mismatch", f"expected {audio['sha256']}, actual {actual}")
+    raw_start = audio.get("start_s")
+    start_s = float(raw_start) if isinstance(raw_start, (int, float)) and not isinstance(raw_start, bool) else 0.0
+    a2v_settings = a2v_render.A2VSettings(
+        python=a2v_render.resolve_ltx_python(),
+        timeout_s=settings.render_timeout_s,
+    )
+    video_path = workdir / "output.mp4"
+    command = a2v_render.build_command(
+        a2v_settings,
+        audio=audio_path,
+        audio_start_s=start_s,
+        image=start_path,
+        prompt=prompt,
+        width=binding.width,
+        height=binding.height,
+        frames=binding.num_frames,
+        fps=int(binding.frame_rate),
+        seed=seed,
+        stage1_steps=render_profile.stage1_steps,
+        stage2_steps=render_profile.stage2_steps,
+        output=video_path,
+    )
+    guard = _HeartbeatGuard(settings.lease_seconds)
+
+    def on_tick(elapsed: float) -> None:
+        gate.touch(job_id=job.job_id)
+        heartbeat = guard.beat(
+            lambda: _beat(api, job, worker_name, settings, min(0.9, 0.1 + elapsed / 900.0), "a2v")
+        )
+        if heartbeat.get("status") == "cancel_requested":
+            raise RenderError("cancelled_by_user", "cancel requested by user")
+
+    try:
+        a2v_render.run(command, settings=a2v_settings, on_tick=on_tick, log_path=workdir / "a2v.log")
+    except a2v_render.A2VError as error:
+        raise RenderError(error.error_code, str(error), retryable=error.retryable) from error
+    if not video_path.is_file():
+        raise RenderError("invalid_output", "a2v не создал MP4", retryable=True)
+    workflow = {"a2v_cli": [part if part != prompt else "<prompt>" for part in command[1:]]}
+    return video_path, workflow
+
+
+def _render_size_override() -> tuple[int, int] | None:
+    """`MARY_RENDER_SIZE=ШxВ` (кратно 32) или None."""
+
+    raw = (os.environ.get("MARY_RENDER_SIZE") or "").strip().lower()
+    if not raw:
+        return None
+    try:
+        width, height = (int(part) for part in raw.split("x"))
+    except ValueError as error:
+        raise RenderError("invalid_render_size", f"MARY_RENDER_SIZE={raw!r}: ожидается ШxВ") from error
+    if width % 32 or height % 32 or not (256 <= width <= 1280 and 256 <= height <= 1920):
+        raise RenderError("invalid_render_size", f"MARY_RENDER_SIZE={raw!r}: кратно 32, 256..1280×256..1920")
+    return width, height
+
+
+def _video_backend() -> video_backends.CliBackend | None:
+    try:
+        return video_backends.selected_backend()
+    except ValueError as error:
+        raise RenderError("invalid_video_backend", str(error)) from error
+
+
+def _render_cli_backend(
+    api: WorkerClient,
+    job: ClaimedJob,
+    worker_name: str,
+    settings: RenderSettings,
+    gate: ThermalGate | NullGate,
+    backend: video_backends.CliBackend,
+    start_path: Path,
+    workdir: Path,
+    *,
+    prompt: str,
+    binding: Any,
+    seed: int,
+) -> tuple[Path, dict[str, Any]]:
+    """Бенчмарк: i2v-рендер другой моделью через её CLI (подпроцесс, как a2v)."""
+
+    width, height = backend.render_size(binding.width, binding.height)
+    video_path = workdir / "output.mp4"
+    command = backend.build_command(
+        image=start_path,
+        prompt=prompt,
+        width=width,
+        height=height,
+        frames=binding.num_frames,
+        fps=int(binding.frame_rate),
+        seed=seed,
+        output=video_path,
+    )
+    cli_settings = a2v_render.A2VSettings(timeout_s=settings.render_timeout_s)
+    guard = _HeartbeatGuard(settings.lease_seconds)
+
+    def on_tick(elapsed: float) -> None:
+        gate.touch(job_id=job.job_id)
+        heartbeat = guard.beat(
+            lambda: _beat(api, job, worker_name, settings, min(0.9, 0.1 + elapsed / 1800.0), backend.name)
+        )
+        if heartbeat.get("status") == "cancel_requested":
+            raise RenderError("cancelled_by_user", "cancel requested by user")
+
+    log_path = workdir / f"{backend.name}.log"
+    try:
+        a2v_render.run(command, settings=cli_settings, on_tick=on_tick, log_path=log_path)
+    except a2v_render.A2VError as error:
+        raise RenderError(error.error_code, str(error), retryable=False) from error
+    finally:
+        keep = os.environ.get("MARY_BACKEND_LOG_DIR")
+        if keep and log_path.is_file():
+            Path(keep).mkdir(parents=True, exist_ok=True)
+            (Path(keep) / f"{backend.name}-{job.job_id[:8]}.log").write_bytes(log_path.read_bytes())
+    if not video_path.is_file():
+        raise RenderError("invalid_output", f"{backend.name} не создал MP4", retryable=False)
+    workflow = {
+        "cli": [part if part not in (prompt,) and "<AUDCAP>" not in part else "<prompt>" for part in command[1:]],
+        "size": [width, height],
+    }
+    return video_path, workflow
 
 
 def recover(
@@ -1016,7 +1249,7 @@ def _job_loop(
                 time.sleep(max(args.poll, 0.1))
                 continue
         try:
-            job = api.claim(args.name, lease_seconds=args.lease)
+            job = api.claim(args.name, lease_seconds=args.lease, kinds=settings.claim_kinds)
         except WorkerError as error:
             print(f"claim failed: {error}", file=sys.stderr)
             time.sleep(args.poll)
@@ -1113,7 +1346,7 @@ def _series_loop(
             pending_status = reply.get("job_status")
             if pending_job and pending_status in ("pending", "retry_wait"):
                 try:
-                    job = api.claim(args.name, lease_seconds=args.lease)
+                    job = api.claim(args.name, lease_seconds=args.lease, kinds=settings.claim_kinds)
                 except WorkerError as error:
                     print(f"claim for series pending failed: {error}", file=sys.stderr)
                     job = None
@@ -1144,7 +1377,7 @@ def _series_loop(
             return 1
 
         try:
-            job = api.claim(args.name, lease_seconds=args.lease)
+            job = api.claim(args.name, lease_seconds=args.lease, kinds=settings.claim_kinds)
         except WorkerError as error:
             print(f"claim failed: {error}", file=sys.stderr)
             time.sleep(args.poll)
@@ -1222,6 +1455,18 @@ def _build_thermal_gate(
         max_wait_seconds=args.thermal_max_wait,
         allow_battery=args.allow_battery,
         memory_policy=memory_policy,
+    )
+
+
+def _flux_settings(args: argparse.Namespace) -> FluxSettings | None:
+    mflux_bin = resolve_mflux_bin(args.flux_bin)
+    if mflux_bin is None or args.no_flux:
+        return None
+    return FluxSettings(
+        mflux_bin=mflux_bin,
+        model=args.flux_model,
+        base_model=args.flux_base_model,
+        lease_seconds=args.lease,
     )
 
 
@@ -1370,6 +1615,21 @@ def main(argv: list[str] | None = None) -> int:
         type=int,
         default=int(os.environ.get("MARY_MEMORY_RECOVERY_SAMPLES", "2")),
     )
+    parser.add_argument(
+        "--flux-bin",
+        default=None,
+        help="mflux-generate-flux2-edit для ref_keyframe (иначе MARY_MFLUX_BIN или runtime/flux)",
+    )
+    parser.add_argument(
+        "--flux-model",
+        default=os.environ.get("MARY_FLUX_MODEL", "Runpod/FLUX.2-klein-4B-mflux-4bit"),
+    )
+    parser.add_argument(
+        "--flux-base-model",
+        default=os.environ.get("MARY_FLUX_BASE_MODEL", "flux2-klein-4b"),
+        help="базовая модель mflux для --flux-model (flux2-klein-4b | flux2-klein-9b)",
+    )
+    parser.add_argument("--no-flux", action="store_true", help="не брать ref_keyframe")
     args = parser.parse_args(argv)
     args.caffeinate = not args.no_caffeinate
 
@@ -1406,6 +1666,12 @@ def main(argv: list[str] | None = None) -> int:
         preset_source=choice.source,
         thermal_profile=args.thermal_profile,
         state_path=Path(args.state_file),
+        flux=_flux_settings(args),
+    )
+    print(
+        "ref_keyframe: "
+        + (f"mflux {settings.flux.mflux_bin}" if settings.flux else "выключен (нет mflux)"),
+        file=sys.stderr,
     )
     gate = _build_thermal_gate(args, settings.thermal_profile)
     preclaim = lambda: _preclaim_allowed(settings)

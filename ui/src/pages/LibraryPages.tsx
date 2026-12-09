@@ -16,6 +16,10 @@ import { useAsync } from "../hooks/useAsync";
 import { useReferenceReview } from "../hooks/useReferenceReview";
 import { canApproveReference } from "../labels";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
+import { LibraryGrid } from "../ui/LibraryGrid";
+import { Modal } from "../ui/Modal";
+import { useToast } from "../ui/Toast";
 
 interface LibraryCopy {
   title: string;
@@ -69,6 +73,8 @@ export function LibraryListPage({
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const toast = useToast();
 
   async function create(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
@@ -85,6 +91,8 @@ export function LibraryListPage({
       });
       setName("");
       setDescription("");
+      setCreateOpen(false);
+      toast.push({ tone: "ok", title: "Запись создана" });
       reload();
     } catch (failure) {
       setError(errorText(failure));
@@ -100,41 +108,32 @@ export function LibraryListPage({
           <h1>{copy.title}</h1>
           <p className="muted">{copy.subtitle}</p>
         </div>
+        <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>{copy.createLabel}</Button>
       </header>
 
-      <form className="panel" onSubmit={(event) => void create(event)}>
-        <div className="panel__head">
-          <h2>{copy.createLabel}</h2>
-        </div>
-        <div className="form-row">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title={copy.createLabel}
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setCreateOpen(false)}>Отмена</Button>
+            <Button variant="primary" type="submit" form="create-library" loading={busy}>Создать</Button>
+          </>
+        )}
+      >
+        <form id="create-library" onSubmit={(event) => void create(event)}>
           <label className="field field--grow">
             <span>Название</span>
-            <input
-              value={name}
-              maxLength={200}
-              placeholder={kind === "location" ? "Например, Кухня" : "Например, Красный мяч"}
-              onChange={(event) => setName(event.target.value)}
-            />
+            <input autoFocus value={name} maxLength={200} placeholder={kind === "location" ? "Например, Кухня" : "Например, Красный мяч"} onChange={(event) => setName(event.target.value)} />
           </label>
-          <button type="submit" className="button button--ok" disabled={busy}>
-            {busy ? "…" : "Создать"}
-          </button>
-        </div>
-        <label className="field">
-          <span>Описание</span>
-          <textarea
-            value={description}
-            rows={2}
-            maxLength={2000}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </label>
-        {error !== null && (
-          <p className="alert" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
+          <label className="field">
+            <span>Описание</span>
+            <textarea value={description} rows={2} maxLength={2000} onChange={(event) => setDescription(event.target.value)} />
+          </label>
+          {error !== null && <p className="alert" role="alert">{error}</p>}
+        </form>
+      </Modal>
 
       {state.status === "loading" && <StateView kind="loading" title={`Загрузка: ${copy.title}`} />}
 
@@ -152,28 +151,21 @@ export function LibraryListPage({
       )}
 
       {state.status === "ready" && state.data.length > 0 && (
-        <div className="cards">
-          {state.data.map((entity) => (
-            <a
-              key={entity.id}
-              className="card"
-              href={`${BASE_HASH[kind]}/${entity.id}`}
-            >
-              <div className="card__head">
-                <h2>{entity.name}</h2>
-                <StatusBadge status={entity.status} />
-              </div>
-              <p className="muted">{entity.slug}</p>
-              {entity.description !== null && <p>{entity.description}</p>}
-              <dl className="stats">
-                <div>
-                  <dt>Референсы</dt>
-                  <dd>{entity.reference_count}</dd>
-                </div>
-              </dl>
-            </a>
-          ))}
-        </div>
+        <LibraryGrid
+          aspect={kind === "location" ? "16/9" : "1/1"}
+          loadCover={(item) => client.get(item.id).then((detail) => detail.references)}
+          items={state.data.map((entity) => ({
+            id: entity.id,
+            name: entity.name,
+            href: `${BASE_HASH[kind]}/${entity.id}`,
+            status: entity.status,
+            subtitle: entity.slug,
+            description: entity.description,
+            count: entity.reference_count,
+            approved: 0,
+            meta: `Референсы ${entity.reference_count}`,
+          }))}
+        />
       )}
     </section>
   );
@@ -309,15 +301,19 @@ export function LibraryDetailPage({
         ← К списку
       </a>
 
-      <header className="page__head">
-        <div>
-          <h1>{snapshot.name}</h1>
-          <p className="muted">{snapshot.slug}</p>
+      <section className="library-hero">
+        <div className="library-hero__cover">
+          {(() => {
+            const cover = snapshot.references.find((asset) => asset.status === "approved") ?? snapshot.references[0];
+            return cover === undefined ? <span>Нет обложки</span> : <img src={cover.content_url} alt={`Обложка ${snapshot.name}`} />;
+          })()}
         </div>
-        <StatusBadge status={snapshot.status} />
-      </header>
-
-      {snapshot.description !== null && <p>{snapshot.description}</p>}
+        <div className="library-hero__body">
+          <div className="character-hero__title"><h1>{snapshot.name}</h1><StatusBadge status={snapshot.status} /></div>
+          <p className="muted">{snapshot.slug}</p>
+          {snapshot.description !== null && <p>{snapshot.description}</p>}
+        </div>
+      </section>
 
       <dl className="stats">
         <div>
@@ -339,9 +335,9 @@ export function LibraryDetailPage({
             <span>Название</span>
             <input name="name" defaultValue={snapshot.name} maxLength={200} />
           </label>
-          <button type="submit" className="button" disabled={busy !== null}>
+          <Button type="submit" variant="secondary" disabled={busy !== null}>
             {busy === "save" ? "…" : "Сохранить"}
-          </button>
+          </Button>
         </div>
         <label className="field">
           <span>Описание</span>
@@ -365,9 +361,9 @@ export function LibraryDetailPage({
               onChange={(event) => setFiles(Array.from(event.target.files ?? []))}
             />
           </label>
-          <button type="submit" className="button button--ok" disabled={busy !== null}>
+          <Button type="submit" variant="approve" disabled={busy !== null}>
             {busy === "upload" ? "…" : "Загрузить"}
-          </button>
+          </Button>
         </form>
         <p className="muted">{copy.uploadHint}</p>
 

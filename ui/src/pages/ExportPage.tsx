@@ -1,11 +1,15 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 
 import { api } from "../api/client";
-import type { ExportResult, ProjectAudio } from "../api/types";
+import type { ExportResult, ProjectAudio, Timeline } from "../api/types";
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
+import { useToast } from "../ui/Toast";
+import { frameDuration, validateTrim } from "../trim";
+import { AudioSections } from "../ui/AudioSections";
 
 interface Candidate {
   shotId: string;
@@ -14,6 +18,7 @@ interface Candidate {
   shotNo: number;
   durationS: number | null;
   seed: number | null;
+  artifactUrl: string | null;
 }
 
 /** Шоты с утверждённым дублем в порядке сцен и шотов. */
@@ -38,6 +43,7 @@ async function loadCandidates(projectId: string): Promise<Candidate[]> {
         shotNo: shot.sequence_no,
         durationS: attempt.duration_s,
         seed: attempt.seed,
+        artifactUrl: attempt.artifact_content_url,
       },
     ];
   });
@@ -52,6 +58,7 @@ function formatBytes(bytes: number): string {
 export function ExportPage({ projectId }: { projectId: string }) {
   const candidates = useAsync(() => loadCandidates(projectId), [projectId]);
   const exportsList = useAsync(() => api.exports(projectId), [projectId]);
+  const timeline = useAsync<Timeline>(() => api.projectTimeline(projectId), [projectId]);
 
   const [selected, setSelected] = useState<string[]>([]);
   const [initialized, setInitialized] = useState(false);
@@ -61,12 +68,17 @@ export function ExportPage({ projectId }: { projectId: string }) {
   const [result, setResult] = useState<ExportResult | null>(null);
   const [fpsPolicy, setFpsPolicy] = useState<"24" | "30" | "source">("24");
   const [projectTrack, setProjectTrack] = useState<ProjectAudio | null>(null);
+  const [trims, setTrims] = useState<Record<string, { start: number; end: number }>>({});
+  const [drag, setDrag] = useState<{ shotId: string; edge: "start" | "end"; x: number; start: number; end: number; duration: number } | null>(null);
+  const timelineRef = useRef<HTMLDivElement>(null);
+  const toast = useToast();
 
   const data = candidates.state.status === "ready" ? candidates.state.data : [];
 
   useEffect(() => {
     setInitialized(false);
     setSelected([]);
+    setTrims({});
     setAudio(null);
     setResult(null);
     setProjectTrack(null);
@@ -87,8 +99,27 @@ export function ExportPage({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (initialized || candidates.state.status !== "ready") return;
     setSelected(candidates.state.data.map((item) => item.shotId));
+    setTrims(Object.fromEntries(candidates.state.data.map((item) => [item.shotId, { start: 0, end: item.durationS ?? 0 }])));
     setInitialized(true);
   }, [initialized, candidates.state]);
+
+  useEffect(() => {
+    if (drag === null) return;
+    const onMove = (event: PointerEvent) => {
+      const width = timelineRef.current?.getBoundingClientRect().width ?? 1;
+      const total = data.reduce((sum, item) => sum + (item.durationS ?? 0), 0) || 1;
+      const delta = ((event.clientX - drag.x) / width) * total;
+      const value = Math.max(0, Math.min(drag.duration, (drag.edge === "start" ? drag.start : drag.end) + delta));
+      setTrims((current) => ({
+        ...current,
+        [drag.shotId]: drag.edge === "start" ? { ...current[drag.shotId], start: value, end: drag.end } : { ...current[drag.shotId], start: drag.start, end: value },
+      }));
+    };
+    const onUp = () => setDrag(null);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    return () => { window.removeEventListener("pointermove", onMove); window.removeEventListener("pointerup", onUp); };
+  }, [drag, data]);
 
   function toggle(shotId: string): void {
     setSelected((current) =>
@@ -118,15 +149,31 @@ export function ExportPage({ projectId }: { projectId: string }) {
     setBusy(true);
     setError(null);
     try {
+      const invalid = data.filter((item) => selected.includes(item.shotId)).find((item) => {
+        const trim = trims[item.shotId] ?? { start: 0, end: item.durationS ?? 0 };
+        return validateTrim(trim.start, trim.end, item.durationS, frameDuration(fpsPolicy)) !== null;
+      });
+      if (invalid !== undefined) { setError("Исправьте trim: " + (validateTrim(trims[invalid.shotId]?.start ?? 0, trims[invalid.shotId]?.end ?? 0, invalid.durationS, frameDuration(fpsPolicy)) ?? "")); return; }
       const clips = data
         .filter((item) => selected.includes(item.shotId))
-        .map((item) => ({ shot_id: item.shotId, attempt_id: item.attemptId }));
+        .map((item) => {
+          const trim = trims[item.shotId];
+          const start = trim?.start ?? 0;
+          const end = trim?.end ?? (item.durationS ?? 0);
+          return {
+            shot_id: item.shotId,
+            attempt_id: item.attemptId,
+            ...(start > 0 ? { trim_start_s: start } : {}),
+            ...(end > 0 && (item.durationS === null || end < item.durationS) ? { trim_end_s: end } : {}),
+          };
+        });
       const created = await api.createExport(projectId, {
         clips,
         audio_artifact_id: audio?.id,
         fps_policy: fpsPolicy,
       });
       setResult(created);
+      toast.push({ tone: "ok", title: "Экспорт готов" });
       exportsList.reload();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -150,8 +197,16 @@ export function ExportPage({ projectId }: { projectId: string }) {
   }
 
   const ordered = data.filter((item) => selected.includes(item.shotId));
-  const totalSeconds = ordered.reduce((sum, item) => sum + (item.durationS ?? 0), 0);
+  const totalSeconds = ordered.reduce((sum, item) => {
+    const trim = trims[item.shotId];
+    if (trim === undefined) return sum + (item.durationS ?? 0);
+    return sum + Math.max(0, trim.end - trim.start);
+  }, 0);
   const exports = exportsList.state.status === "ready" ? exportsList.state.data : [];
+  const trimError = ordered.map((item) => {
+    const trim = trims[item.shotId] ?? { start: 0, end: item.durationS ?? 0 };
+    return validateTrim(trim.start, trim.end, item.durationS, frameDuration(fpsPolicy));
+  }).find((message): message is string => message !== null) ?? null;
 
   return (
     <section className="page">
@@ -182,35 +237,64 @@ export function ExportPage({ projectId }: { projectId: string }) {
           </span>
         </div>
         {data.length === 0 ? (
-          <p className="notice">
-            Нет утверждённых дублей. Утвердите видео на странице шота — здесь появится клип.
-          </p>
+          <div className="empty-with-action">
+            <StateView kind="empty" title="Нет утверждённых дублей" message="Утвердите видео на странице шота — здесь появится клип." />
+            <a className="button button--small" href="#/attempts">К дублям</a>
+          </div>
         ) : (
-          <ul className="list">
-            {data.map((item) => (
-              <li key={item.shotId} className="list__item">
-                <label className="list__main">
-                  <span>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(item.shotId)}
-                      onChange={() => toggle(item.shotId)}
-                    />{" "}
-                    <strong>
-                      Сцена {item.sceneNo} · шот {item.shotNo}
-                    </strong>
-                  </span>
-                  <span className="muted">
-                    {item.durationS === null ? "длительность неизвестна" : `${item.durationS.toFixed(2)} с`}
-                    {item.seed !== null && ` · seed ${item.seed}`}
-                  </span>
-                </label>
-                <a className="link" href={`#/shots/${item.shotId}`}>
-                  к шоту
-                </a>
-              </li>
-            ))}
-          </ul>
+          <div className="export-editor">
+            {ordered[0]?.artifactUrl !== undefined && ordered[0]?.artifactUrl !== null && (
+              <video className="export-preview" src={ordered[0].artifactUrl} controls preload="metadata" />
+            )}
+            <div className="export-timeline-wrap">
+              <div className="export-ruler" aria-hidden="true">
+                {Array.from({ length: Math.ceil(totalSeconds) + 1 }, (_, second) => (
+                  <span key={second} className={second % 5 === 0 ? "is-major" : ""} style={{ left: `${(second / Math.max(totalSeconds, 1)) * 100}%` }}>{second % 5 === 0 ? `${second}s` : ""}</span>
+                ))}
+              </div>
+              <div className="export-timeline" role="list" aria-label="Дорожка видео" ref={timelineRef}>
+                {data.map((item) => {
+                  const active = selected.includes(item.shotId);
+                  const trim = trims[item.shotId] ?? { start: 0, end: item.durationS ?? 3 };
+                  const duration = Math.max(0.1, trim.end - trim.start);
+                  const total = item.durationS ?? Math.max(trim.end, 1);
+                  return (
+                    <div
+                      key={item.shotId}
+                      className={`export-clip ${active ? "is-active" : ""}`}
+                      style={{ flexGrow: Math.max(1, duration) }}
+                      role="button"
+                      tabIndex={0}
+                      aria-pressed={active}
+                      onClick={() => toggle(item.shotId)}
+                      onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") toggle(item.shotId); }}
+                      title={`Сцена ${item.sceneNo} · шот ${item.shotNo}`}
+                    >
+                      <span className="export-clip__trimmed" style={{ left: `${(trim.start / total) * 100}%`, right: `${Math.max(0, ((total - trim.end) / total) * 100)}%` }} />
+                      <button type="button" className="export-clip__handle export-clip__handle--start" aria-label="Изменить начало" onPointerDown={(event) => { event.stopPropagation(); setDrag({ shotId: item.shotId, edge: "start", x: event.clientX, start: trim.start, end: trim.end, duration: total }); }} />
+                      <button type="button" className="export-clip__handle export-clip__handle--end" aria-label="Изменить конец" onPointerDown={(event) => { event.stopPropagation(); setDrag({ shotId: item.shotId, edge: "end", x: event.clientX, start: trim.start, end: trim.end, duration: total }); }} />
+                      <span>{String(item.shotNo).padStart(2, "0")}</span>
+                      <small>{duration.toFixed(1)} с</small>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            {timeline.state.status === "ready" && <AudioSections timeline={timeline.state.data} />}
+            <div className="export-trims">
+              {data.filter((item) => selected.includes(item.shotId)).map((item) => {
+                const trim = trims[item.shotId] ?? { start: 0, end: item.durationS ?? 0 };
+                return (
+                  <div className="export-trim" key={item.shotId}>
+                    <span>Сцена {item.sceneNo} · шот {item.shotNo}</span>
+                    <label>Начало <input type="number" min={0} step={frameDuration(fpsPolicy)} value={trim.start} onChange={(event) => setTrims((current) => ({ ...current, [item.shotId]: { ...trim, start: Math.max(0, Number(event.target.value)) } }))} /></label>
+                    <label>Конец <input type="number" min={0} step={frameDuration(fpsPolicy)} value={trim.end} onChange={(event) => setTrims((current) => ({ ...current, [item.shotId]: { ...trim, end: Math.max(0, Number(event.target.value)) } }))} /></label>
+                    <a className="ms-link-button" href={`#/shots/${item.shotId}`}>к шоту</a>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         )}
       </section>
 
@@ -221,26 +305,26 @@ export function ExportPage({ projectId }: { projectId: string }) {
           дорожка заменяет звук целиком и обрезается по длине видео.
         </p>
         <div className="form-row">
-          <label className="field field--grow">
+          <label className="field field--grow dropzone">
             <span>Музыкальная дорожка</span>
             <input type="file" accept="audio/*" onChange={(event) => void pickAudio(event)} />
           </label>
           {audio !== null && (
             <div className="list__actions">
               <span className="muted">{audio.name}</span>
-              <button type="button" className="button button--ghost" onClick={() => setAudio(null)}>
+              <Button type="button" variant="ghost" onClick={() => setAudio(null)}>
                 Убрать
-              </button>
+              </Button>
             </div>
           )}
           {projectTrack !== null && audio?.id !== projectTrack.artifact_id && (
-            <button
+            <Button
               type="button"
-              className="button button--small"
+              variant="secondary" size="sm"
               onClick={() => setAudio({ id: projectTrack.artifact_id, name: "аудио проекта" })}
             >
               Использовать аудио проекта
-            </button>
+            </Button>
           )}
         </div>
       </section>
@@ -253,15 +337,11 @@ export function ExportPage({ projectId }: { projectId: string }) {
           </span>
         </div>
         <div className="actions">
-          <button
-            type="button"
-            className="button button--ok"
-            disabled={busy || ordered.length === 0}
-            onClick={() => void build()}
-          >
-            {busy ? "Собираю…" : "Собрать MP4"}
-          </button>
+          <Button variant="primary" loading={busy} disabled={ordered.length === 0 || trimError !== null} onClick={() => void build()}>
+            Собрать MP4
+          </Button>
         </div>
+        {trimError !== null && <p className="alert" role="alert">{trimError}</p>}
         {error !== null && (
           <p className="alert" role="alert">
             {error}

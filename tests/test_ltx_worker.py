@@ -1226,3 +1226,52 @@ def test_heartbeat_guard_raises_on_client_errors_immediately() -> None:
         raise ltx_worker.WorkerError("-> 503", status=503)
 
     assert guard.beat(server_error) == {}
+
+
+def test_process_one_a2v_uses_cli_and_skips_comfy(tmp_path, monkeypatch) -> None:
+    """§4.36: при `inputs.audio` рендер идёт через CLI a2v, ComfyUI не трогается."""
+
+    import stat
+    import sys as _sys
+
+    fake = tmp_path / "python"
+    fake.write_text(
+        f"#!{_sys.executable}\n"
+        "import sys\n"
+        "args = sys.argv[1:]\n"
+        "assert args[:4] == ['-m', 'ltx_pipelines_mlx', 'a2v', '--distilled']\n"
+        "assert args[args.index('--audio-start') + 1] == '12.500'\n"
+        "open(args[args.index('-o') + 1], 'wb').write(b'mp4')\n"
+    )
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("MARY_LTX_PYTHON", str(fake))
+
+    api = StubApi()
+    comfy = FakeComfy()
+    job = _job(
+        frames=121,
+        audio={
+            "content_url": "/api/worker/jobs/job-1/inputs/audio/content",
+            "sha256": None,
+            "start_s": 12.5,
+        },
+    )
+    result = ltx_worker.process_one(api, job, "ltx-1", comfy=comfy)
+
+    assert result["status"] == "completed"
+    assert comfy.queued is None
+    complete = [call for call in api.calls if call[0] == "complete"][0][1]
+    assert complete["workflow_version"] == "ltx23-mlx-q4-a2v-distilled-cli-v1"
+    assert complete["parameters"]["a2v_audio_start_s"] == 12.5
+    assert "a2v_cli" in complete["parameters"]["workflow_snapshot"]
+
+
+def test_render_size_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("MARY_RENDER_SIZE", raising=False)
+    assert ltx_worker._render_size_override() is None
+    monkeypatch.setenv("MARY_RENDER_SIZE", "480x864")
+    assert ltx_worker._render_size_override() == (480, 864)
+    for bad in ("480", "481x864", "64x64", "axb"):
+        monkeypatch.setenv("MARY_RENDER_SIZE", bad)
+        with pytest.raises(ltx_worker.RenderError):
+            ltx_worker._render_size_override()

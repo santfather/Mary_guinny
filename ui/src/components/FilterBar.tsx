@@ -1,6 +1,7 @@
 import type { ChangeEvent } from "react";
 
 import type { ReferenceFilters } from "../api/types";
+import { Button } from "../ui/Button";
 
 interface FilterBarProps {
   value: ReferenceFilters;
@@ -72,13 +73,13 @@ export function FilterBar({ value, onChange }: FilterBarProps) {
           ))}
         </select>
       </label>
-      <button
+      <Button
         type="button"
-        className="button button--ghost"
+        variant="ghost"
         onClick={() => onChange({ status: "", view: "", pose: "" })}
       >
         Сбросить
-      </button>
+      </Button>
     </div>
   );
 }

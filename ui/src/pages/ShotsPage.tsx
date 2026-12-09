@@ -6,6 +6,10 @@ import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
+import { Button } from "../ui/Button";
+import { Modal } from "../ui/Modal";
+import { useToast } from "../ui/Toast";
+import { Icon } from "../ui/icons";
 
 export function ShotsPage({ projectId }: { projectId: string }) {
   const scenes = useAsync(() => api.scenes(projectId), [projectId]);
@@ -19,6 +23,11 @@ export function ShotsPage({ projectId }: { projectId: string }) {
   const [draftFrames, setDraftFrames] = useState<Record<string, string>>({});
   const [draftFps, setDraftFps] = useState<Record<string, string>>({});
   const [sceneTitles, setSceneTitles] = useState<Record<string, string>>({});
+  const [createOpen, setCreateOpen] = useState(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [addingSceneId, setAddingSceneId] = useState<string | null>(null);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const toast = useToast();
 
   async function run(action: () => Promise<unknown>): Promise<void> {
     setBusy(true);
@@ -40,20 +49,10 @@ export function ShotsPage({ projectId }: { projectId: string }) {
     void run(async () => {
       await api.createScene(projectId, { title: value === "" ? null : value });
       setTitle("");
+      setCreateOpen(false);
+      toast.push({ tone: "ok", title: "Сцена создана" });
     });
   }
-
-  const shotOptions =
-    scenes.state.status === "ready"
-      ? scenes.state.data.flatMap((scene) =>
-          scene.shots.map((shot) => ({
-            id: shot.id,
-            label: `Сцена ${scene.sequence_no}${
-              scene.title !== null ? ` · ${scene.title}` : ""
-            } · шот ${shot.sequence_no}`,
-          })),
-        )
-      : [];
 
   function addShot(sceneId: string): void {
     const rawFrames = (draftFrames[sceneId] ?? "").trim();
@@ -69,18 +68,25 @@ export function ShotsPage({ projectId }: { projectId: string }) {
       return;
     }
     void run(async () => {
-      await api.createShot(sceneId, {
-        target_duration_frames: frames,
-        timeline_fps: fps,
-      });
+      await api.createShot(sceneId, { target_duration_frames: frames, timeline_fps: fps });
       setDraftFrames((current) => ({ ...current, [sceneId]: "" }));
       setDraftFps((current) => ({ ...current, [sceneId]: "" }));
+      setAddingSceneId(null);
+      toast.push({ tone: "ok", title: "Шот добавлен" });
     });
   }
 
   function renameScene(sceneId: string, fallback: string | null): void {
-    const title = (sceneTitles[sceneId] ?? fallback ?? "").trim();
-    void run(() => api.updateScene(sceneId, { title: title === "" ? null : title }));
+    const next = (sceneTitles[sceneId] ?? fallback ?? "").trim();
+    void run(async () => {
+      await api.updateScene(sceneId, { title: next === "" ? null : next });
+      setRenamingId(null);
+      toast.push({ tone: "ok", title: "Сцена переименована" });
+    });
+  }
+
+  function toggleShot(shotId: string): void {
+    setSelectedShotIds((current) => current.includes(shotId) ? current.filter((id) => id !== shotId) : [...current, shotId]);
   }
 
   function addRun(event: FormEvent<HTMLFormElement>): void {
@@ -88,8 +94,7 @@ export function ShotsPage({ projectId }: { projectId: string }) {
     void run(async () => {
       const created = await api.createSeriesRun(projectId, {
         title: runTitle.trim() === "" ? undefined : runTitle.trim(),
-        shot_ids:
-          selectedShotIds.length === 0 ? undefined : selectedShotIds,
+        shot_ids: selectedShotIds.length === 0 ? undefined : selectedShotIds,
         stop_on_error: stopOnError,
       });
       setRunTitle("");
@@ -102,77 +107,49 @@ export function ShotsPage({ projectId }: { projectId: string }) {
     <section className="page">
       <header className="page__head">
         <div>
-          <h1>Шоты</h1>
-          <p className="muted">
-            Сцены и шоты проекта: привязка референсов, композиция и стартовый кадр.
-          </p>
+          <h1>Раскадровка</h1>
+          <p className="muted">Сцены → шоты → стартовый кадр → рендер. Одна сцена читается как лента кадров.</p>
         </div>
+        <Button variant="primary" icon="plus" onClick={() => setCreateOpen(true)}>Сцена</Button>
       </header>
 
-      <form className="panel" onSubmit={addScene}>
-        <h2>Новая сцена</h2>
-        <div className="form-row">
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Новая сцена"
+        footer={(
+          <>
+            <Button variant="ghost" onClick={() => setCreateOpen(false)}>Отмена</Button>
+            <Button variant="primary" type="submit" form="create-scene" loading={busy}>Создать сцену</Button>
+          </>
+        )}
+      >
+        <form id="create-scene" onSubmit={addScene}>
           <label className="field field--grow">
             <span>Название</span>
-            <input
-              type="text"
-              value={title}
-              placeholder="Сцена без названия"
-              onChange={(event) => setTitle(event.target.value)}
-            />
+            <input autoFocus type="text" value={title} placeholder="Сцена без названия" onChange={(event) => setTitle(event.target.value)} />
           </label>
-          <button type="submit" className="button button--ok" disabled={busy}>
-            {busy ? "…" : "Создать сцену"}
-          </button>
-        </div>
-      </form>
+        </form>
+      </Modal>
 
-      <form className="panel" onSubmit={addRun}>
-        <h2>Прогон серии</h2>
-        <p className="muted">
-          Одна тяжёлая job за раз. Неготовые шоты попадают в прогон как пропущенные.
-        </p>
+      <form className="panel storyboard-run" id="run-form" onSubmit={addRun}>
+        <div className="panel__head"><h2>Прогон серии</h2><span className="muted">одна тяжёлая job за раз</span></div>
+        <p className="muted">Неготовые шоты попадают в прогон как пропущенные.</p>
         <div className="form-row">
           <label className="field field--grow">
             <span>Название прогона</span>
-            <input
-              type="text"
-              value={runTitle}
-              placeholder="NLB-single"
-              onChange={(event) => setRunTitle(event.target.value)}
-            />
+            <input type="text" value={runTitle} placeholder="NLB-single" onChange={(event) => setRunTitle(event.target.value)} />
           </label>
-          <label className="field field--grow">
-            <span>Шоты (ничего не выбрано — все)</span>
-            <select
-              multiple
-              size={Math.min(8, Math.max(3, shotOptions.length))}
-              value={selectedShotIds}
-              onChange={(event) =>
-                setSelectedShotIds(
-                  Array.from(event.target.selectedOptions, (option) => option.value),
-                )
-              }
-            >
-              {shotOptions.map((option) => (
-                <option key={option.id} value={option.id}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Button variant={selectionMode ? "secondary" : "ghost"} type="button" onClick={() => setSelectionMode((value) => !value)}>
+            {selectionMode ? "Готово" : "Выбрать для прогона"}
+          </Button>
           <label className="field field--inline">
-            <input
-              type="checkbox"
-              checked={stopOnError}
-              onChange={(event) => setStopOnError(event.target.checked)}
-            />
+            <input type="checkbox" checked={stopOnError} onChange={(event) => setStopOnError(event.target.checked)} />
             <span>Пауза при ошибке</span>
           </label>
-          <button type="submit" className="button" disabled={busy}>
-            {busy ? "…" : "Создать прогон"}
-          </button>
+          <Button variant="secondary" type="submit" disabled={busy}>Запустить прогон</Button>
         </div>
+        <p className="muted">Выбрано: {selectedShotIds.length === 0 ? "все шоты" : `${selectedShotIds.length} шотов`}</p>
 
         {runs.state.status === "ready" && runs.state.data.length > 0 && (
           <ul className="list">
@@ -180,11 +157,8 @@ export function ShotsPage({ projectId }: { projectId: string }) {
               <li key={item.run_id}>
                 <a className="list__item" href={`#/series/${item.run_id}`}>
                   <div className="list__main">
-                    <strong>{item.title ?? `Прогон ${item.run_id.slice(0, 8)}`}</strong>
-                    <span className="muted">
-                      {item.total_items} шотов ·{" "}
-                      {new Date(item.created_at).toLocaleString("ru-RU")}
-                    </span>
+                    <strong>{item.title ?? "Прогон"}</strong>
+                    <span className="muted">{item.total_items} шотов · {new Date(item.created_at).toLocaleString("ru-RU")}</span>
                   </div>
                   <StatusBadge status={item.status} />
                 </a>
@@ -194,120 +168,91 @@ export function ShotsPage({ projectId }: { projectId: string }) {
         )}
       </form>
 
-      {error !== null && (
-        <p className="alert" role="alert">
-          {error}
-        </p>
-      )}
-
+      {error !== null && <p className="alert" role="alert">{error}</p>}
       {scenes.state.status === "loading" && <StateView kind="loading" title="Загрузка сцен" />}
-
       {scenes.state.status === "error" && (
-        <StateView
-          kind="error"
-          title="Не удалось загрузить сцены"
-          message={scenes.state.error.message}
-          onRetry={scenes.reload}
-        />
+        <StateView kind="error" title="Не удалось загрузить сцены" message={scenes.state.error.message} onRetry={scenes.reload} />
       )}
-
       {scenes.state.status === "ready" && scenes.state.data.length === 0 && (
-        <StateView
-          kind="empty"
-          title="Сцен нет"
-          message="Создайте первую сцену, затем добавьте в неё шоты."
-        />
+        <StateView kind="empty" title="Сцен нет" message="Создайте первую сцену, затем добавьте в неё шоты." />
       )}
 
-      {scenes.state.status === "ready" &&
-        scenes.state.data.map((scene) => (
-          <section key={scene.id} className="panel">
-            <div className="panel__head">
-              <h2>
-                Сцена {scene.sequence_no}
-                {scene.title !== null && ` · ${scene.title}`}
-              </h2>
-            </div>
+      {scenes.state.status === "ready" && scenes.state.data.map((scene) => (
+        <section key={scene.id} className="panel storyboard-scene">
+          <div className="panel__head">
+            <h2>Сцена {scene.sequence_no}{scene.title !== null && ` · ${scene.title}`}</h2>
+            {renamingId !== scene.id && (
+              <Button variant="ghost" size="sm" icon="settings" aria-label={`Переименовать сцену ${scene.sequence_no}`} onClick={() => setRenamingId(scene.id)}>Переименовать</Button>
+            )}
+          </div>
+
+          {renamingId === scene.id && (
             <div className="form-row">
               <label className="field field--grow">
                 <span>Название сцены</span>
-                <input
-                  value={sceneTitles[scene.id] ?? scene.title ?? ""}
-                  maxLength={200}
-                  onChange={(event) =>
-                    setSceneTitles((current) => ({ ...current, [scene.id]: event.target.value }))
-                  }
-                />
+                <input autoFocus value={sceneTitles[scene.id] ?? scene.title ?? ""} maxLength={200} onChange={(event) => setSceneTitles((current) => ({ ...current, [scene.id]: event.target.value }))} />
               </label>
-              <button
-                type="button"
-                className="button button--small"
-                disabled={busy}
-                onClick={() => renameScene(scene.id, scene.title)}
-              >
-                Переименовать
-              </button>
+              <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => renameScene(scene.id, scene.title)}>Переименовать</Button>
+              <Button variant="ghost" size="sm" type="button" onClick={() => setRenamingId(null)}>Отмена</Button>
             </div>
-            <div className="form-row">
-              <label className="field">
-                <span>Кадры</span>
-                <input
-                  inputMode="numeric"
-                  placeholder="напр. 193"
-                  value={draftFrames[scene.id] ?? ""}
-                  onChange={(event) =>
-                    setDraftFrames((current) => ({ ...current, [scene.id]: event.target.value }))
-                  }
-                />
-              </label>
-              <label className="field">
-                <span>FPS</span>
-                <input
-                  inputMode="decimal"
-                  placeholder="напр. 24"
-                  value={draftFps[scene.id] ?? ""}
-                  onChange={(event) =>
-                    setDraftFps((current) => ({ ...current, [scene.id]: event.target.value }))
-                  }
-                />
-              </label>
-              <button
-                type="button"
-                className="button button--small"
-                disabled={busy}
-                onClick={() => addShot(scene.id)}
-              >
-                Добавить шот
-              </button>
-            </div>
+          )}
 
-            {scene.shots.length === 0 ? (
-              <p className="muted">В сцене пока нет шотов.</p>
-            ) : (
-              <ul className="list">
-                {scene.shots.map((shot) => (
-                  <li key={shot.id}>
-                    <a className="list__item" href={`#/shots/${shot.id}`}>
-                      <div className="list__main">
-                        <strong>Шот {shot.sequence_no}</strong>
-                        <span className="muted">
-                          {shot.target_duration_frames === null
-                            ? "длительность не задана"
-                            : `${shot.target_duration_frames} кадров`}
-                          {" · "}
-                          {shot.start_keyframe_content_url === null
-                            ? "стартовый кадр не выбран"
-                            : "стартовый кадр есть"}
-                        </span>
-                      </div>
-                      <StatusBadge status={shot.status} />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-        ))}
+          {addingSceneId === scene.id && (
+            <div className="add-shot-popover">
+              <div className="form-row">
+                <label className="field">
+                  <span>Кадры</span>
+                  <input autoFocus inputMode="numeric" placeholder="напр. 193" value={draftFrames[scene.id] ?? ""} onChange={(event) => setDraftFrames((current) => ({ ...current, [scene.id]: event.target.value }))} />
+                </label>
+                <label className="field">
+                  <span>FPS</span>
+                  <input inputMode="decimal" placeholder="напр. 24" value={draftFps[scene.id] ?? ""} onChange={(event) => setDraftFps((current) => ({ ...current, [scene.id]: event.target.value }))} />
+                </label>
+                <Button variant="secondary" size="sm" type="button" disabled={busy} onClick={() => addShot(scene.id)}>Добавить шот</Button>
+                <Button variant="ghost" size="sm" type="button" onClick={() => setAddingSceneId(null)}>Отмена</Button>
+              </div>
+            </div>
+          )}
+
+          <div className="storyboard-strip">
+            {scene.shots.map((shot) => (
+              <div className={`shot-card-wrap ${selectedShotIds.includes(shot.id) ? "is-selected" : ""}`} key={shot.id}>
+                <a className="shot-card" href={`#/shots/${shot.id}`}>
+                  <span className="shot-card__media">
+                    {shot.start_keyframe_content_url !== null ? <img src={shot.start_keyframe_content_url} alt="" loading="lazy" /> : <span className="shot-card__empty">нет кадра</span>}
+                    <span className="shot-card__number">{String(shot.sequence_no).padStart(2, "0")}</span>
+                    {shot.approved_attempt_id !== null && <span className="shot-card__star" title="Утверждённый дубль">★</span>}
+                  </span>
+                  <span className="shot-card__body">
+                    <strong>Шот {shot.sequence_no}</strong>
+                    <span>{shot.target_duration_frames === null ? "—" : `${shot.target_duration_frames} кадров`}</span>
+                    <StatusBadge status={shot.status} />
+                  </span>
+                </a>
+                {selectionMode && (
+                  <label className="shot-card__select">
+                    <input type="checkbox" checked={selectedShotIds.includes(shot.id)} onChange={() => toggleShot(shot.id)} />
+                    <span>В прогон</span>
+                  </label>
+                )}
+              </div>
+            ))}
+            {scene.shots.length === 0 && <p className="muted">В сцене пока нет шотов.</p>}
+            <button type="button" className="add-shot-card" onClick={() => setAddingSceneId(scene.id)}>
+              <Icon name="plus" size={22} />
+              <span>Шот</span>
+            </button>
+          </div>
+        </section>
+      ))}
+
+      {selectionMode && (
+        <div className="series-selection-bar">
+          <span>Выбрано: {selectedShotIds.length === 0 ? "все шоты" : selectedShotIds.length}</span>
+          <Button variant="ghost" size="sm" type="button" onClick={() => { setSelectionMode(false); setSelectedShotIds([]); }}>Сбросить</Button>
+          <Button variant="primary" type="submit" form="run-form">Запустить прогон</Button>
+        </div>
+      )}
     </section>
   );
 }

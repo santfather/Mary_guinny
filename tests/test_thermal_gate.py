@@ -605,6 +605,15 @@ def test_memory_admission_preview_vs_full() -> None:
     )
     assert monitor.admission(low_swap)[1] == "swap_free_low"
 
+    # Swap-файлов ещё нет (total=0, как после перезагрузки): не блокировать.
+    no_swap_files = MemoryReading(
+        "normal", 1, 9 * GIB, SwapReading(used_bytes=0, free_bytes=0, total_bytes=0, source="sysctl")
+    )
+    assert monitor.admission(no_swap_files) == (True, None)
+    assert monitor.admission(
+        MemoryReading("normal", 1, 2 * GIB, SwapReading(0, 0, 0, "sysctl"))
+    )[1] == "memory_low"
+
     unknown_swap = MemoryReading(
         "normal", 1, 9 * GIB, SwapReading(source="none")
     )

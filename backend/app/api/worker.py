@@ -41,6 +41,7 @@ from app.models import (
     Event,
     Job,
     PromptRevision,
+    ReferenceAsset,
     RenderAttempt,
     Scene,
     Shot,
@@ -59,7 +60,14 @@ _ATTEMPT_KIND = {
     "quick_generate": "video",
     "postprocess": "postprocess",
     "tts": "postprocess",
+    # DECISIONS §4.35: кадр по 2–5 референсам (FLUX.2 klein) — keyframe-попытка,
+    # дальше штатный `promote-keyframe`.
+    "ref_keyframe": "keyframe",
 }
+
+# Задачи, занимающие GPU/unified memory: одновременно не больше одной (FLUX и
+# LTX вместе не помещаются в 18 ГБ, §4.35).
+GPU_JOB_KINDS = ("render_video", "quick_generate", "ref_keyframe")
 
 
 def require_worker_token(
@@ -212,6 +220,27 @@ def worker_input_url(job_id: uuid.UUID, artifact_id: uuid.UUID) -> str:
     return f"/api/worker/jobs/{job_id}/inputs/{artifact_id}/content"
 
 
+def worker_reference_url(job_id: uuid.UUID, asset_id: uuid.UUID) -> str:
+    """URL референса — входа `ref_keyframe` job — в зоне воркера (§4.35)."""
+
+    return f"/api/worker/jobs/{job_id}/references/{asset_id}/content"
+
+
+def _job_reference_ids(job: Job) -> list[str]:
+    """Референсы `ref_keyframe` job в порядке из payload (image 1, image 2, …)."""
+
+    if job.kind != "ref_keyframe":
+        return []
+    references = (job.payload or {}).get("references")
+    if not isinstance(references, list):
+        return []
+    return [
+        str(item["reference_asset_id"])
+        for item in references
+        if isinstance(item, dict) and item.get("reference_asset_id")
+    ]
+
+
 def _job_input_artifact_ids(job: Job) -> set[str]:
     """Артефакты, которые job разрешено читать воркеру: только её входы."""
 
@@ -223,6 +252,9 @@ def _job_input_artifact_ids(job: Job) -> set[str]:
     continuation = payload.get("continuation")
     if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
         allowed.add(str(continuation["source_artifact_id"]))
+    audio = payload.get("audio")
+    if isinstance(audio, dict) and audio.get("artifact_id"):
+        allowed.add(str(audio["artifact_id"]))
     return allowed
 
 
@@ -299,6 +331,33 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
             # пользовательский /api/artifacts/... отвечает ему 401.
             "content_url": worker_input_url(job.id, artifact.id),
         }
+    audio = payload.get("audio")
+    if isinstance(audio, dict) and audio.get("artifact_id"):
+        # §4.36: a2v — звук проекта как вход job, через маршрут входов воркера.
+        inputs["audio"] = {
+            "artifact_id": str(audio["artifact_id"]),
+            "sha256": audio.get("sha256"),
+            "start_s": audio.get("start_s") or 0.0,
+            "content_url": worker_input_url(job.id, uuid.UUID(str(audio["artifact_id"]))),
+        }
+    if job.kind == "ref_keyframe":
+        references = []
+        for item in payload.get("references") or []:
+            if not isinstance(item, dict) or not item.get("reference_asset_id"):
+                continue
+            asset_id = uuid.UUID(str(item["reference_asset_id"]))
+            references.append(
+                {
+                    "reference_asset_id": str(asset_id),
+                    "sha256": item.get("sha256"),
+                    "content_url": worker_reference_url(job.id, asset_id),
+                }
+            )
+        inputs["references"] = references
+        for key in ("image_width", "image_height", "steps"):
+            value = payload.get(key)
+            if value is not None:
+                inputs[key] = value
     # WP-VIDEO-CONTINUATION-02: связь «исходный ролик → кадр → продолжение».
     continuation = payload.get("continuation")
     if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
@@ -400,7 +459,7 @@ WITH next AS (
           OR NOT EXISTS (
               SELECT 1
               FROM jobs a
-              WHERE a.kind IN ('render_video', 'quick_generate')
+              WHERE a.kind = ANY(CAST(:gpu_kinds AS text[]))
                 AND a.status IN ('leased', 'running', 'cancel_requested')))
       AND NOT EXISTS (
           SELECT 1
@@ -451,7 +510,7 @@ def claim(
     _expire_leases(session)
     worker = _register_worker(session, payload.worker_name)
     lease_seconds = payload.lease_seconds or 60
-    guard_render = any(kind in ("render_video", "quick_generate") for kind in payload.kinds)
+    guard_render = any(kind in GPU_JOB_KINDS for kind in payload.kinds)
     if guard_render:
         acquire_render_guard(session)
 
@@ -462,6 +521,7 @@ def claim(
             "worker_name": payload.worker_name,
             "lease_seconds": lease_seconds,
             "guard_render": guard_render,
+            "gpu_kinds": list(GPU_JOB_KINDS),
         },
     )
     if job_id is None:
@@ -502,6 +562,10 @@ def claim(
     if job_payload:
         if job_payload.get("start_keyframe_artifact_id"):
             input_ids.append(str(job_payload["start_keyframe_artifact_id"]))
+        audio_input = job_payload.get("audio")
+        if isinstance(audio_input, dict) and audio_input.get("artifact_id"):
+            input_ids.append(str(audio_input["artifact_id"]))
+            attempt_parameters["a2v_audio_start_s"] = audio_input.get("start_s")
         continuation = job_payload.get("continuation")
         if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
             input_ids.append(str(continuation["source_artifact_id"]))
@@ -512,6 +576,12 @@ def claim(
                 value = continuation.get(key)
                 if isinstance(value, str) and value:
                     attempt_parameters[key] = value
+    if job.kind == "ref_keyframe":
+        attempt_parameters["source"] = "ref_keyframe"
+        attempt_parameters["reference_asset_ids"] = _job_reference_ids(job)
+        for key in ("video_width", "video_height", "image_width", "image_height", "steps"):
+            if job_payload.get(key) is not None:
+                attempt_parameters[key] = job_payload[key]
     attempt = RenderAttempt(
         shot_id=job.shot_id,
         job_id=job.id,
@@ -763,6 +833,36 @@ def download_job_input(
     if not path.is_file():
         raise HTTPException(status_code=404, detail="artifact content is missing")
     return FileResponse(path, media_type=artifact.mime_type)
+
+
+@router.get("/jobs/{job_id}/references/{asset_id}/content")
+def download_job_reference(
+    job_id: uuid.UUID,
+    asset_id: uuid.UUID,
+    request: Request,
+    session: Session = Depends(get_session),
+) -> FileResponse:
+    """Референс-изображение `ref_keyframe` job (DECISIONS §4.35).
+
+    Как и `/inputs/...`: только чтение и только референсы из payload этой job.
+    """
+
+    job = session.get(Job, job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="job not found")
+    if str(asset_id) not in _job_reference_ids(job):
+        raise HTTPException(status_code=404, detail="reference is not an input of this job")
+    asset = session.get(ReferenceAsset, asset_id)
+    if asset is None:
+        raise HTTPException(status_code=404, detail="reference not found")
+    store = BlobStore(request.app.state.settings.storage_root)
+    try:
+        path = store.resolve(asset.storage_key)
+    except StorageError as error:
+        raise HTTPException(status_code=500, detail=f"invalid storage_key: {error}") from error
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="reference content is missing")
+    return FileResponse(path, media_type=asset.mime_type or "application/octet-stream")
 
 
 @router.post("/jobs/{job_id}/complete", response_model=WorkerCompleteOut)
