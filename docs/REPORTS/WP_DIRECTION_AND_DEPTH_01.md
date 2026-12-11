@@ -250,3 +250,33 @@ Performance: `character=the woman in the white uniform`, `intent=hurt firmness`,
 - Часть 2: ReShot Small и IC-LoRA depth — NO-GO для default; в приложение не
   включать.
 - `make verify` — **EXIT 0** (финальный прогон после кода и spike-скриптов).
+
+## Ревью части 1: местоимения и FORBIDDEN
+
+Коммит `ac63e06 fix(direction): местоимения he/she/they и проверка FORBIDDEN`.
+
+- `direct(..., pronoun="they")`: `he`/`she`/`they`; по умолчанию **they**.
+- Фразы переписаны на шаблоны `{subj}/{poss}/{obj}/{s}/{es}`; для Виктории
+  с `pronoun="she"` получаются `she/her`, без `he/his`.
+- `PromptRevisionCreate.performance_direction.pronoun` (he|she|they).
+- Итоговая `ltx_performance` проверяется по `FORBIDDEN`; при ярлыке — ValueError.
+- Тесты: женский персонаж, default they, monkeypatch-проверка forbidden;
+  всего 8 тестов performance_direction.
+
+## Часть 2b, повтор на Скуфе (глубина того же клипа)
+
+После A/B память позволила повторить пару. Взял `gesture_plain.mp4` (Скуф,
+41 кадр, 12 fps), прогнал ReShot Small по нему → `depth_skuf.mp4`
+(176×352, 41 кадр). Ключевой кадр — тот же `ff955811…`, prompt — gesture plain.
+
+| режим | время | peak Metal | RSS | swap | размер |
+|---|---:|---:|---:|---:|---|
+| normal i2v | 82.8 с | 8863 МБ | 4.96 ГБ | 0 | 320×640, 41 |
+| IC-LoRA depth | 90.2 с | 8863 МБ | 6.20 ГБ | 0 | 320×640, 41 |
+
+- Сравнение: `runtime/spikes/reshot/compare_skuf_ic.png`,
+  `compare_skuf_ic30.png`, `compare_skuf_reference_depth_result.mp4`.
+- **Вывод остаётся NO-GO для default:** при глубине с того же клипа IC-результат
+  визуально почти не отличается от normal, RSS +1.24 ГБ, +7.4 с, размер
+  по-прежнему снапнут до 320×640. Открытого вопроса по доступу/памяти нет;
+  вопрос только в качестве управления.
