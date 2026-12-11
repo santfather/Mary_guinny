@@ -109,6 +109,7 @@ class PerformanceDirectionIn(BaseModel):
     line: str = Field(default="", max_length=2000)
     duration_s: float = Field(default=0.0, ge=0.0, le=60.0)
     action_count: int = Field(default=1, ge=0, le=20)
+    pronoun: Literal["he", "she", "they"] = "they"
 
 
 class PromptRevisionCreate(BaseModel):

@@ -469,6 +469,7 @@ def create_prompt(
             payload.performance_direction.line,
             payload.performance_direction.duration_s,
             payload.performance_direction.action_count,
+            payload.performance_direction.pronoun,
         )
         prompt = f"{prompt.rstrip()} {direction.ltx_performance}".strip()
         performance_parameters = {

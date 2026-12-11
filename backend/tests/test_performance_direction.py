@@ -34,6 +34,32 @@ def test_empty_line_warns_and_default_is_deterministic() -> None:
     assert a.tts_tags == ["[quietly]"]
 
 
+def test_female_character_uses_female_pronouns() -> None:
+    result = pd.direct("Виктория", "firm", line="Уходи.", pronoun="she")
+    text = result.ltx_performance
+    assert " her " in text or "her " in text
+    assert " she " in text or "she " in text
+    assert " his " not in text
+    assert " he " not in text
+    assert "they" not in text
+
+
+def test_default_pronoun_is_they() -> None:
+    text = pd.direct("A", "firm", line="x").ltx_performance
+    assert " they " in text or "they " in text
+    assert " his " not in text
+
+
+def test_forbidden_is_checked_on_final_string(monkeypatch) -> None:
+    monkeypatch.setitem(pd.INTENTS, "anger", ("angry jaw", "{subj} speak{es}", "{subj} stop{s}"))
+    try:
+        pd.direct("A", "anger", line="x")
+    except ValueError as exc:
+        assert "forbidden" in str(exc)
+    else:
+        raise AssertionError("FORBIDDEN was not applied")
+
+
 def test_intents_are_substrings_case_insensitive() -> None:
     assert "[quietly]" in pd.direct("A", "TIRED", line="x").tts_tags
     assert "[firmly]" in pd.direct("A", "be firm", line="x").tts_tags
