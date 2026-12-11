@@ -76,3 +76,12 @@ def test_init_hook_keeps_existing_vae_hook() -> None:
     patched = mod.patch_init_text(existing)
     assert patched.count("from pipeline.comfyui.mlx_decode_tiling import install as _mary_install") == 1
     assert mod.PROMPT_HOOK_MARKER in patched
+
+
+def test_release_route_clears_prompt_cache() -> None:
+    text = mod.PATCHED_INPUT + mod.PATCHED_SIGNATURE + mod.PATCHED_CALL + "\n\ndef _mary_release():\n" + mod.RELEASE_OLD + "\n"
+    assert not mod.is_patched(text)
+    patched = mod.patch_text(text)
+    assert "_mary_clear_prompt_cache()" in patched
+    assert "def _mary_clear_prompt_cache" in patched
+    assert mod.is_patched(patched)

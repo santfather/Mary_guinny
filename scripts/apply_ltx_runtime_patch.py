@@ -66,22 +66,34 @@ PATCHED_CALL = '''                cfg_scale=cfg_scale,
 
 
 def is_patched(text: str) -> bool:
-    return all(marker in text for marker in (PATCHED_INPUT, PATCHED_SIGNATURE, PATCHED_CALL))
+    fields = all(marker in text for marker in (PATCHED_INPUT, PATCHED_SIGNATURE, PATCHED_CALL))
+    if not fields:
+        return False
+    if "def _mary_release" in text:
+        return RELEASE_MARKER in text
+    return True
 
 
 def patch_text(text: str) -> str:
     if is_patched(text):
         return text
-    if any(marker in text for marker in (PATCHED_INPUT, PATCHED_SIGNATURE, PATCHED_CALL)):
-        raise RuntimeError("node is partially patched; restore it from backup/upstream first")
-    for old, new in (
-        (ORIGINAL_INPUT, PATCHED_INPUT),
-        (ORIGINAL_SIGNATURE, PATCHED_SIGNATURE),
-        (ORIGINAL_CALL, PATCHED_CALL),
-    ):
-        if old not in text:
-            raise RuntimeError("unknown upstream generate.py structure; refusing to patch")
-        text = text.replace(old, new, 1)
+    fields = all(marker in text for marker in (PATCHED_INPUT, PATCHED_SIGNATURE, PATCHED_CALL))
+    if not fields:
+        if any(marker in text for marker in (PATCHED_INPUT, PATCHED_SIGNATURE, PATCHED_CALL)):
+            raise RuntimeError("node is partially patched; restore it from backup/upstream first")
+        for old, new in (
+            (ORIGINAL_INPUT, PATCHED_INPUT),
+            (ORIGINAL_SIGNATURE, PATCHED_SIGNATURE),
+            (ORIGINAL_CALL, PATCHED_CALL),
+        ):
+            if old not in text:
+                raise RuntimeError("unknown upstream generate.py structure; refusing to patch")
+            text = text.replace(old, new, 1)
+    if "def _mary_release" in text and RELEASE_MARKER not in text:
+        if RELEASE_OLD not in text:
+            raise RuntimeError("unknown upstream _mary_release structure; refusing to patch")
+        text = text.replace("def _mary_release():", CLEAR_PROMPT_CACHE + "def _mary_release():", 1)
+        text = text.replace(RELEASE_OLD, RELEASE_NEW, 1)
     return text
 
 
@@ -123,7 +135,26 @@ def _upstream_commit() -> str | None:
 
 
 VAE_HOOK_MARKER = "mlx_decode_tiling"
+RELEASE_MARKER = "_mary_clear_prompt_cache"
+CLEAR_PROMPT_CACHE = """def _mary_clear_prompt_cache() -> None:
+    try:
+        from pipeline.comfyui.mlx_prompt_cache import CACHE as _mary_prompt_cache
+
+        _mary_prompt_cache.clear()
+    except Exception:  # noqa: BLE001 — release не должен падать из-за кэша
+        pass
+
+
+"""
+RELEASE_OLD = """    dropped = len(_PIPELINE_CACHE)
+    _PIPELINE_CACHE.clear()
+    _mary_gc.collect()"""
+RELEASE_NEW = """    dropped = len(_PIPELINE_CACHE)
+    _PIPELINE_CACHE.clear()
+    _mary_clear_prompt_cache()
+    _mary_gc.collect()"""
 PROMPT_HOOK_MARKER = "MARY_PROMPT_CACHE_HOOK"
+GEMMA_STREAM_HOOK_MARKER = "MARY_GEMMA_STREAM_HOOK"
 PROMPT_HOOK = """# MARY_PROMPT_CACHE_HOOK: кэш эмбеддингов промпта для LTX-2.3 (Gemma 3).
 try:
     import sys as _mary_pc_sys
@@ -137,6 +168,20 @@ try:
         print(f"[mary prompt-cache] {_mary_pc_install()}", file=_mary_pc_sys.stderr)
 except Exception as _mary_pc_error:  # noqa: BLE001 — узел должен грузиться и без патча
     print(f"[mary prompt-cache] патч не установлен: {_mary_pc_error}", file=__import__("sys").stderr)
+"""
+GEMMA_STREAM_HOOK = """# MARY_GEMMA_STREAM_HOOK: послойное кодирование Gemma 3 для LTX-2.3.
+try:
+    import sys as _mary_gs_sys
+    from pathlib import Path as _mary_gs_path
+
+    _mary_gs_repo = _mary_gs_path(__file__).resolve().parents[5]
+    if (_mary_gs_repo / "pipeline" / "comfyui" / "mlx_gemma_stream.py").is_file():
+        _mary_gs_sys.path.insert(0, str(_mary_gs_repo))
+        from pipeline.comfyui.mlx_gemma_stream import install as _mary_gs_install
+
+        print(f"[mary gemma-stream] {_mary_gs_install()}", file=_mary_gs_sys.stderr)
+except Exception as _mary_gs_error:  # noqa: BLE001 — узел должен грузиться и без патча
+    print(f"[mary gemma-stream] патч не установлен: {_mary_gs_error}", file=__import__("sys").stderr)
 """
 VAE_HOOK = """# Mary Studio: декодирование VAE без пространственного «креста» (pipeline/comfyui/mlx_decode_tiling.py).
 try:
@@ -155,7 +200,7 @@ except Exception as _error:  # noqa: BLE001 — узел должен грузи
 
 
 def is_init_patched(text: str) -> bool:
-    return PROMPT_HOOK_MARKER in text
+    return PROMPT_HOOK_MARKER in text and GEMMA_STREAM_HOOK_MARKER in text
 
 
 def patch_init_text(text: str) -> str:
@@ -164,7 +209,11 @@ def patch_init_text(text: str) -> str:
     result = text.rstrip() + "\n\n"
     if VAE_HOOK_MARKER not in text:
         result += VAE_HOOK + "\n"
-    return result + PROMPT_HOOK
+    if PROMPT_HOOK_MARKER not in text:
+        result += PROMPT_HOOK + "\n"
+    if GEMMA_STREAM_HOOK_MARKER not in text:
+        result += GEMMA_STREAM_HOOK
+    return result
 
 
 def _check_workflow() -> None:
