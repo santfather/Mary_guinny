@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 NODE = Path("runtime/ComfyUI/custom_nodes/comfyui-ltx2-mlx")
 EXPECTED_COMMIT = "d38b63abfffc32520cb31dd8b8471ba7bba52991"
 BACKUP = NODE / "nodes/generate.py.bak-wp-ltx-mem-02"
+NODE_INIT = NODE / "nodes/__init__.py"
+INIT_BACKUP = NODE / "nodes/__init__.py.bak-wp-ltx-prompt-cache-01"
 WORKFLOW = Path("comfyui-workflows/ltx23_mlx_q4_i2v.api.json")
 
 ORIGINAL_INPUT = '''                io.String.Input("filename_prefix", default="ltx2mlx/video"),
@@ -120,6 +122,51 @@ def _upstream_commit() -> str | None:
         return None
 
 
+VAE_HOOK_MARKER = "mlx_decode_tiling"
+PROMPT_HOOK_MARKER = "MARY_PROMPT_CACHE_HOOK"
+PROMPT_HOOK = """# MARY_PROMPT_CACHE_HOOK: кэш эмбеддингов промпта для LTX-2.3 (Gemma 3).
+try:
+    import sys as _mary_pc_sys
+    from pathlib import Path as _mary_pc_path
+
+    _mary_pc_repo = _mary_pc_path(__file__).resolve().parents[5]
+    if (_mary_pc_repo / "pipeline" / "comfyui" / "mlx_prompt_cache.py").is_file():
+        _mary_pc_sys.path.insert(0, str(_mary_pc_repo))
+        from pipeline.comfyui.mlx_prompt_cache import install as _mary_pc_install
+
+        print(f"[mary prompt-cache] {_mary_pc_install()}", file=_mary_pc_sys.stderr)
+except Exception as _mary_pc_error:  # noqa: BLE001 — узел должен грузиться и без патча
+    print(f"[mary prompt-cache] патч не установлен: {_mary_pc_error}", file=__import__("sys").stderr)
+"""
+VAE_HOOK = """# Mary Studio: декодирование VAE без пространственного «креста» (pipeline/comfyui/mlx_decode_tiling.py).
+try:
+    import sys as _sys
+    from pathlib import Path as _Path
+
+    _repo = _Path(__file__).resolve().parents[5]
+    if (_repo / "pipeline" / "comfyui" / "mlx_decode_tiling.py").is_file():
+        _sys.path.insert(0, str(_repo))
+        from pipeline.comfyui.mlx_decode_tiling import install as _mary_install
+
+        print(f"[mary vae-decode] temporal-only tiling: {_mary_install()}", file=_sys.stderr)
+except Exception as _error:  # noqa: BLE001 — узел должен грузиться и без патча
+    print(f"[mary vae-decode] патч не установлен: {_error}", file=__import__('sys').stderr)
+"""
+
+
+def is_init_patched(text: str) -> bool:
+    return PROMPT_HOOK_MARKER in text
+
+
+def patch_init_text(text: str) -> str:
+    if is_init_patched(text):
+        return text
+    result = text.rstrip() + "\n\n"
+    if VAE_HOOK_MARKER not in text:
+        result += VAE_HOOK + "\n"
+    return result + PROMPT_HOOK
+
+
 def _check_workflow() -> None:
     import json
 
@@ -138,16 +185,20 @@ def main() -> int:
     p.add_argument("--force", action="store_true")
     args = p.parse_args()
     target = ROOT / NODE / "nodes/generate.py"
-    if not target.is_file():
-        print(f"ERROR: custom node not found: {target}", file=sys.stderr)
+    init_target = ROOT / NODE_INIT
+    if not target.is_file() or not init_target.is_file():
+        print(f"ERROR: custom node not found: {target} / {init_target}", file=sys.stderr)
         return 2
     if args.rollback:
-        try:
-            rollback_path(target, BACKUP)
-        except FileNotFoundError:
-            print(f"ERROR: backup not found: {BACKUP}", file=sys.stderr)
+        restored = []
+        for path, backup in ((target, BACKUP), (init_target, INIT_BACKUP)):
+            if backup.is_file():
+                rollback_path(path, backup)
+                restored.append(str(path))
+        if not restored:
+            print("ERROR: backups not found", file=sys.stderr)
             return 2
-        print(f"restored {target} from {BACKUP}")
+        print("restored: " + ", ".join(restored))
         return 0
     commit = _upstream_commit()
     if commit != EXPECTED_COMMIT and not args.force:
@@ -155,23 +206,33 @@ def main() -> int:
         return 2
     _check_workflow()
     original = target.read_text()
-    if is_patched(original):
-        print("already patched (idempotent)")
-        return 0
+    init_original = init_target.read_text()
     patched = patch_text(original)
+    init_patched = patch_init_text(init_original)
     if args.check or args.dry_run:
-        diff = "".join(
-            difflib.unified_diff(
-                original.splitlines(keepends=True),
-                patched.splitlines(keepends=True),
-                fromfile="generate.py (upstream)",
-                tofile="generate.py (patched)",
-            )
-        )
-        print(diff)
+        for before, after, fromfile, tofile in (
+            (original, patched, "generate.py (upstream)", "generate.py (patched)"),
+            (init_original, init_patched, "__init__.py (upstream)", "__init__.py (patched)"),
+        ):
+            if before != after:
+                print("".join(difflib.unified_diff(
+                    before.splitlines(keepends=True), after.splitlines(keepends=True),
+                    fromfile=fromfile, tofile=tofile)))
+            else:
+                print(f"already patched: {tofile}")
         return 0
     result = apply_path(target, BACKUP)
+    if is_init_patched(init_original):
+        init_result = "already-patched"
+    else:
+        if not INIT_BACKUP.exists():
+            shutil.copyfile(init_target, INIT_BACKUP)
+        tmp = init_target.with_suffix(".py.tmp")
+        tmp.write_text(init_patched)
+        os.replace(tmp, init_target)
+        init_result = "patched"
     print(f"{result}: {target}; backup={BACKUP}")
+    print(f"{init_result}: {init_target}; backup={INIT_BACKUP}")
     return 0
 
 
