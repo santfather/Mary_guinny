@@ -458,6 +458,24 @@ def create_prompt(
         prompt = apply_cartoon_principles(
             prompt, payload.principle_action, enabled_override=True
         )
+    performance_parameters = None
+    if payload.performance_direction is not None:
+        from app.performance_direction import direct
+
+        direction = direct(
+            payload.performance_direction.character,
+            payload.performance_direction.intent,
+            payload.performance_direction.subtext,
+            payload.performance_direction.line,
+            payload.performance_direction.duration_s,
+            payload.performance_direction.action_count,
+        )
+        prompt = f"{prompt.rstrip()} {direction.ltx_performance}".strip()
+        performance_parameters = {
+            "ltx_performance": direction.ltx_performance,
+            "tts_tags": direction.tts_tags,
+            "warnings": direction.warnings,
+        }
     version = (
         session.scalar(
             select(func.coalesce(func.max(PromptRevision.version), 0)).where(
@@ -473,7 +491,7 @@ def create_prompt(
         version=version,
         prompt=prompt,
         negative_prompt=payload.negative_prompt,
-        parameters_json=payload.parameters,
+        parameters_json={**(payload.parameters or {}), **({"performance_direction": performance_parameters} if performance_parameters else {})},
     )
     session.add(revision)
     session.flush()

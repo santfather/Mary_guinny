@@ -93,3 +93,46 @@ admission; после запуска появятся `gesture_plain/principles.
 
 A/B блокирован памятью; жду освобождения/решения Vlad. После запуска допишу
 таблицу времени/путей/сравнения и обновлю отчёт.
+
+## Часть 1a: режиссура игры
+
+- **Источник:** `director-skills` / `emotion-performance-director/SKILL.md`
+  (MIT); идеи subtext → 2–4 наблюдаемых сигнала → before/during/after.
+- **Модуль:** `backend/app/performance_direction.py`, чистая функция
+  `direct(character, intent, subtext, line, duration_s, action_count)`:
+  - `ltx_performance` — 1–2 короткие английские фразы про взгляд/дыхание/
+    лицо/тело/голос, без слов эмоций и названий принципов;
+  - `tts_tags` — теги по `SCENE_DIRECTION_RULES.md` §3a;
+  - `warnings` — `line_or_shot_longer_than_4s`, `more_than_one_action`,
+    `empty_line`.
+- **Точки встраивания:** `planner.py` (motion_prompt), `production_plan.py`
+  (prompt шота), `set_shot_prompts.py` (ревизии). Реальный хук — в
+  `POST /api/shots/{id}/prompts`: `PromptRevisionCreate.performance_direction`
+  (`PerformanceDirectionIn`), по умолчанию `None`; при наличии поле добавляет
+  `ltx_performance` к prompt и сохраняет `tts_tags`/`warnings` в
+  `parameters_json` ревизии.
+- **Тесты:** `backend/tests/test_performance_direction.py` — 5 тестов
+  (фазы, стоп-слова, предупреждения, детерминизм, substring intent).
+- `docs/THIRD_PARTY.md` — director-skills MIT, что взято.
+
+### 1b: ассеты
+
+- `backend/app/asset_requirements.py`, `suggest_assets(scene_name, plan, existing)`:
+  роли из `REFERENCE_ROLES`, имена из plan references, `has_reference` по
+  существующим ссылкам; ничего не создаёт.
+- **Тесты:** `backend/tests/test_asset_requirements.py` — «Коридор» (2 персонажа,
+  локация, prop; существующий персонаж), Milk Apocalypse (character/location/
+  prop/style), fallback без plan refs.
+- Точки встраивания: `planner.build_skeleton`/`production_plan` (после плана
+  с references) и UI-подсказка перед созданием reference asset; API не менял.
+
+### 1c: A/B диалоговой сцены
+
+Не выполнен: admission воркера `memory_low` (~6.4 ГБ < 7 ГБ). Скрипт/шоты
+«Коридора» подготовлю после части 2 или при освобождении памяти; порог не
+менял.
+
+### Проверки части 1
+
+- `make verify` — **EXIT 0**.
+- Коммит кода/тестов/лицензий (см. `git log`).

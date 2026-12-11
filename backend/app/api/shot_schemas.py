@@ -102,13 +102,23 @@ class ShotUpdate(BaseModel):
     timeline_fps: float | None = Field(default=None, gt=0)
 
 
+class PerformanceDirectionIn(BaseModel):
+    character: str = Field(min_length=1, max_length=200)
+    intent: str = Field(min_length=1, max_length=200)
+    subtext: str = Field(default="", max_length=1000)
+    line: str = Field(default="", max_length=2000)
+    duration_s: float = Field(default=0.0, ge=0.0, le=60.0)
+    action_count: int = Field(default=1, ge=0, le=20)
+
+
 class PromptRevisionCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=20000)
     negative_prompt: str | None = Field(default=None, max_length=20000)
     parameters: dict[str, object] | None = None
-    # WP-DIRECTION-AND-DEPTH-01: explicit opt-in preset; default off.
+    # WP-DIRECTION-AND-DEPTH-01: explicit opt-in presets; default off.
     cartoon_principles: bool = False
     principle_action: Literal["sharp_gesture", "walk"] | None = None
+    performance_direction: PerformanceDirectionIn | None = None
 
 
 class PromptRevisionOut(BaseModel):
