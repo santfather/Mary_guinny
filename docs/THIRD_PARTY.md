@@ -24,3 +24,24 @@
   `backend/app/performance_direction.py` и `asset_requirements.py` —
   собственные детерминированные правила и английские формулировки.
 - **Дата:** 2026-12-11.
+
+## ReShot / Video Depth Anything (Apache-2.0)
+
+- **Источник:** <https://github.com/maosika-ai/reshot> (Apache-2.0).
+- **Модель:** Video Depth Anything **Small** (Apache-2.0, 28M); Base/Large —
+  CC-BY-NC-4.0, **не скачивались и не запускались**. Дефолт в `reshot/config.py`
+  и CLI — `model="small"`; код проверен.
+- **Что взято:** пакет установлен в отдельный
+  `runtime/spikes/reshot/.venv`; исходный код не копировался в приложение.
+- **Спайк-скрипты:** `scripts/spikes/reshot_depth.sh`.
+- **Дата:** 2026-12-11.
+
+## LTX-2.3 IC-LoRA Union Control (LTX-2 Community License)
+
+- **Источник:** <https://huggingface.co/Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control>
+- **Лицензия:** `ltx-2-community-license` (не Apache/MIT), файл
+  `ltx-2.3-22b-ic-lora-union-control-ref0.5.safetensors` ≈654 МБ.
+- **Доступ:** HF API `gated: false`, скачивание без логина прошло.
+- **Что взято:** только веса IC-LoRA для спайка; в приложение не
+  интегрировались. Скрипт: `scripts/spikes/ltx_ic_lora.sh`.
+- **Дата:** 2026-12-11.

@@ -136,3 +136,46 @@ A/B блокирован памятью; жду освобождения/реш�
 
 - `make verify` — **EXIT 0**.
 - Коммит кода/тестов/лицензий (см. `git log`).
+
+## Часть 2a: ReShot Small depth
+
+- Репозиторий <https://github.com/maosika-ai/reshot>, Apache-2.0; модель
+  Video Depth Anything **Small** (Apache-2.0), дефолт `model="small"` проверен
+  в `reshot/config.py` и `reshot/cli.py`; Base/Large (CC-BY-NC) не скачивались.
+- Отдельный venv: `runtime/spikes/reshot/.venv`, `pip install "reshot[ffmpeg]"`.
+- Вход: 5-секундный клип 576×1024 (NLB-01), 120 кадров; выход depth 198×352,
+  120 кадров, MPS fp32.
+- Команда: `scripts/spikes/reshot_depth.sh` (`--quality fast --max-res 352`).
+- **Время:** 30.35 с wall (`time -l`), 16.98 с в metrics (depth 16.28 с).
+- **Память:** maximum RSS **1.05 ГиБ**; peak memory footprint 9.85 ГБ;
+  swap 0; RAM estimate 2.7 ГБ < budget 9.0 ГБ; device MPS.
+- Порог 2a (`RSS > 6 ГБ` / swap > 2 ГБ) не превышен по RSS и swap;
+  footprint 9.85 ГБ — это не RSS, отмечено отдельно. Кадр depth просмотрен:
+  силуэт персонажа читается.
+
+## Часть 2b: LTX-2.3 IC-LoRA depth
+
+- Официальная модель: `Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control`,
+  **gated: false**, лицензия `ltx-2-community-license`, файл ≈654 МБ
+  (`ref0.5`), скачан CLI без HF-логина.
+- Ключевой кадр — тот же Shot `ff955811…`; prompt из приложения + «Describe
+  what the grey silhouette does. Do not transfer the grey look.»
+- Команды: `scripts/spikes/ltx_ic_lora.sh` (IC, `LTX2_LORA_MODE=unfused`,
+  `--low-ram`, 352×640, 49 кадров, 24 fps) и обычный `generate --distilled
+  --low-ram` с тем же кадром/prompt/seed 42.
+- Оба двухстадийных прогона снапнули размер до **320×640** (CLI
+  предупредил: half-res snaps to multiples of 64); это ограничение, не 352.
+
+| режим | время | peak Metal | RSS | swap | размер |
+|---|---:|---:|---:|---:|---|
+| normal i2v | 107.0 с | 10305 МБ | 4.85 ГБ | 0 | 320×640, 49 |
+| IC-LoRA depth | 128.2 с | 10305 МБ | 6.49 ГБ | 0 | 320×640, 49 |
+
+- Сравнение: `runtime/spikes/reshot/compare_reference_depth_result.mp4`
+  (референс | глубина | результат), `compare_ic_30.png`,
+  `compare_reference_depth_result.png`.
+- **Вывод: NO-GO для default.** IC-результат меняет позу/рот относительно
+  normal, но не следует глубине достаточно читаемо; RSS +1.6 ГБ, +21 с,
+  размер снапнулся до 320×640, а control-клип снят с другого персонажа.
+  Предложение: повторить single-stage 352×640 с depth того же персонажа и
+  проверить adherence по маскам; в приложение не включать.
