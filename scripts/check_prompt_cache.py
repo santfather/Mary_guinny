@@ -24,9 +24,10 @@ from pipeline.comfyui import mlx_prompt_cache as cache  # noqa: E402
 
 
 def _array(value):
+    import mlx.core as mx
     import numpy as np
 
-    return np.array(value)
+    return np.array(value.astype(mx.float32))
 
 
 def main() -> int:
@@ -38,6 +39,7 @@ def main() -> int:
     if args.max_length:
         os.environ["LTX2_GEMMA_MAX_LENGTH"] = str(args.max_length)
 
+    import mlx.core as mx
     from ltx_core_mlx.utils.memory import aggressive_cleanup
     from ltx_pipelines_mlx.distilled import DistilledPipeline
 
@@ -57,14 +59,25 @@ def main() -> int:
     failed = False
     try:
         for index, prompt in enumerate(args.prompt, 1):
+            mx.reset_peak_memory()
             original_load(pipeline)
             normal_v, normal_a = original_encode(pipeline, prompt)
+            normal_peak = mx.get_peak_memory()
             pipeline.prompt_encoder.free()
             aggressive_cleanup()
 
+            mx.reset_peak_memory()
             cache.CACHE.clear()
             miss_v, miss_a = pipeline._encode_text(prompt)
+            miss_peak = mx.get_peak_memory()
+            mx.reset_peak_memory()
             hit_v, hit_a = pipeline._encode_text(prompt)
+            hit_peak = mx.get_peak_memory()
+            print(
+                f"MARY_ENCODE_PEAK prompt={index} normal_mb={normal_peak/1048576:.0f} "
+                f"miss_mb={miss_peak/1048576:.0f} hit_mb={hit_peak/1048576:.0f}",
+                flush=True,
+            )
             pipeline.prompt_encoder.free()
             aggressive_cleanup()
 

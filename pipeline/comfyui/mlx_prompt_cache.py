@@ -25,7 +25,7 @@ from typing import Any
 
 ENV = "MARY_PROMPT_CACHE"
 EXPECTED_VERSION = "0.18.0"
-MAX_ITEMS = 32
+MAX_ITEMS = 8
 DEFAULT_MAX_LENGTH = 1024
 
 
@@ -137,7 +137,7 @@ class PromptEmbeddingCache:
     def save_disk(self, key: str, video: Any, audio: Any, metadata: dict[str, object]) -> bool:
         self.directory.mkdir(parents=True, exist_ok=True)
         path = self.path(key)
-        tmp = path.with_suffix(".safetensors.tmp")
+        tmp = path.with_name(path.name + ".tmp.safetensors")
         try:
             self._mx_module().save_safetensors(
                 str(tmp),

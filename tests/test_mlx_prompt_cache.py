@@ -159,3 +159,12 @@ def test_ltx25_falls_back_to_original(tmp_path: Path) -> None:
     p._encode_text("gemma4")
     assert (p.loads, p.encodes) == (1, 1)
     assert not (tmp_path / "cache").exists()
+
+
+def test_memory_lru_is_eight(tmp_path: Path) -> None:
+    cache = PromptEmbeddingCache(tmp_path / "cache", FakeMX())
+    for i in range(10):
+        cache.put_memory(f"k{i}", Arr(str(i)), Arr(str(i)))
+    assert len(cache._memory) == 8
+    assert "k0" not in cache._memory and "k1" not in cache._memory
+    assert "k9" in cache._memory
