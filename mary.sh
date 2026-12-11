@@ -406,6 +406,11 @@ spawn_service() {
             comfyui)
                 # DECISIONS §4.33: BF16 по умолчанию; FP32 — LTX2_COMPUTE_DTYPE=float32.
                 export LTX2_COMPUTE_DTYPE="${LTX2_COMPUTE_DTYPE-bfloat16}"
+                # WP-LTX-PROMPT-CACHE-01 (docs/REPORTS/WP_LTX_PROMPT_CACHE_01.md):
+                # по умолчанию кэш эмбеддингов и послойная Gemma включены; =0 отключает.
+                export MARY_PROMPT_CACHE="${MARY_PROMPT_CACHE-1}"
+                export MARY_GEMMA_STREAM="${MARY_GEMMA_STREAM-1}"
+                export MARY_VAE_TEMPORAL_TILE_FRAMES="${MARY_VAE_TEMPORAL_TILE_FRAMES-16}"
                 exec_detached "$COMFY_DIR/.venv/bin/python" "$COMFY_DIR/main.py" --listen 127.0.0.1 --port 8188 --disable-auto-launch
                 ;;
             *)
@@ -1053,6 +1058,13 @@ cmd_doctor() {
     else
         bad "нет comfyui-workflows/ltx23_mlx_q4_i2v.api.json"
     fi
+
+    info ""
+    info "LTX-флаги ComfyUI (значения по умолчанию; =0 отключает):"
+    info "  LTX2_COMPUTE_DTYPE=${LTX2_COMPUTE_DTYPE-bfloat16}"
+    info "  MARY_PROMPT_CACHE=${MARY_PROMPT_CACHE-1}"
+    info "  MARY_GEMMA_STREAM=${MARY_GEMMA_STREAM-1}"
+    info "  MARY_VAE_TEMPORAL_TILE_FRAMES=${MARY_VAE_TEMPORAL_TILE_FRAMES-16}"
 
     info ""
     info "Python-окружения (каждое проверяется своим интерпретатором):"

@@ -209,3 +209,35 @@ Phase A render-замеры (peak/RSS/swap/framemd5 на реальном рен
   `MARY_RENDER_SIZE=480x864`); он сохранён в `wrong_480_1/` и в таблицу не входит.
 - `MARY_METAL` базы 352×640 здесь 8863, а не 7877: фактический пик процесса
   после рестарта; контроль 480×864 дал 7877.
+
+## Флаги по умолчанию (решение Vlad)
+
+`mary.sh` для ComfyUI теперь выставляет без ручных переменных:
+
+```bash
+export LTX2_COMPUTE_DTYPE="${LTX2_COMPUTE_DTYPE-bfloat16}"
+export MARY_PROMPT_CACHE="${MARY_PROMPT_CACHE-1}"
+export MARY_GEMMA_STREAM="${MARY_GEMMA_STREAM-1}"
+export MARY_VAE_TEMPORAL_TILE_FRAMES="${MARY_VAE_TEMPORAL_TILE_FRAMES-16}"
+```
+
+Явное `MARY_PROMPT_CACHE=0` / `MARY_GEMMA_STREAM=0` отключает соответствующую
+оптимизацию; `MARY_VAE_TEMPORAL_TILE_FRAMES` больше не нужно задавать вручную.
+Ссылка на этот отчёт — в комментарии `mary.sh`; `./mary.sh doctor` печатает
+все четыре значения. `docs/RUNNING.md` дополнен абзацем про флаги, каталог
+`runtime/cache/prompt_embeds/` и очистку (`/mary/release` — только LRU в
+памяти; диск — удалить файлы при остановленном ComfyUI).
+
+### Контрольный рендер после `./mary.sh start comfyui`
+
+ComfyUI перезапущен через `./mary.sh` без ручных переменных (флаги 1/1,
+VAE tile 16). Один рендер того же шота 352×640 @ 12 fps:
+
+| режим | peak_mb | RSS ComfyUI | swap used до → после | total_s | кэш | framemd5/звук |
+|---|---:|---:|---|---:|---|---|
+| default flags | 8875 | 2888.8 | 3546 → 3514 (total 5120) | 70.900 | disk | = база |
+
+- В логе: `MARY_PROMPT_CACHE {"hit": true, "source": "disk"}`.
+- `framemd5` и звук совпали с `baseline_1b`/`baseline_2`.
+- `make verify` — **EXIT 0**.
+- ComfyUI оставлен с дефолтными флагами; worker — 352×640; шот — 41/12.
