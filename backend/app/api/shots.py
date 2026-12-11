@@ -452,6 +452,12 @@ def create_prompt(
     prompt = payload.prompt.strip()
     if not prompt:
         raise HTTPException(status_code=422, detail="prompt must not be empty")
+    if payload.cartoon_principles:
+        from app.animation_principles import apply as apply_cartoon_principles
+
+        prompt = apply_cartoon_principles(
+            prompt, payload.principle_action, enabled_override=True
+        )
     version = (
         session.scalar(
             select(func.coalesce(func.max(PromptRevision.version), 0)).where(

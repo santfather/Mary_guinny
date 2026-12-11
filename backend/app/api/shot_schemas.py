@@ -106,6 +106,9 @@ class PromptRevisionCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=20000)
     negative_prompt: str | None = Field(default=None, max_length=20000)
     parameters: dict[str, object] | None = None
+    # WP-DIRECTION-AND-DEPTH-01: explicit opt-in preset; default off.
+    cartoon_principles: bool = False
+    principle_action: Literal["sharp_gesture", "walk"] | None = None
 
 
 class PromptRevisionOut(BaseModel):
