@@ -179,3 +179,68 @@ A/B блокирован памятью; жду освобождения/реш�
   размер снапнулся до 320×640, а control-клип снят с другого персонажа.
   Предложение: повторить single-stage 352×640 с depth того же персонажа и
   проверить adherence по маскам; в приложение не включать.
+
+## A/B части 3 (после освобождения памяти)
+
+Шоты «Скуфа»: `ff955811…` (cel, резкий жест) и `3ce26653…` (toon, ходьба),
+seed 42, 352×640 @ 12 fps, bf16. Каждый — plain и с `cartoon_principles`.
+
+| режим | prompt revision | total_s | output | compare |
+|---|---|---:|---|---|
+| gesture plain | v4 | 86.37 | `runtime/spikes/cartoon_principles_2026-12-12/gesture_plain.mp4` | `gesture_compare.mp4` |
+| gesture principles | v5 | 86.31 | `…/gesture_principles.mp4` | `gesture_compare.mp4` |
+| walk plain | v2 | 86.67 | `…/walk_plain.mp4` | `walk_compare.mp4` |
+| walk principles | v3 | 86.50 | `…/walk_principles.mp4` | `walk_compare.mp4` |
+
+Промпты (полностью) — в `*.plain.prompt.json` / `*.principles.prompt.json`;
+сравнение кадров `gesture_cmp20.png`, `walk_cmp20.png`. Визуально жест почти
+не изменился, у ходьбы принципы дали более широкую стойку/раскрытый рот; это
+наблюдение, не автоматическая метрика. Скрипт: `scripts/spikes/cartoon_principles_ab.py`.
+
+## A/B части 1c (диалог «Коридора»)
+
+2 шота, seed 42, 352×640 @ 24 fps; plain и `performance_direction`.
+
+| режим | job | total_s | output | compare |
+|---|---|---:|---|---|
+| shot1 plain | `70010a7d…` | 121.30 | `runtime/spikes/performance_direction_2026-12-12/shot1_plain.mp4` | `shot1_compare.mp4` |
+| shot1 performance | `fe14a09a…` | 105.97 | `…/shot1_performance.mp4` | `shot1_compare.mp4` |
+| shot2 plain | `38d00979…` | 101.34 | `…/shot2_plain.mp4` | `shot2_compare.mp4` |
+| shot2 performance | `9dc53e0b…` | 75.73 | `…/shot2_performance.mp4` | `shot2_compare.mp4` |
+
+Скрипт: `scripts/spikes/performance_direction_ab.py`; кадры сравнения
+`shot1_cmp30.png`, `shot2_cmp30.png`. Наблюдаемо: в shot1 поза/взгляд врача
+чуть собраннее, в shot2 голова/плечи устойчивее; preset не меняет камеру/кадр.
+
+### Промпты shot1
+
+Plain:
+
+```text
+One continuous shot, no cuts. Handheld camera with gentle natural sway, no strong shake, no rotation. The camera glides slowly forward along the corridor. The man in the light blue shirt on the right, phone in his right hand, looks at the grey-haired doctor and right at the start says firmly in a calm low male voice: "Моя бывшая жена не будет оперировать моего отца!" The grey-haired doctor listens with closed lips, frowns and shifts his weight, folding his arms. Far behind, the woman in white keeps walking toward them. Natural restrained acting, normal lively pace, no slow motion. Speech in Russian with accurate lip sync. Only quiet hospital corridor ambience and soft footsteps, no music.
+```
+
+Performance: тот же prompt + `performance_direction` (`character=the man in the light blue shirt`, `intent=firm anger`, `subtext=he wants her to stay away from his father`, `line=Моя бывшая жена не будет оперировать моего отца!`, `duration_s=73/24`, `action_count=1`). Ревизия и полный prompt — `shot1.performance.prompt.json`.
+
+### Промпты shot2
+
+Plain:
+
+```text
+One continuous shot, no cuts. Handheld camera with gentle natural sway, no strong shake, no rotation. Medium shot of the woman in the white uniform. She takes a last step and stops, looks him straight in the eyes with a still serious face, chin slightly raised, and right at the start says evenly and dryly in a calm clear female voice: "Уже пытаешься отстранить меня от работы?" Her face stays calm and still while she speaks. Natural restrained acting, normal lively pace, no slow motion. Speech in Russian with accurate lip sync. Only quiet hospital corridor ambience and soft footsteps, no music.
+```
+
+Performance: `character=the woman in the white uniform`, `intent=hurt firmness`,
+`subtext=she is being pushed away and refuses to show it`, `line=Уже пытаешься
+отстранить меня от работы?`, `duration_s=57/24`, `action_count=1`; полный prompt
+— `shot2.performance.prompt.json`.
+
+## Итог и предложение
+
+- Часть 3: оба A/B и compare-файлы готовы; предлагаю оставить preset
+  выключенным до просмотра Vlad.
+- Часть 1: код/тесты/подсказки готовы; A/B диалога готов; предлагаю
+  `performance_direction` включать только per-shot, не глобально.
+- Часть 2: ReShot Small и IC-LoRA depth — NO-GO для default; в приложение не
+  включать.
+- `make verify` — **EXIT 0** (финальный прогон после кода и spike-скриптов).
