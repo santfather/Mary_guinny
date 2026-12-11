@@ -73,3 +73,106 @@ pause: {active: true, reason: "memory_low"}
    диск, `check_prompt_cache.py`, таблица и STOP A.
 
 Фаза B не начиналась; `tests/update-verify` и прочие несвязанные пути не трогал.
+
+## Мелкие правки A (без рендеров)
+
+Коммит `7a4a8bb fix(ltx): LRU кэша 8, пик кодирования и disk tmp`:
+
+- LRU в памяти: **8** записей (диск не ограничен).
+- Исправлен tmp-файл safetensors: MLX требует суффикс `.safetensors`;
+  раньше `disk save` молча падал.
+- `scripts/check_prompt_cache.py` печатает `MARY_ENCODE_PEAK` для normal/miss/hit.
+- `apply_ltx_runtime_patch.py`: `/mary/release` теперь вызывает
+  `CACHE.clear()`; тест release-hook.
+- Тест LRU 8.
+
+### Проверка точности A (3 реальных промпта)
+
+`runtime/ComfyUI/.venv/bin/python scripts/check_prompt_cache.py --model-dir dgrauet/ltx-2.3-mlx-q4 ...`
+
+| prompt | normal peak MB | miss peak MB | hit peak MB | miss | hit |
+|---|---:|---:|---:|---|---|
+| 1 | 14573 | 14585 | 0 | OK | OK |
+| 2 | 14597 | 14597 | 0 | OK | OK |
+| 3 | 14597 | 14597 | 0 | OK | OK |
+
+- `errors` сравнение: `np.array_equal` для video/audio после приведения к float32; все OK.
+- На диске 3 файла `runtime/cache/prompt_embeds/*.safetensors` по ~12.6 МБ.
+- Цифры 14,6 ГБ — это **измерительный скрипт**, который держит normal+connector
+  полностью; это не pipeline-пик. Hit не грузит Gemma и даёт 0 нового пика.
+
+## Фаза B: послойная Gemma 3
+
+Коммит `08da248 feat(ltx): послойная Gemma 3 и очистка кэша в /mary/release`.
+
+- `pipeline/comfyui/mlx_gemma_stream.py`:
+  - `mlx_lm.load(..., lazy=True)`;
+  - `UseOnce` на `embed_tokens` и 48 слоёв: веса слоя материализуются перед
+    вызовом, выход eval, слой освобождается;
+  - все 49 hidden остаются;
+  - коннектор грузится после Gemma; проекция и 8+8 блоков коннектора идут
+    через `_OneSideProjection`/`UseOnce`;
+  - `MARY_GEMMA_STREAM=1`, Gemma 4/LTX-2.5 и выключенный флаг — оригинал.
+- `scripts/check_gemma_stream.py` — сравнение 49 hidden + итоговых эмбеддингов
+  и пиков.
+- Hook в `nodes/__init__.py` через `apply_ltx_runtime_patch.py`; VAE/prompt
+  hooks сохранены, `--check/--dry-run/--rollback` работают.
+- Тесты: `tests/test_mlx_gemma_stream.py` (4 CPU), `test_ltx_runtime_patch`
+  (release/stream hook).
+
+### Сверка B (3 реальных промпта)
+
+`MARY_GEMMA_CONNECTOR_MB 6051` (файл коннектора).
+
+| prompt | hidden | hidden_equal | final_equal | normal peak MB | stream peak MB |
+|---|---:|---|---|---:|---:|
+| 1 | 49 | True | True | 14573 | 3695 |
+| 2 | 49 | True | True | 14585 | 4075 |
+| 3 | 49 | True | True | 14585 | 4075 |
+
+Итог: 49 скрытых состояний и итоговые эмбеддинги **бит-в-бит** (после
+float32 для np), пик послойного кодирования 3,7–4,1 ГБ против 14,6 ГБ
+обычного прямого скрипта. Рендеры B не запускались.
+
+## Память в простое (после проверок)
+
+`sysctl vm.swapusage`: total 6144 МБ, used 4693 МБ, free 1451 МБ.
+`ps -axo pid,rss,comm` топ-15 (RSS, МБ):
+
+```text
+PID      RSS_MB COMMAND
+87503     539.8 /Applications/DeepSeek Harness.app/.../DeepSeek Harness Helper (Renderer)
+64057     271.1 /Applications/Claude.app/.../Claude Helper (Renderer)
+87795     173.6 /Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness
+64025     136.1 /Applications/Claude.app/Contents/MacOS/Claude
+87496      69.2 /Applications/DeepSeek Harness.app/Contents/MacOS/DeepSeek Harness
+87278      54.6 /Applications/Telegram.app/Contents/MacOS/Telegram
+16374      49.7 .../backend/.venv/bin/uvicorn app.main:app
+400        43.4 .../WindowServer
+735        37.8 .../runtime/ComfyUI/.venv/bin/python
+87497      37.6 /Applications/DeepSeek Harness.app/...
+528        35.9 .../AppleBCMWLAN.dext
+64039      34.8 /Applications/Claude.app/...
+79210      29.8 .../Virtualization.framework/.../VirtualMachine
+631        29.1 /System/Library/CoreServices/Finder.app
+84126      27.5 .../worker/ltx_worker.py
+```
+
+(ComfyUI PID 16414 в топ-15 не попал; он был ~0,4 ГБ в предыдущем снимке.)
+
+## Проверки и коммиты
+
+- `make verify` — **EXIT 0** (backend/root/UI/typecheck).
+- A/B targeted tests — **19 passed**.
+- Коммиты в ветке:
+  - `0f10ad8` — A cache;
+  - `1b4e029` — отчёт о блокере;
+  - `7a4a8bb` — LRU 8/release/peak;
+  - `08da248` — B stream.
+- Push не делал; `main` не трогал.
+
+## STOP
+
+Phase A render-замеры (peak/RSS/swap/framemd5 на реальном рендере) всё ещё
+заблокированы admission `memory_low`; baseline-рендеры не запускались. B-рендеры
+не запускались по заданию. Готово к STOP и ожиданию Vlad.
