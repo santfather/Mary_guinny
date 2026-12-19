@@ -504,7 +504,11 @@ export interface ExportCreate {
   clips: ExportClipInput[];
   audio_artifact_id?: string;
   fps_policy?: "24" | "30" | "source";
+  frame?: ExportFrame;
+  audio_start_s?: number;
 }
+
+export type ExportFrame = "1080x1920" | "1920x1080" | "1280x720";
 
 export interface ExportResult {
   artifact_id: string;

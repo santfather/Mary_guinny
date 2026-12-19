@@ -23,6 +23,8 @@ from app.api.deps import get_session, get_store, require_project
 from app.api.scope import artifact_allowed_in_project
 from app.api.shots import shot_project_id
 from app.assembly import (
+    DEFAULT_FRAME,
+    EXPORT_FRAMES,
     TARGET_FPS,
     TARGET_HEIGHT,
     TARGET_WIDTH,
@@ -37,7 +39,8 @@ from app.storage import BlobStore, StorageError
 
 router = APIRouter(tags=["exports"])
 
-MAX_EXPORT_CLIPS = 30
+# Клип на песню (~3 мин) режется в долю: ~60–70 склеек (WP-CLIP-EXPORT-01).
+MAX_EXPORT_CLIPS = 120
 EXPORT_MIME = "video/mp4"
 EXPORT_KIND = "export_video"
 # Один экспорт за раз на процесс backend: повторное нажатие или второй экспорт
@@ -58,6 +61,10 @@ class ExportCreate(BaseModel):
     # STAGE 3: явная политика FPS. `source` берёт native_fps первого клипа;
     # при отсутствии/некорректном значении — безопасный 24.
     fps_policy: Literal["24", "30", "source"] = "24"
+    # WP-CLIP-EXPORT-01: кадр экспорта; по умолчанию прежняя вертикаль 9:16.
+    frame: Literal["1080x1920", "1920x1080", "1280x720"] = DEFAULT_FRAME
+    # Секунда внешней дорожки, с которой начинается ролик (кусок песни для пилота).
+    audio_start_s: float = Field(default=0.0, ge=0, le=3600)
 
 
 class ExportOut(BaseModel):
@@ -166,7 +173,7 @@ def create_export(
     session: Session = Depends(get_session),
     store: BlobStore = Depends(get_store),
 ) -> ExportOut:
-    """Собирает 9:16 MP4 из клипов; исходные MP4 не изменяются."""
+    """Собирает MP4 (9:16 или 16:9) из клипов; исходные MP4 не изменяются."""
 
     if not _EXPORT_LOCK.acquire(blocking=False):
         raise HTTPException(
@@ -197,6 +204,15 @@ def _create_export(
         if payload.audio_artifact_id is not None
         else None
     )
+    if payload.audio_start_s > 0 and audio is None:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_audio_start",
+                "message": "audio_start_s задаётся только вместе с audio_artifact_id",
+            },
+        )
+    width, height = EXPORT_FRAMES[payload.frame]
 
     with tempfile.TemporaryDirectory(prefix="mary-export-") as workdir:
         sources: list[ClipSource] = []
@@ -230,7 +246,15 @@ def _create_export(
             target_fps = source_fps or TARGET_FPS
         output = Path(workdir) / "export.mp4"
         try:
-            info = assemble_export(sources, audio_path, output, fps=target_fps)
+            info = assemble_export(
+                sources,
+                audio_path,
+                output,
+                fps=target_fps,
+                width=width,
+                height=height,
+                audio_start_s=payload.audio_start_s,
+            )
         except AssemblyError as error:
             raise HTTPException(
                 status_code=500,
@@ -240,13 +264,15 @@ def _create_export(
 
     metadata: dict[str, object] = {
         "project_id": str(project_id),
-        "width": TARGET_WIDTH,
-        "height": TARGET_HEIGHT,
+        "width": width,
+        "height": height,
+        "frame": payload.frame,
         "fps": target_fps,
         "fps_policy": payload.fps_policy,
         "source_fps": source_fps,
         "duration_s": round(info.duration_s, 3),
         "audio_artifact_id": str(audio.id) if audio is not None else None,
+        "audio_start_s": payload.audio_start_s,
         "ffmpeg_version": ffmpeg_version(),
         "clips": [
             {

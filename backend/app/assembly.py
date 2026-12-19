@@ -1,9 +1,11 @@
-"""Сборка вертикального MP4 из видео-попыток (WP-M2).
+"""Сборка MP4 из видео-попыток (WP-M2, WP-CLIP-EXPORT-01).
 
 FFmpeg вызывается списком аргументов (без shell). Исходные блобы только
 читаются: результат всегда пишется в отдельный временный файл. Нормализация —
-1080×1920, 24 fps, letterbox через `scale`+`pad` (без растяжения), звук клипов
-сохраняется; клипы без аудио получают тишину (решение 2026-11-04, DECISIONS §4.8).
+кадр из `EXPORT_FRAMES` (по умолчанию вертикальный 1080×1920), 24 fps, letterbox
+через `scale`+`pad` (без растяжения), звук клипов сохраняется; клипы без аудио
+получают тишину (решение 2026-11-04, DECISIONS §4.8). Внешняя дорожка может
+начинаться не с нуля (`audio_start_s`) — для сборки куска клипа под песню.
 """
 
 from __future__ import annotations
@@ -18,6 +20,13 @@ from app.video_probe import Mp4Info, VideoProbeError, probe_mp4
 
 TARGET_WIDTH = 1080
 TARGET_HEIGHT = 1920
+# Допустимые кадры экспорта: имя → (ширина, высота). Вертикаль — прежнее поведение.
+EXPORT_FRAMES: dict[str, tuple[int, int]] = {
+    "1080x1920": (1080, 1920),
+    "1920x1080": (1920, 1080),
+    "1280x720": (1280, 720),
+}
+DEFAULT_FRAME = "1080x1920"
 TARGET_FPS = 24
 AUDIO_RATE = 48000
 EXPORT_TIMEOUT_S = 600.0
@@ -120,12 +129,18 @@ def prepare_clip(
     )
 
 
-def _video_filter(index: int, clip: ClipSource, fps: int = TARGET_FPS) -> str:
+def _video_filter(
+    index: int,
+    clip: ClipSource,
+    fps: int = TARGET_FPS,
+    width: int = TARGET_WIDTH,
+    height: int = TARGET_HEIGHT,
+) -> str:
     return (
         f"[{index}:v]trim=start={clip.trim_start_s:.3f}:end={clip.trim_end_s:.3f},"
         "setpts=PTS-STARTPTS,"
-        f"scale={TARGET_WIDTH}:{TARGET_HEIGHT}:force_original_aspect_ratio=decrease,"
-        f"pad={TARGET_WIDTH}:{TARGET_HEIGHT}:(ow-iw)/2:(oh-ih)/2:color=black,"
+        f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+        f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
         f"setsar=1,fps={fps},format=yuv420p[v{index}]"
     )
 
@@ -151,8 +166,14 @@ def build_command(
     output_path: Path,
     *,
     fps: int = TARGET_FPS,
+    width: int = TARGET_WIDTH,
+    height: int = TARGET_HEIGHT,
+    audio_start_s: float = 0.0,
 ) -> list[str]:
-    """Команда ffmpeg: нормализация клипов, concat, опциональная замена звука."""
+    """Команда ffmpeg: нормализация клипов, concat, опциональная замена звука.
+
+    `audio_start_s` — с какой секунды внешней дорожки начинается ролик.
+    """
 
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
     for clip in clips:
@@ -162,7 +183,7 @@ def build_command(
 
     filters: list[str] = []
     for index, clip in enumerate(clips):
-        filters.append(_video_filter(index, clip, fps))
+        filters.append(_video_filter(index, clip, fps, width, height))
         if audio_path is None:
             filters.append(_audio_filter(index, clip))
     if audio_path is None:
@@ -176,8 +197,13 @@ def build_command(
         # а не через бесконечный `apad` + `-shortest`: на ffmpeg 6.1 эта связка падает
         # с «Error while filtering: No space left on device».
         total = sum(clip.trimmed_duration_s for clip in clips)
+        offset = (
+            f"atrim=start={audio_start_s:.3f},asetpts=PTS-STARTPTS,"
+            if audio_start_s > 0
+            else ""
+        )
         filters.append(
-            f"[{len(clips)}:a]aresample={AUDIO_RATE},"
+            f"[{len(clips)}:a]{offset}aresample={AUDIO_RATE},"
             "aformat=sample_fmts=fltp:channel_layouts=stereo,"
             f"apad=whole_dur={total:.3f},atrim=duration={total:.3f},"
             "asetpts=PTS-STARTPTS[amusic]"
@@ -211,6 +237,9 @@ def assemble_export(
     output_path: Path,
     *,
     fps: int = TARGET_FPS,
+    width: int = TARGET_WIDTH,
+    height: int = TARGET_HEIGHT,
+    audio_start_s: float = 0.0,
 ) -> Mp4Info:
     """Собирает MP4 и проверяет результат; исходники не изменяются."""
 
@@ -218,8 +247,20 @@ def assemble_export(
         raise AssemblyError("no_clips", "список клипов пуст")
     if audio_path is not None and not audio_path.is_file():
         raise AssemblyError("missing_audio", "аудиофайл не найден")
+    if audio_start_s < 0:
+        raise AssemblyError("invalid_audio_start", "audio_start_s не может быть отрицательным")
+    if audio_start_s > 0 and audio_path is None:
+        raise AssemblyError("invalid_audio_start", "audio_start_s без внешней дорожки")
 
-    command = build_command(clips, audio_path, output_path, fps=fps)
+    command = build_command(
+        clips,
+        audio_path,
+        output_path,
+        fps=fps,
+        width=width,
+        height=height,
+        audio_start_s=audio_start_s,
+    )
     if shutil.which(command[0]) is None:
         raise AssemblyError("ffmpeg_missing", f"{command[0]} не найден в PATH")
     nice = shutil.which("nice")
