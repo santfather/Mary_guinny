@@ -17,7 +17,13 @@ _SPEC.loader.exec_module(edl)
 
 
 def _cut(label: str, at_s: float, **extra) -> dict:
-    return {"label": label, "shot_id": f"s{label}", "attempt_id": f"a{label}", "at_s": at_s, **extra}
+    return {
+        "label": label,
+        "shot_id": f"s{label}",
+        "attempt_id": f"a{label}",
+        "at_s": at_s,
+        **extra,
+    }
 
 
 def test_snap_pulls_to_nearest_beat_within_tolerance() -> None:
@@ -92,3 +98,32 @@ def test_grid_for_modes() -> None:
 def test_parse_cuts_reports_missing_field() -> None:
     with pytest.raises(edl.EdlError, match="склейка 1"):
         edl.parse_cuts([{"at_s": 0.0}])
+
+
+def test_plan_sfx_converts_song_time_to_clip_time() -> None:
+    cuts = edl.parse_cuts([_cut("01", 200.0), _cut("02", 210.0)])
+    planned = edl.plan_clips(cuts, 220.0, [], fps=24)
+    effects = edl.plan_sfx(
+        [
+            {
+                "label": "rooster",
+                "song_at_s": 213.4,
+                "shot_id": "s",
+                "attempt_id": "a",
+                "gain_db": -4,
+            }
+        ],
+        planned,
+    )
+    assert effects == [
+        {"label": "rooster", "shot_id": "s", "attempt_id": "a", "gain_db": -4, "at_s": 13.4}
+    ]
+    payload = edl.export_payload(planned, "track", "1920x1080", effects)
+    assert payload["sfx"][0]["at_s"] == 13.4
+
+
+def test_plan_sfx_rejects_effect_outside_cut() -> None:
+    cuts = edl.parse_cuts([_cut("01", 10.0)])
+    planned = edl.plan_clips(cuts, 12.0, [], fps=24)
+    with pytest.raises(edl.EdlError, match="вне собранного куска"):
+        edl.plan_sfx([{"song_at_s": 30.0, "audio_artifact_id": "x"}], planned)

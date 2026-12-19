@@ -18,6 +18,10 @@ EDL — JSON со списком склеек в таймкодах песни. 
       "snap": "beat",                # beat | downbeat | none
       "max_snap_s": 0.25,
       "end_s": 182.4,                # конец последнего клипа в песне
+      "sfx": [                       # эффекты поверх песни, время — в песне
+        {"label": "rooster", "song_at_s": 213.4, "shot_id": "…", "attempt_id": "…",
+         "gain_db": -4, "duration_s": 2.5}
+      ],
       "cuts": [
         {"label": "01", "shot_id": "…", "attempt_id": "…", "at_s": 0.0},
         {"label": "02", "shot_id": "…", "attempt_id": "…", "at_s": 4.1,
@@ -193,14 +197,57 @@ def grid_for(timeline: dict[str, Any], mode: str) -> list[float]:
     return sorted(float(value) for value in timeline.get(key) or [])
 
 
+SFX_FIELDS = (
+    "label",
+    "audio_artifact_id",
+    "shot_id",
+    "attempt_id",
+    "src_start_s",
+    "duration_s",
+    "gain_db",
+    "fade_s",
+)
+
+
+def plan_sfx(raw: list[dict[str, Any]], planned: list[PlannedClip]) -> list[dict[str, Any]]:
+    """Эффекты из времени песни (`song_at_s`) во время ролика (`at_s`)."""
+
+    if not raw:
+        return []
+    start = planned[0].song_start_s
+    end = planned[-1].song_end_s
+    effects: list[dict[str, Any]] = []
+    for index, item in enumerate(raw):
+        label = str(item.get("label") or f"sfx{index + 1}")
+        try:
+            song_at = float(item["song_at_s"])
+        except (KeyError, TypeError, ValueError) as error:
+            raise EdlError(f"эффект {label}: нет или неверно song_at_s") from error
+        if not start <= song_at < end:
+            raise EdlError(
+                f"эффект {label}: {song_at:.2f} с вне собранного куска песни"
+                f" ({start:.2f}–{end:.2f} с)"
+            )
+        effect = {key: item[key] for key in SFX_FIELDS if item.get(key) is not None}
+        effect["label"] = label
+        effect["at_s"] = round(song_at - start, 3)
+        effects.append(effect)
+    return effects
+
+
 def export_payload(
-    planned: list[PlannedClip], audio_artifact_id: str | None, frame: str
+    planned: list[PlannedClip],
+    audio_artifact_id: str | None,
+    frame: str,
+    sfx: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "clips": [clip.export_clip() for clip in planned],
         "frame": frame,
         "fps_policy": "24",
     }
+    if sfx:
+        payload["sfx"] = sfx
     if audio_artifact_id is not None:
         payload["audio_artifact_id"] = audio_artifact_id
         if planned[0].song_start_s > 0:
@@ -272,14 +319,17 @@ def main(argv: list[str] | None = None) -> int:
             fps=int(edl.get("fps") or 24),
             max_snap_s=float(edl.get("max_snap_s", 0.25)),
         )
+        effects = plan_sfx(edl.get("sfx") or [], planned)
         print(format_table(planned))
+        for effect in effects:
+            print(f"эффект {effect['label']}: {effect['at_s']:.2f} с от начала ролика")
         if args.dry_run:
             return 0
         audio = api.call("GET", f"/api/projects/{project}/audio")
         result = api.call(
             "POST",
             f"/api/projects/{project}/exports",
-            export_payload(planned, str(audio["artifact_id"]), frame),
+            export_payload(planned, str(audio["artifact_id"]), frame, effects),
         )
     except (EdlError, KeyError, OSError, json.JSONDecodeError) as error:
         print(f"ошибка: {error}", file=sys.stderr)

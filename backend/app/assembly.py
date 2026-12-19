@@ -56,7 +56,7 @@ class ClipSource:
         return round(self.trim_end_s - self.trim_start_s, 3)
 
 
-def _ffprobe(path: Path) -> tuple[float, bool]:
+def _ffprobe(path: Path, *, require_video: bool = True) -> tuple[float, bool]:
     """Длительность контейнера и наличие аудиодорожки."""
 
     command = [
@@ -94,7 +94,7 @@ def _ffprobe(path: Path) -> tuple[float, bool]:
     streams = payload.get("streams") or []
     has_audio = any(stream.get("codec_type") == "audio" for stream in streams)
     has_video = any(stream.get("codec_type") == "video" for stream in streams)
-    if not has_video:
+    if require_video and not has_video:
         raise AssemblyError("invalid_input", "в клипе нет видеодорожки")
     return duration, has_audio
 
@@ -127,6 +127,73 @@ def prepare_clip(
         trim_start_s=round(start, 3),
         trim_end_s=round(min(end, duration), 3),
     )
+
+
+@dataclass(frozen=True)
+class SfxSource:
+    """Звуковой эффект поверх общей дорожки (WP-CLIP-EXPORT-01, G7)."""
+
+    path: Path
+    at_s: float
+    src_start_s: float
+    duration_s: float
+    gain_db: float = 0.0
+    fade_s: float = 0.05
+
+
+MAX_SFX = 32
+
+
+def prepare_sfx(
+    path: Path,
+    *,
+    at_s: float,
+    src_start_s: float = 0.0,
+    duration_s: float | None = None,
+    gain_db: float = 0.0,
+    fade_s: float = 0.05,
+) -> SfxSource:
+    """Проверяет источник эффекта (аудиофайл или видео со звуком) и его отрезок."""
+
+    if not path.is_file():
+        raise AssemblyError("missing_source", f"файл эффекта не найден: {path.name}")
+    total, has_audio = _ffprobe(path, require_video=False)
+    if not has_audio:
+        raise AssemblyError("sfx_no_audio", f"в источнике эффекта нет звука: {path.name}")
+    if at_s < 0 or src_start_s < 0:
+        raise AssemblyError("invalid_sfx", "время эффекта не может быть отрицательным")
+    if src_start_s >= total:
+        raise AssemblyError("invalid_sfx", "src_start_s больше длительности источника")
+    available = total - src_start_s
+    length = available if duration_s is None else min(float(duration_s), available)
+    if length <= 0:
+        raise AssemblyError("invalid_sfx", "длительность эффекта должна быть больше нуля")
+    fade = max(0.0, min(float(fade_s), length / 2))
+    return SfxSource(
+        path=path,
+        at_s=round(at_s, 3),
+        src_start_s=round(src_start_s, 3),
+        duration_s=round(length, 3),
+        gain_db=float(gain_db),
+        fade_s=round(fade, 3),
+    )
+
+
+def _sfx_filter(input_index: int, label: str, sfx: SfxSource) -> str:
+    delay_ms = int(round(sfx.at_s * 1000))
+    fade_out_start = max(0.0, sfx.duration_s - sfx.fade_s)
+    parts = [
+        f"[{input_index}:a]atrim=start={sfx.src_start_s:.3f}:duration={sfx.duration_s:.3f}",
+        "asetpts=PTS-STARTPTS",
+        f"aresample={AUDIO_RATE}",
+        "aformat=sample_fmts=fltp:channel_layouts=stereo",
+        f"volume={sfx.gain_db:.2f}dB",
+    ]
+    if sfx.fade_s > 0:
+        parts.append(f"afade=t=in:st=0:d={sfx.fade_s:.3f}")
+        parts.append(f"afade=t=out:st={fade_out_start:.3f}:d={sfx.fade_s:.3f}")
+    parts.append(f"adelay={delay_ms}|{delay_ms}")
+    return ",".join(parts) + f"[{label}]"
 
 
 def _video_filter(
@@ -169,10 +236,13 @@ def build_command(
     width: int = TARGET_WIDTH,
     height: int = TARGET_HEIGHT,
     audio_start_s: float = 0.0,
+    sfx: list[SfxSource] | None = None,
 ) -> list[str]:
     """Команда ffmpeg: нормализация клипов, concat, опциональная замена звука.
 
     `audio_start_s` — с какой секунды внешней дорожки начинается ролик.
+    `sfx` — эффекты поверх итогового звука (петух, вороны): каждый со своей
+    позицией в ролике и громкостью; длина ролика не меняется.
     """
 
     command = ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-y"]
@@ -180,6 +250,9 @@ def build_command(
         command += ["-i", str(clip.path)]
     if audio_path is not None:
         command += ["-i", str(audio_path)]
+    effects = sfx or []
+    for effect in effects:
+        command += ["-i", str(effect.path)]
 
     filters: list[str] = []
     for index, clip in enumerate(clips):
@@ -209,8 +282,25 @@ def build_command(
             "asetpts=PTS-STARTPTS[amusic]"
         )
 
+    base = "[amusic]" if audio_path is not None else "[acat]"
+    audio_out = base
+    if effects:
+        first_sfx = len(clips) + (1 if audio_path is not None else 0)
+        labels = []
+        for offset, effect in enumerate(effects):
+            label = f"sfx{offset}"
+            filters.append(_sfx_filter(first_sfx + offset, label, effect))
+            labels.append(f"[{label}]")
+        # duration=first: длину задаёт основная дорожка; normalize=0 — эффекты
+        # не приглушают музыку (громкость каждого задаётся gain_db).
+        filters.append(
+            f"{base}{''.join(labels)}amix=inputs={len(effects) + 1}:"
+            "duration=first:dropout_transition=0:normalize=0[amix]"
+        )
+        audio_out = "[amix]"
+
     command += ["-filter_complex", ";".join(filters), "-map", "[vcat]"]
-    command += ["-map", "[amusic]" if audio_path is not None else "[acat]"]
+    command += ["-map", audio_out]
     command += [
         "-c:v",
         "libx264",
@@ -240,6 +330,7 @@ def assemble_export(
     width: int = TARGET_WIDTH,
     height: int = TARGET_HEIGHT,
     audio_start_s: float = 0.0,
+    sfx: list[SfxSource] | None = None,
 ) -> Mp4Info:
     """Собирает MP4 и проверяет результат; исходники не изменяются."""
 
@@ -251,6 +342,16 @@ def assemble_export(
         raise AssemblyError("invalid_audio_start", "audio_start_s не может быть отрицательным")
     if audio_start_s > 0 and audio_path is None:
         raise AssemblyError("invalid_audio_start", "audio_start_s без внешней дорожки")
+    effects = sfx or []
+    if len(effects) > MAX_SFX:
+        raise AssemblyError("too_many_sfx", f"эффектов больше {MAX_SFX}")
+    total = sum(clip.trimmed_duration_s for clip in clips)
+    for effect in effects:
+        if effect.at_s >= total:
+            raise AssemblyError(
+                "sfx_out_of_range",
+                f"эффект на {effect.at_s:.2f} с позже конца ролика ({total:.2f} с)",
+            )
 
     command = build_command(
         clips,
@@ -260,6 +361,7 @@ def assemble_export(
         width=width,
         height=height,
         audio_start_s=audio_start_s,
+        sfx=effects,
     )
     if shutil.which(command[0]) is None:
         raise AssemblyError("ffmpeg_missing", f"{command[0]} не найден в PATH")
