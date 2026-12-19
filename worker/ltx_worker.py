@@ -1441,6 +1441,7 @@ def _build_thermal_gate(
         high_available_gib=getattr(args, "memory_high_available_gib", 2.5),
         critical_available_gib=getattr(args, "memory_critical_available_gib", 0.7),
         critical_cooldown_s=getattr(args, "memory_critical_cooldown_s", 1800.0),
+        high_cooldown_s=getattr(args, "memory_high_cooldown_s", 600.0),
         high_samples=max(1, getattr(args, "memory_high_samples", 2)),
         critical_samples=max(1, getattr(args, "memory_critical_samples", 3)),
         recovery_samples=max(1, getattr(args, "memory_recovery_samples", 2)),
@@ -1599,6 +1600,12 @@ def main(argv: list[str] | None = None) -> int:
         "--memory-critical-cooldown-s",
         type=float,
         default=float(os.environ.get("MARY_MEMORY_CRITICAL_COOLDOWN_S", "1800")),
+    )
+    parser.add_argument(
+        "--memory-high-cooldown-s",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_HIGH_COOLDOWN_S", "600")),
+        help="пауза после job с уровнем памяти high (по умолчанию 600 с)",
     )
     parser.add_argument(
         "--memory-high-samples",

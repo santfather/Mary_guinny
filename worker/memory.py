@@ -59,6 +59,8 @@ class MemoryPolicy:
     critical_samples: int = 3
     recovery_samples: int = 2
     critical_cooldown_s: float = 1800.0
+    # пауза после job, на котором был уровень high (2); раньше — жёстко 600 с
+    high_cooldown_s: float = 600.0
     require_normal_pressure: bool = True
 
     def units(self) -> dict[str, str]:

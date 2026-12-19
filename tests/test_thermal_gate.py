@@ -807,3 +807,31 @@ def test_adaptive_serious_blocks(tmp_path: Path) -> None:
     decision = gate.before_next()
     assert not decision.allowed
     assert decision.reason == "thermal_serious"
+
+
+def test_after_job_memory_high_cooldown_is_configurable(tmp_path: Path) -> None:
+    """Уровень high (2) после job: пауза из политики, по умолчанию 600 с."""
+
+    def run(policy: MemoryPolicy | None) -> float:
+        probes = StubProbes(
+            memory=MemoryReading(
+                "normal",
+                1,
+                10 * GIB,
+                SwapReading(3.5 * GIB, 0.5 * GIB, 4 * GIB, "sysctl"),
+            ),
+            total=16 * GIB,
+        )
+        clock = Clock()
+        kwargs = {"memory_policy": policy} if policy is not None else {}
+        gate = make_gate(tmp_path, profile="adaptive", probes=probes, clock=clock, **kwargs)
+        gate.start_job("job-1")
+        telemetry = gate.job_telemetry()
+        for _ in range(3):
+            gate.sample(telemetry)
+        assert telemetry["memory_level_max"] == 2
+        gate.after_job(job_id="job-1", ok=True)
+        return _cooldown_s(gate, clock)
+
+    assert run(None) == 600.0
+    assert run(MemoryPolicy(high_cooldown_s=120.0)) == 120.0
