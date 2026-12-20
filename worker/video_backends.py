@@ -1,4 +1,4 @@
-"""Переключаемые видео-бэкенды для бенчмарка моделей (ветка бенчмарка, не production).
+"""Переключаемые видео-бэкенды: бенчмарк моделей и прямой LTX-2.3 MLX без ComfyUI (`ltx23mlx`).
 
 По умолчанию воркер рендерит LTX-2.3 через ComfyUI (`ltx23`). Переменная
 `MARY_VIDEO_BACKEND` переключает i2v-рендер на CLI другой модели, установленной в
@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -73,6 +74,71 @@ class Ltx25Backend(CliBackend):
         return command
 
 
+LTX23_MLX_MODES = ("distilled", "one-stage", "two-stage", "two-stages-hq")
+
+
+def _env_flag(name: str) -> bool:
+    return (os.environ.get(name) or "").strip().lower() in ("1", "true", "yes", "on")
+
+
+@dataclass(frozen=True)
+class Ltx23MlxBackend(CliBackend):
+    """LTX-2.3 напрямую через `ltx_pipelines_mlx`, без ComfyUI (те же веса и та же библиотека).
+
+    Нода ComfyUI зовёт тот же `generate_and_save`, поэтому при одинаковых параметрах
+    картинка должна совпасть; выигрыш — доступ к параметрам, которых нода не даёт:
+    режим пайплайна (one-stage / two-stage dev+CFG / HQ), CRF стартового кадра,
+    энхансер промпта Gemma, q8-веса, NAG-негатив. Всё настраивается env-ами
+    `MARY_MLX_*` (см. README воркера), значения по умолчанию = штатный профиль bf16.
+    """
+
+    python: Path = Path(os.environ.get(
+        "MARY_MLX_PYTHON", REPO_ROOT / "runtime" / "ComfyUI" / ".venv" / "bin" / "python"
+    ))
+
+    @staticmethod
+    def mode() -> str:
+        mode = (os.environ.get("MARY_MLX_MODE") or "distilled").strip().lower()
+        if mode not in LTX23_MLX_MODES:
+            raise ValueError(f"MARY_MLX_MODE={mode!r}; ожидается одно из {LTX23_MLX_MODES}")
+        return mode
+
+    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output):
+        mode = self.mode()
+        image_arg = [str(image), "0", "1.0"]
+        crf = (os.environ.get("MARY_MLX_CRF") or "").strip()
+        if crf:
+            image_arg += ["auto", str(int(crf))]
+        command = [
+            str(self.python), str(Path(__file__).resolve().parent / "mlx_direct_cli.py"), "generate", f"--{mode}",
+            "--model", self.model,
+            "--image", *image_arg,
+            "-W", str(width), "-H", str(height),
+            "-f", str(frames), "--frame-rate", str(fps),
+            "--seed", str(seed),
+            "--prompt", prompt,
+            "-o", str(output),
+            "--low-ram",
+        ]
+        steps1 = (os.environ.get("MARY_MLX_STAGE1_STEPS") or "").strip()
+        steps2 = (os.environ.get("MARY_MLX_STAGE2_STEPS") or "").strip()
+        if steps1:
+            command += ["--stage1-steps", str(int(steps1))]
+        if steps2:
+            command += ["--stage2-steps", str(int(steps2))]
+        if _env_flag("MARY_MLX_ENHANCE_PROMPT"):
+            command.append("--enhance-prompt")
+        negative = (os.environ.get("MARY_MLX_NEGATIVE") or "").strip()
+        if negative:
+            command += ["--negative-prompt", negative]
+            if mode == "distilled":
+                command.append("--nag")
+        extra = (os.environ.get("MARY_MLX_EXTRA_ARGS") or "").strip()
+        if extra:
+            command += shlex.split(extra)
+        return command
+
+
 _QUOTED = re.compile(r"[\"«]([^\"»]+)[\"»]")
 
 
@@ -127,6 +193,12 @@ class Kandinsky6Backend(CliBackend):
 
 
 BACKENDS: dict[str, CliBackend] = {
+    "ltx23mlx": Ltx23MlxBackend(
+        name="ltx23mlx",
+        model=os.environ.get("MARY_MLX_MODEL", "dgrauet/ltx-2.3-mlx-q4"),
+        workflow_version="ltx23-mlx-direct-cli-v1",
+        quantization=os.environ.get("MARY_MLX_QUANT", "int4-g64"),
+    ),
     "ltx25": Ltx25Backend(
         name="ltx25",
         model=os.environ.get("MARY_LTX25_MODEL", str(BENCH_ROOT / "weights" / "ltx25-mrmofer-q8")),

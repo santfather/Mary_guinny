@@ -41,3 +41,48 @@ def test_k6_size_and_audio_caption(tmp_path):
     prompt = cmd[cmd.index("--prompt") + 1]
     assert '<AUDCAP>A man speaks clearly in Russian: "Девушка, привет?"' in prompt
     assert prompt.endswith("<ENDAUDCAP>")
+
+
+def test_ltx23mlx_defaults_match_bf16_profile(monkeypatch, tmp_path):
+    for name in ("MARY_MLX_MODE", "MARY_MLX_CRF", "MARY_MLX_ENHANCE_PROMPT", "MARY_MLX_NEGATIVE",
+                 "MARY_MLX_EXTRA_ARGS", "MARY_MLX_STAGE1_STEPS", "MARY_MLX_STAGE2_STEPS"):
+        monkeypatch.delenv(name, raising=False)
+    backend = video_backends.selected_backend("ltx23mlx")
+    command = backend.build_command(
+        image=tmp_path / "start.png", prompt="p", width=832, height=448,
+        frames=97, fps=24, seed=7, output=tmp_path / "o.mp4",
+    )
+    assert command[1].endswith("mlx_direct_cli.py") and command[2:4] == ["generate", "--distilled"]
+    assert command[command.index("--model") + 1] == "dgrauet/ltx-2.3-mlx-q4"
+    assert command[command.index("--image") + 1:command.index("--image") + 4] == [str(tmp_path / "start.png"), "0", "1.0"]
+    assert "--low-ram" in command and "--enhance-prompt" not in command and "--nag" not in command
+
+
+def test_ltx23mlx_options(monkeypatch, tmp_path):
+    monkeypatch.setenv("MARY_MLX_MODE", "one-stage")
+    monkeypatch.setenv("MARY_MLX_CRF", "18")
+    monkeypatch.setenv("MARY_MLX_ENHANCE_PROMPT", "1")
+    monkeypatch.setenv("MARY_MLX_NEGATIVE", "blurry, deformed face")
+    monkeypatch.setenv("MARY_MLX_EXTRA_ARGS", "--stg-scale 1.0")
+    backend = video_backends.selected_backend("ltx23mlx")
+    command = backend.build_command(
+        image=tmp_path / "s.png", prompt="p", width=832, height=448,
+        frames=97, fps=24, seed=7, output=tmp_path / "o.mp4",
+    )
+    assert "--one-stage" in command
+    i = command.index("--image")
+    assert command[i + 1:i + 6] == [str(tmp_path / "s.png"), "0", "1.0", "auto", "18"]
+    assert "--enhance-prompt" in command
+    assert command[command.index("--negative-prompt") + 1] == "blurry, deformed face"
+    assert "--nag" not in command  # NAG только для distilled; у dev-режимов есть CFG
+    assert command[-2:] == ["--stg-scale", "1.0"]
+
+
+def test_ltx23mlx_rejects_unknown_mode(monkeypatch, tmp_path):
+    import pytest
+
+    monkeypatch.setenv("MARY_MLX_MODE", "turbo")
+    with pytest.raises(ValueError):
+        video_backends.selected_backend("ltx23mlx").build_command(
+            image=tmp_path / "s.png", prompt="p", width=8, height=8, frames=9, fps=24, seed=1, output=tmp_path / "o.mp4",
+        )
