@@ -203,9 +203,16 @@ def _video_filter(
     width: int = TARGET_WIDTH,
     height: int = TARGET_HEIGHT,
 ) -> str:
+    # Ровно round(длительность × fps) кадров на клип: тримы с 3 знаками
+    # (1.792 вместо 43/24) иначе добавляют кадр на склейке, и на 90 склейках
+    # видео уходит от трека на секунду. Начало берём с запасом в четверть
+    # кадра, конец режем по номеру кадра уже после приведения к fps.
+    frames = max(1, round(clip.trimmed_duration_s * fps))
+    start = max(0.0, clip.trim_start_s - 0.25 / fps)
     return (
-        f"[{index}:v]trim=start={clip.trim_start_s:.3f}:end={clip.trim_end_s:.3f},"
+        f"[{index}:v]trim=start={start:.4f},"
         "setpts=PTS-STARTPTS,"
+        f"fps={fps},trim=end_frame={frames},setpts=PTS-STARTPTS,"
         f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
         f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2:color=black,"
         f"setsar=1,fps={fps},format=yuv420p[v{index}]"
