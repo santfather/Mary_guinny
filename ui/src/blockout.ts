@@ -16,7 +16,12 @@ export interface BlockoutScene {
     height: number;
     pose: BlockoutPose;
     size: Vec3;
-    keys: { t: number; position: Vec3; turn: number; tilt?: number }[];
+    // Задаются агентом через API; простой редактор их не правит (берёт первый и последний ключ).
+    color?: Vec3 | null;
+    build?: "average" | "stocky" | "slim" | "female";
+    gait?: "none" | "walk" | "shuffle";
+    attach?: { to: string; joint: string; from_t: number } | null;
+    keys: { t: number; position: Vec3; turn: number; tilt?: number; limbs?: Record<string, number> | null }[];
   }[];
   camera: { keys: { t: number; position: Vec3; look_at: Vec3; lens: number }[] };
   light: { position: Vec3; power: number; ambient: number };

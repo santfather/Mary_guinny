@@ -45,6 +45,13 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+Joint = Literal[
+    "spine", "head", "head_turn", "arm_l", "arm_r", "arm_l_out", "arm_r_out", "elbow_l", "elbow_r",
+    "leg_l", "leg_r", "knee_l", "knee_r", "drop",
+]
+JointName = Literal["hand_l", "hand_r", "foot_l", "foot_r", "head", "body"]
+
+
 class ObjectKey(_Strict):
     """Где объект стоит в момент `t` (0 — начало шота, 1 — конец)."""
 
@@ -53,16 +60,33 @@ class ObjectKey(_Strict):
     turn: float = Field(default=0.0, ge=-720, le=720, allow_inf_nan=False)
     # Наклон вперёд/назад вокруг основания объекта, градусы (падение, взлетевший черенок).
     tilt: float = Field(default=0.0, ge=-180, le=180, allow_inf_nan=False)
+    # Суставы манекена в градусах поверх позы (`drop` — насколько опущен таз, метры):
+    # руки и ноги вперёд, локти и колени сгибаются, spine/head — наклон вперёд.
+    limbs: dict[Joint, Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)]] | None = None
+
+
+class Attach(_Strict):
+    """С момента `from_t` предмет основанием в части тела манекена `to` и едет вместе с ней."""
+
+    to: str = Field(min_length=1, max_length=40)
+    joint: JointName = "hand_r"
+    from_t: Moment = 0.0
 
 
 class BlockoutObject(_Strict):
     name: str = Field(min_length=1, max_length=40)
     kind: Literal["figure", "box", "cylinder", "sphere"]
     shade: float = Field(default=0.6, ge=0.05, le=1)
+    # Цвет для наглядности серого прохода (глубину не меняет).
+    color: tuple[Moment, Moment, Moment] | None = None
     height: float = Field(default=1.75, ge=0.3, le=5)
     pose: Literal["stand", "sit", "reach", "arms_up", "zombie"] = "stand"
+    build: Literal["average", "stocky", "slim", "female"] = "average"
+    # walk/shuffle: ноги шагают сами, пока фигура перемещается между ключами.
+    gait: Literal["none", "walk", "shuffle"] = "none"
     size: tuple[Size, Size, Size] = (1.0, 1.0, 1.0)
-    keys: list[ObjectKey] = Field(min_length=1, max_length=12)
+    attach: Attach | None = None
+    keys: list[ObjectKey] = Field(min_length=1, max_length=32)
 
 
 class CameraKey(_Strict):
@@ -92,9 +116,19 @@ class BlockoutScene(_Strict):
     width: int = Field(default=832, ge=256, le=832)
     height: int = Field(default=448, ge=256, le=832)
     room: BlockoutRoom | None = None
-    objects: list[BlockoutObject] = Field(min_length=1, max_length=20)
+    objects: list[BlockoutObject] = Field(min_length=1, max_length=40)
     camera: BlockoutCamera
     light: BlockoutLight = Field(default_factory=BlockoutLight)
+
+    @model_validator(mode="after")
+    def _attachments(self) -> BlockoutScene:
+        figures = {item.name for item in self.objects if item.kind == "figure"}
+        for item in self.objects:
+            if item.attach is not None and (item.kind == "figure" or item.attach.to not in figures):
+                raise ValueError(f"{item.name}: attach.to должен назвать манекен сцены")
+        if len({item.name for item in self.objects}) != len(self.objects):
+            raise ValueError("имена объектов должны быть уникальны")
+        return self
 
     @model_validator(mode="after")
     def _frame_size(self) -> BlockoutScene:

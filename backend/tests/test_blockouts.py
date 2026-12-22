@@ -289,3 +289,52 @@ def test_real_blender_tilt_lays_object_down(tmp_path: Path) -> None:
 
     # Точка над горизонтом: стоящий шест её закрывает, положенный наклоном на землю — нет.
     assert top_row(0) > top_row(88)
+
+
+def test_limbs_gait_and_attach_validate() -> None:
+    base = {**SCENE, "objects": [
+        {"name": "hero", "kind": "figure", "gait": "walk", "build": "stocky",
+         "keys": [{"position": [0, 0, 0], "limbs": {"arm_r": 80, "knee_l": 30, "drop": 0.05}}]},
+        {"name": "cup", "kind": "cylinder", "color": [1, 0.5, 0.2],
+         "attach": {"to": "hero", "joint": "hand_r", "from_t": 0.2}, "keys": [{"position": [0, 0, 1]}]},
+    ]}
+    scene = BlockoutScene.model_validate(base)
+    assert scene.objects[1].attach.joint == "hand_r"
+    for bad in (
+        {"limbs": {"tail": 10}},
+        {"limbs": {"arm_r": 400}},
+    ):
+        broken = json.loads(json.dumps(base))
+        broken["objects"][0]["keys"][0].update(bad)
+        with pytest.raises(ValueError):
+            BlockoutScene.model_validate(broken)
+    orphan = json.loads(json.dumps(base))
+    orphan["objects"][1]["attach"]["to"] = "nobody"
+    with pytest.raises(ValueError):
+        BlockoutScene.model_validate(orphan)
+
+
+@pytest.mark.skipif(REAL_BLENDER is None, reason="Blender не установлен")
+def test_real_blender_walk_moves_legs(tmp_path: Path) -> None:
+    """С походкой ноги расходятся, а корпус там же, где у фигуры без походки."""
+    from PIL import Image, ImageChops
+
+    from app.blockout import render
+
+    def frame(gait: str) -> Image.Image:
+        scene = BlockoutScene.model_validate({
+            **SCENE,
+            "objects": [{"name": "hero", "kind": "figure", "gait": gait, "keys": [
+                {"t": 0, "position": [-0.5, 0, 0], "turn": 90}, {"t": 1, "position": [0.5, 0, 0], "turn": 90}]}],
+            "camera": {"keys": [{"position": [0, -5, 0.9], "look_at": [0, 0, 0.9], "lens": 35}]},
+        })
+        out = tmp_path / gait
+        out.mkdir()
+        render(REAL_BLENDER, out, width=256, height=256, frames=9, fps=24, scene=scene)
+        return Image.open(out / "frames" / "depth_0004.png").convert("L")
+
+    walk, still = frame("walk"), frame("none")
+    diff = ImageChops.difference(walk, still)
+    legs = diff.crop((0, 140, 256, 220)).getbbox()
+    head = diff.crop((0, 30, 256, 95)).getbbox()  # руки тоже машут, их не берём
+    assert legs is not None and head is None
