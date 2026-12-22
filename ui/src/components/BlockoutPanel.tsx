@@ -31,6 +31,7 @@ const POSES: { id: BlockoutPose; label: string }[] = [
   { id: "sit", label: "сидит" },
   { id: "reach", label: "тянет руку" },
   { id: "arms_up", label: "руки вверх" },
+  { id: "zombie", label: "обе руки вперёд" },
 ];
 
 function NumberField({ label, value, step = 0.1, onChange }: {

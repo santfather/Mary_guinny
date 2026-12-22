@@ -245,3 +245,47 @@ def test_real_blender_depth_is_brighter_when_closer(tmp_path: Path) -> None:
     depth = Image.open(tmp_path / "frames" / "depth_0001.png").convert("L")
     row = [depth.getpixel((x, 128)) for x in range(256)]
     assert max(row[:128]) > max(row[140:]) > 0
+
+
+def test_tilt_and_zombie_pose_validate() -> None:
+    scene = BlockoutScene.model_validate(
+        {
+            **SCENE,
+            "objects": [
+                {"name": "gena", "kind": "figure", "pose": "zombie",
+                 "keys": [{"position": [0, 0, 0], "turn": 90}, {"t": 1, "position": [0, 0, 0], "tilt": -9}]},
+            ],
+        }
+    )
+    keys = scene.objects[0].keys
+    assert keys[0].tilt == 0.0 and keys[1].tilt == -9.0
+    with pytest.raises(ValueError):
+        BlockoutScene.model_validate(
+            {**SCENE, "objects": [{"name": "x", "kind": "box", "keys": [{"position": [0, 0, 0], "tilt": 200}]}]}
+        )
+
+
+@needs_ffmpeg
+@pytest.mark.skipif(REAL_BLENDER is None, reason="Blender не установлен")
+def test_real_blender_tilt_lays_object_down(tmp_path: Path) -> None:
+    from app.blockout import render
+
+    def top_row(tilt: float) -> int:  # яркость глубины в точке над горизонтом
+        from PIL import Image
+
+        scene = BlockoutScene.model_validate(
+            {
+                **SCENE,
+                "objects": [{"name": "pole", "kind": "box", "size": [0.1, 0.1, 2.0],
+                             "keys": [{"position": [0, 0, 0], "tilt": tilt}]}],
+                "camera": {"keys": [{"position": [4, 0, 1], "look_at": [0, 0, 1], "lens": 30}]},
+            }
+        )
+        out = tmp_path / f"t{int(tilt)}"
+        out.mkdir()
+        render(REAL_BLENDER, out, width=256, height=256, frames=1, fps=24, scene=scene)
+        depth = Image.open(out / "frames" / "depth_0001.png").convert("L")
+        return depth.getpixel((128, 100))
+
+    # Точка над горизонтом: стоящий шест её закрывает, положенный наклоном на землю — нет.
+    assert top_row(0) > top_row(88)

@@ -51,6 +51,8 @@ class ObjectKey(_Strict):
     t: Moment = 0.0
     position: Point
     turn: float = Field(default=0.0, ge=-720, le=720, allow_inf_nan=False)
+    # Наклон вперёд/назад вокруг основания объекта, градусы (падение, взлетевший черенок).
+    tilt: float = Field(default=0.0, ge=-180, le=180, allow_inf_nan=False)
 
 
 class BlockoutObject(_Strict):
@@ -58,7 +60,7 @@ class BlockoutObject(_Strict):
     kind: Literal["figure", "box", "cylinder", "sphere"]
     shade: float = Field(default=0.6, ge=0.05, le=1)
     height: float = Field(default=1.75, ge=0.3, le=5)
-    pose: Literal["stand", "sit", "reach", "arms_up"] = "stand"
+    pose: Literal["stand", "sit", "reach", "arms_up", "zombie"] = "stand"
     size: tuple[Size, Size, Size] = (1.0, 1.0, 1.0)
     keys: list[ObjectKey] = Field(min_length=1, max_length=12)
 

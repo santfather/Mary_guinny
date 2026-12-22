@@ -2,7 +2,7 @@
 
 export type Vec3 = [number, number, number];
 export type BlockoutKind = "figure" | "box" | "cylinder" | "sphere";
-export type BlockoutPose = "stand" | "sit" | "reach" | "arms_up";
+export type BlockoutPose = "stand" | "sit" | "reach" | "arms_up" | "zombie";
 export type Moment = "start" | "end";
 
 export interface BlockoutScene {
@@ -16,7 +16,7 @@ export interface BlockoutScene {
     height: number;
     pose: BlockoutPose;
     size: Vec3;
-    keys: { t: number; position: Vec3; turn: number }[];
+    keys: { t: number; position: Vec3; turn: number; tilt?: number }[];
   }[];
   camera: { keys: { t: number; position: Vec3; look_at: Vec3; lens: number }[] };
   light: { position: Vec3; power: number; ambient: number };

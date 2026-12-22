@@ -99,6 +99,8 @@ def add_figure(name, parent, mat, height, pose):
         hand = (x_sh * 1.1, -0.05 * h, shoulder - 0.32 * h)
         if pose == "arms_up":
             elbow, hand = (x_sh * 1.5, 0, shoulder + 0.1 * h), (x_sh * 1.3, 0, shoulder + 0.27 * h)
+        elif pose == "zombie":
+            elbow, hand = (x_sh * 0.9, -0.15 * h, shoulder - 0.02 * h), (x_sh * 0.8, -0.31 * h, shoulder)
         elif pose == "reach" and side == "r":
             elbow, hand = (x_sh, -0.15 * h, shoulder - 0.04 * h), (x_sh, -0.31 * h, shoulder)
         elif sit:
@@ -148,7 +150,8 @@ def build(scene_data: dict) -> None:
         for key in item["keys"]:
             frame = round(key["t"] * (scene_data["frames"] - 1)) + 1
             empty.location = key["position"]
-            empty.rotation_euler = (0, 0, math.radians(key["turn"]))
+            # Сначала наклон вокруг основания (локальная X), потом поворот по курсу.
+            empty.rotation_euler = (math.radians(key.get("tilt", 0.0)), 0, math.radians(key["turn"]))
             empty.keyframe_insert("location", frame=frame)
             empty.keyframe_insert("rotation_euler", frame=frame)
 
