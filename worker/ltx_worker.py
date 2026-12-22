@@ -427,7 +427,9 @@ def _render(
     binding_width = raw_width if isinstance(raw_width, int) and not isinstance(raw_width, bool) else None
     binding_height = raw_height if isinstance(raw_height, int) and not isinstance(raw_height, bool) else None
     # Бенчмарк: размер видео поверх размера из кадра FLUX (`MARY_RENDER_SIZE=480x864`).
-    size_override = _render_size_override()
+    control = inputs.get("control")
+    # §4.37: размер рендера по черновику задан самим черновиком.
+    size_override = _render_size_override() if not control else None
     if size_override is not None:
         binding_width, binding_height = size_override
     raw_cfg = inputs.get("cfg_scale")
@@ -553,7 +555,9 @@ def _render(
 
         audio = inputs.get("audio")
         if loras and (
-            (isinstance(audio, dict) and audio.get("content_url")) or _video_backend() is not None
+            control
+            or (isinstance(audio, dict) and audio.get("content_url"))
+            or _video_backend() is not None
         ):
             # a2v CLI и CLI-бэкенды не принимают пользовательские LoRA: молча
             # рендерить без них — неверный провенанс.
@@ -566,7 +570,9 @@ def _render(
             )
             workflow_version = a2v_render.WORKFLOW_VERSION
             parameters["a2v_audio_start_s"] = audio.get("start_s")
-        elif (backend := _video_backend()) is not None:
+        elif (
+            backend := _control_backend(api, control, workdir) if control else _video_backend()
+        ) is not None:
             # Бенчмарк моделей: i2v через CLI другой модели (worker/video_backends.py).
             video_path, workflow = _render_cli_backend(
                 api, job, worker_name, settings, gate, backend, start_path, workdir,
@@ -788,6 +794,22 @@ def _video_backend() -> video_backends.CliBackend | None:
         return video_backends.selected_backend()
     except ValueError as error:
         raise RenderError("invalid_video_backend", str(error)) from error
+
+
+def _control_backend(
+    api: WorkerClient, control: object, workdir: Path
+) -> video_backends.CliBackend:
+    """Скачивает глубину черновика и собирает рендер с Union Control (§4.37)."""
+
+    if not isinstance(control, dict) or control.get("type") != "depth" or not control.get("content_url"):
+        raise RenderError("invalid_control", "job просит неизвестное управляющее видео")
+    target = workdir / "control.mp4"
+    actual = api.download(str(control["content_url"]), target)
+    if actual != control.get("sha256"):
+        raise RenderError(
+            "control_sha256_mismatch", f"expected {control.get('sha256')}, actual {actual}"
+        )
+    return video_backends.control_backend(target, float(control.get("strength") or 1.0))
 
 
 def _render_cli_backend(

@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.schemas import ReferenceOut
 from app.models import (
@@ -433,6 +433,15 @@ class ShotRenderRequest(BaseModel):
     render_profile: Literal["baseline", "safe", "bf16", "fast", "quality", "experimental"] | None = None
     # §4.36: a2v — видео под звук проекта, начиная с этой секунды трека.
     audio_start_s: float | None = Field(default=None, ge=0, le=3600)
+    # §4.37: движение и камера по глубине черновика из Blender.
+    blockout_attempt_id: uuid.UUID | None = None
+    blockout_strength: float = Field(default=1.0, gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _one_driver(self) -> ShotRenderRequest:
+        if self.blockout_attempt_id is not None and self.audio_start_s is not None:
+            raise ValueError("рендер по черновику и под звук проекта вместе не поддержаны")
+        return self
 
 
 class RenderQueuedOut(BaseModel):

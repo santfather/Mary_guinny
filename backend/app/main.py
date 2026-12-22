@@ -10,6 +10,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.artifacts import router as artifacts_router
 from app.api.attempts import router as attempts_router
+from app.api.blockouts import router as blockouts_router
 from app.api.characters import router as characters_router
 from app.api.compositions import router as compositions_router
 from app.api.continuation import router as continuation_router
@@ -144,6 +145,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(shots_router)
     app.include_router(continuation_router)
     app.include_router(ref_keyframes_router)
+    app.include_router(blockouts_router)
     app.include_router(shot_audio_router)
     app.include_router(lipsync_router)
     app.include_router(mouth_calibrations_router)

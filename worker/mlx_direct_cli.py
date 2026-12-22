@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -28,6 +29,9 @@ def install_patches() -> None:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["ic-lora"]:
+        # Вплавленная в q4-веса LoRA теряет силу при повторном квантовании; отдельно — нет.
+        os.environ.setdefault("LTX2_LORA_MODE", "unfused")
     install_patches()
     from ltx_pipelines_mlx.cli import main
 

@@ -1,0 +1,247 @@
+"""§4.37: черновик шота в Blender и рендер по его глубине."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import stat
+import uuid
+from pathlib import Path
+
+import pytest
+from sqlalchemy import Connection, text
+
+from app.blockout import SCENE_SCRIPT, BlockoutScene, find_blender
+from app.storage import BlobStore
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="нужен ffmpeg")
+
+SCENE = {
+    "width": 256,
+    "height": 256,
+    "objects": [{"name": "man", "kind": "figure", "keys": [{"position": [0, 0, 0]}]}],
+    "camera": {"keys": [{"position": [0, -4, 1.5], "look_at": [0, 0, 1]}]},
+}
+
+# Подставной Blender: читает те же аргументы и кладёт те же файлы, что настоящий скрипт.
+FAKE_BLENDER = """#!{python}
+import json, sys
+from pathlib import Path
+from PIL import Image
+args = sys.argv[sys.argv.index("--") + 1:]
+opt = dict(zip(args[::2], args[1::2]))
+out = Path(opt["--out"]); out.mkdir(parents=True)
+if "--scene" in opt:
+    data = json.loads(Path(opt["--scene"]).read_text())
+    width, height, frames = data["width"], data["height"], data["frames"]
+    (out / "scene.blend").write_bytes(b"BLENDER-original")
+    shade = 90
+else:
+    assert Path(opt["--blend"]).read_bytes() == b"BLENDER-edited"
+    width, height, frames = (int(opt[k]) for k in ("--width", "--height", "--frames"))
+    shade = 160
+for name in ("gray", "depth"):
+    for index in range(1, frames + 1):
+        Image.new("RGB", (width, height), (shade,) * 3).save(out / f"{{name}}_{{index:04d}}.png")
+(out / "info.json").write_text(json.dumps({{"near_m": 1, "far_m": 5, "blender": "fake"}}))
+"""
+
+
+@pytest.fixture
+def fake_blender(api_client, tmp_path: Path) -> Path:
+    import sys
+
+    path = tmp_path / "blender"
+    path.write_text(FAKE_BLENDER.format(python=sys.executable), "utf-8")
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    settings = api_client.app.state.settings
+    api_client.app.state.settings = settings.model_copy(
+        update={"blender_binary": path, "blockout_edit_dir": tmp_path / "edit"}
+    )
+    yield path
+    api_client.app.state.settings = settings
+
+
+def _stored_bytes(api_client, conn: Connection, content_url: str) -> bytes:
+    key = conn.execute(
+        text("SELECT storage_key FROM artifacts WHERE id = :id"),
+        {"id": uuid.UUID(content_url.split("/")[3])},
+    ).scalar_one()
+    return BlobStore(api_client.app.state.settings.storage_root).read_bytes(key)
+
+
+def _set_frames(conn: Connection, shot_id: uuid.UUID, frames: int) -> None:
+    conn.execute(
+        text("UPDATE shots SET target_duration_frames = :f, timeline_fps = 24 WHERE id = :id"),
+        {"f": frames, "id": shot_id},
+    )
+
+
+def _make_ready(api_client, conn: Connection, shot_id: uuid.UUID) -> None:
+    """Стартовый кадр и промпт минимумом записей: сам их выбор проверяют другие тесты."""
+
+    attempt, artifact = uuid.uuid4(), uuid.uuid4()
+    conn.execute(
+        text("INSERT INTO render_attempts (id, shot_id, kind, status) VALUES (:a, :s, 'keyframe', 'completed')"),
+        {"a": attempt, "s": shot_id},
+    )
+    conn.execute(
+        text(
+            "INSERT INTO artifacts (id, attempt_id, source, kind, storage_key, sha256, bytes, mime_type)"
+            " VALUES (:id, :a, 'attempt', 'keyframe', 'aa/start.png', :sha, 1, 'image/png')"
+        ),
+        {"id": artifact, "a": attempt, "sha": "a" * 64},
+    )
+    conn.execute(
+        text(
+            "UPDATE shots SET start_keyframe_artifact_id = :f, start_keyframe_attempt_id = :a WHERE id = :s"
+        ),
+        {"f": artifact, "a": attempt, "s": shot_id},
+    )
+    conn.execute(
+        text(
+            "INSERT INTO prompt_revisions (shot_id, prompt_type, version, prompt)"
+            " VALUES (:s, 'motion', 1, 'test prompt')"
+        ),
+        {"s": shot_id},
+    )
+
+
+def _token(api_client) -> dict[str, str]:
+    return {"X-Worker-Token": api_client.app.state.settings.worker_token}
+
+
+@needs_ffmpeg
+def test_blockout_drives_render(api_client, conn: Connection, shot_id, fake_blender) -> None:
+    _set_frames(conn, shot_id, 9)
+    created = api_client.post(f"/api/shots/{shot_id}/blockouts", json=SCENE)
+    assert created.status_code == 201, created.text
+    item = created.json()
+    assert (item["frames"], item["fps"], item["edited_in_blender"]) == (9, 24, False)
+    # Артефакты читает отдельная сессия без тестовой транзакции, поэтому смотрим в storage.
+    stored = {
+        key: _stored_bytes(api_client, conn, item[key]) for key in ("gray_content_url", "depth_content_url")
+    }
+    assert all(body[4:8] == b"ftyp" for body in stored.values())
+
+    listed = api_client.get(f"/api/shots/{shot_id}/blockouts").json()
+    assert listed["blender_available"] is True
+    assert [entry["attempt_id"] for entry in listed["items"]] == [item["attempt_id"]]
+
+    reference = conn.execute(
+        text("SELECT role, status FROM reference_assets WHERE id = :id"),
+        {"id": uuid.UUID(item["frame_reference_id"])},
+    ).one()
+    assert tuple(reference) == ("blockout_frame", "draft")
+
+    # Черновик — не дубль: утвердить его нельзя.
+    approve = api_client.post(f"/api/shots/{shot_id}/attempts/{item['attempt_id']}/approve")
+    assert approve.status_code == 409
+
+    _make_ready(api_client, conn, shot_id)
+    body = {"blockout_attempt_id": item["attempt_id"], "seed": 5}
+    both = api_client.post(f"/api/shots/{shot_id}/render", json={**body, "audio_start_s": 1})
+    assert both.status_code == 422
+    queued = api_client.post(f"/api/shots/{shot_id}/render", json=body)
+    assert queued.status_code == 202, queued.text
+
+    claim = api_client.post(
+        "/api/worker/claim",
+        json={"worker_name": "w1", "kinds": ["render_video"]},
+        headers=_token(api_client),
+    ).json()
+    inputs = claim["inputs"]
+    assert (inputs["width"], inputs["height"], inputs["frames"]) == (256, 256, 9)
+    control = inputs["control"]
+    assert (control["type"], control["strength"]) == ("depth", 1.0)
+    content = api_client.get(control["content_url"], headers=_token(api_client))
+    assert content.status_code == 200
+    assert content.content == stored["depth_content_url"]
+
+    # Пока воркер занят, второй тяжёлый процесс не стартует.
+    busy = api_client.post(f"/api/shots/{shot_id}/blockouts", json=SCENE)
+    assert busy.status_code == 409 and busy.json()["detail"]["error"] == "gpu_busy"
+
+
+@needs_ffmpeg
+def test_outdated_or_foreign_blockout_is_rejected(
+    api_client, conn: Connection, shot_id, scene_id, make_shot, fake_blender
+) -> None:
+    _set_frames(conn, shot_id, 9)
+    item = api_client.post(f"/api/shots/{shot_id}/blockouts", json=SCENE).json()
+    _make_ready(api_client, conn, shot_id)
+    _set_frames(conn, shot_id, 17)
+    render = {"blockout_attempt_id": item["attempt_id"]}
+    outdated = api_client.post(f"/api/shots/{shot_id}/render", json=render)
+    assert outdated.status_code == 409
+    assert outdated.json()["detail"]["error"] == "blockout_outdated"
+
+    other = make_shot(scene_id=scene_id, sequence_no=2)
+    _make_ready(api_client, conn, other)
+    assert api_client.post(f"/api/shots/{other}/render", json=render).status_code == 404
+
+
+@needs_ffmpeg
+def test_edited_blend_becomes_new_blockout(
+    api_client, conn: Connection, shot_id, fake_blender, monkeypatch
+) -> None:
+    _set_frames(conn, shot_id, 9)
+    first = api_client.post(f"/api/shots/{shot_id}/blockouts", json=SCENE).json()
+    base = f"/api/shots/{shot_id}/blockouts/{first['attempt_id']}"
+    early = api_client.post(f"{base}/rerender")
+    assert early.status_code == 409 and early.json()["detail"]["error"] == "blockout_not_opened"
+
+    opened: list[Path] = []
+    monkeypatch.setattr("app.blockout.open_window", lambda _, target: opened.append(target))
+    assert api_client.post(f"{base}/open").status_code == 204
+    copy = opened[0]
+    assert copy.read_bytes() == b"BLENDER-original"
+    copy.write_bytes(b"BLENDER-edited")
+    # Повторное открытие не затирает правки.
+    assert api_client.post(f"{base}/open").status_code == 204
+    assert copy.read_bytes() == b"BLENDER-edited"
+
+    second = api_client.post(f"{base}/rerender")
+    assert second.status_code == 201, second.text
+    assert second.json()["edited_in_blender"] is True
+    assert second.json()["attempt_id"] != first["attempt_id"]
+
+
+def test_missing_blender_and_bad_scene(api_client, shot_id, monkeypatch) -> None:
+    monkeypatch.setattr("app.blockout.find_blender", lambda _: None)
+    missing = api_client.post(f"/api/shots/{shot_id}/blockouts", json=SCENE)
+    assert missing.status_code == 409
+    assert missing.json()["detail"]["error"] == "blender_not_found"
+    for patch in ({"width": 250}, {"width": 832, "height": 832}, {"script": "import os"}, {"objects": []}):
+        bad = api_client.post(f"/api/shots/{shot_id}/blockouts", json={**SCENE, **patch})
+        assert bad.status_code == 422, patch
+
+
+REAL_BLENDER = find_blender(Path("/Applications/Blender.app/Contents/MacOS/Blender"))
+
+
+@needs_ffmpeg
+@pytest.mark.skipif(REAL_BLENDER is None, reason="Blender не установлен")
+def test_real_blender_depth_is_brighter_when_closer(tmp_path: Path) -> None:
+    from PIL import Image
+
+    from app.blockout import render
+
+    assert SCENE_SCRIPT.is_file()
+    scene = BlockoutScene.model_validate(
+        {
+            **SCENE,
+            "objects": [
+                {"name": "near", "kind": "box", "keys": [{"position": [-0.8, -1, 0]}]},
+                {"name": "far", "kind": "box", "keys": [{"position": [1.4, 3, 0]}]},
+            ],
+            "camera": {"keys": [{"position": [0, -5, 0.5], "look_at": [0, 0, 0.5]}]},
+        }
+    )
+    result = render(REAL_BLENDER, tmp_path, width=256, height=256, frames=2, fps=24, scene=scene)
+    assert result.blend.stat().st_size > 0
+    assert result.info["near_m"] < result.info["far_m"]
+    assert json.dumps(result.info)
+    depth = Image.open(tmp_path / "frames" / "depth_0001.png").convert("L")
+    row = [depth.getpixel((x, 128)) for x in range(256)]
+    assert max(row[:128]) > max(row[140:]) > 0

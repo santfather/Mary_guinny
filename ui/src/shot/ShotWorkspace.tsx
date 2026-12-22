@@ -1,11 +1,13 @@
 import type { Attempt, SceneSummary, ShotDetail } from "../api/types";
 import { ComparePlayer } from "../ui/ComparePlayer";
+import { BLOCKOUT_WORKFLOW } from "../blockout";
 import { Icon } from "../ui/icons";
 
-export type ShotTab = "prompt" | "frame" | "render" | "refs" | "takes" | "lab";
+export type ShotTab = "prompt" | "frame" | "render" | "refs" | "takes" | "lab" | "draft";
 
 export const SHOT_TABS: { id: ShotTab; label: string; key: string }[] = [
   { id: "prompt", label: "Промпт", key: "1" },
+  { id: "draft", label: "3D", key: "7" },
   { id: "frame", label: "Кадр", key: "2" },
   { id: "render", label: "Рендер", key: "3" },
   { id: "refs", label: "Референсы", key: "4" },
@@ -50,7 +52,7 @@ export function ShotTabs({ tab, onTab }: { tab: ShotTab; onTab: (tab: ShotTab) =
 
 function TakePreview({ attempt }: { attempt: Attempt }) {
   if (attempt.artifact_content_url === null) return <span className="shot-take__empty">—</span>;
-  if (attempt.kind === "video") return <video src={attempt.artifact_content_url} preload="metadata" muted />;
+  if (attempt.kind === "video" || attempt.workflow_version === BLOCKOUT_WORKFLOW) return <video src={attempt.artifact_content_url} preload="metadata" muted />;
   return <img src={attempt.artifact_content_url} alt="Кадр дубля" loading="lazy" />;
 }
 
@@ -104,7 +106,7 @@ export function ShotStage({ shot, selected, compare, mode, videoRef }: {
       {isCompare ? (
         <ComparePlayer attempts={compare} videoRef={videoRef} />
       ) : current !== null && current.artifact_content_url !== null ? (
-        current.kind === "video" ? (
+        current.kind === "video" || current.workflow_version === BLOCKOUT_WORKFLOW ? (
           <video ref={videoRef} className="shot-stage__media" src={current.artifact_content_url} controls preload="metadata" />
         ) : (
           <img className="shot-stage__media" src={current.artifact_content_url} alt="Кадр выбранного дубля" />

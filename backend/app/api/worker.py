@@ -255,6 +255,9 @@ def _job_input_artifact_ids(job: Job) -> set[str]:
     audio = payload.get("audio")
     if isinstance(audio, dict) and audio.get("artifact_id"):
         allowed.add(str(audio["artifact_id"]))
+    control = payload.get("control")
+    if isinstance(control, dict) and control.get("artifact_id"):
+        allowed.add(str(control["artifact_id"]))
     return allowed
 
 
@@ -339,6 +342,13 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
             "sha256": audio.get("sha256"),
             "start_s": audio.get("start_s") or 0.0,
             "content_url": worker_input_url(job.id, uuid.UUID(str(audio["artifact_id"]))),
+        }
+    control = payload.get("control")
+    if isinstance(control, dict) and control.get("artifact_id"):
+        # §4.37: управляющее видео (глубина черновика) для IC-LoRA.
+        inputs["control"] = {
+            **control,
+            "content_url": worker_input_url(job.id, uuid.UUID(str(control["artifact_id"]))),
         }
     if job.kind == "ref_keyframe":
         references = []
@@ -566,6 +576,12 @@ def claim(
         if isinstance(audio_input, dict) and audio_input.get("artifact_id"):
             input_ids.append(str(audio_input["artifact_id"]))
             attempt_parameters["a2v_audio_start_s"] = audio_input.get("start_s")
+        control = job_payload.get("control")
+        if isinstance(control, dict) and control.get("artifact_id"):
+            input_ids.append(str(control["artifact_id"]))
+            attempt_parameters["control_type"] = control.get("type")
+            attempt_parameters["control_strength"] = control.get("strength")
+            attempt_parameters["blockout_attempt_id"] = control.get("blockout_attempt_id")
         continuation = job_payload.get("continuation")
         if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
             input_ids.append(str(continuation["source_artifact_id"]))

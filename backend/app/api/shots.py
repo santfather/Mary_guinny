@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.blockout import WORKFLOW_VERSION as BLOCKOUT_WORKFLOW_VERSION
 from app.api.deps import get_session, get_store, require_project
 from app.api.schemas import ReferenceOut
 from app.api.shot_schemas import (
@@ -1155,6 +1156,43 @@ def _a2v_audio_payload(
     return {"artifact_id": str(artifact.id), "sha256": artifact.sha256, "start_s": float(start_s)}
 
 
+def _blockout_payload(
+    session: Session, shot: Shot, attempt_id: uuid.UUID, strength: float, frames: int, fps: float,
+    preview: bool,
+) -> tuple[dict[str, object], tuple[int, int]]:
+    """§4.37: глубина черновика Blender как управляющее видео и размер кадра."""
+
+    attempt = session.get(RenderAttempt, attempt_id)
+    if (
+        attempt is None
+        or attempt.shot_id != shot.id
+        or attempt.workflow_version != BLOCKOUT_WORKFLOW_VERSION
+    ):
+        raise HTTPException(status_code=404, detail="blockout not found")
+    data = attempt.parameters or {}
+    # Preview берёт начало черновика, полный рендер обязан совпасть с ним целиком.
+    fits = frames <= data["frames"] if preview else frames == data["frames"]
+    if not fits or fps != data["fps"]:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "error": "blockout_outdated",
+                "message": "длина или FPS шота изменились: отрендери черновик заново",
+            },
+        )
+    artifact = session.get(Artifact, uuid.UUID(str(data["depth_artifact_id"])))
+    if artifact is None:
+        raise HTTPException(status_code=409, detail="blockout depth is missing")
+    control: dict[str, object] = {
+        "artifact_id": str(artifact.id),
+        "sha256": artifact.sha256,
+        "type": "depth",
+        "strength": strength,
+        "blockout_attempt_id": str(attempt.id),
+    }
+    return control, (data["width"], data["height"])
+
+
 def _ref_keyframe_video_size(session: Session, shot: Shot) -> tuple[int, int] | None:
     """Размер видео из стартового кадра, собранного по референсам (§4.35)."""
 
@@ -1225,6 +1263,8 @@ def build_render_payload(
     series_run_id: uuid.UUID | None = None,
     series_order: int | None = None,
     audio_start_s: float | None = None,
+    blockout_attempt_id: uuid.UUID | None = None,
+    blockout_strength: float = 1.0,
 ) -> dict[str, object]:
     """Единый immutable payload для ручного render и series_next (A-02/A-03).
 
@@ -1290,6 +1330,10 @@ def build_render_payload(
     if video_size is not None:
         # §4.35: кадр по референсам задаёт размер видео (иначе — пресет воркера).
         payload["width"], payload["height"] = video_size
+    if blockout_attempt_id is not None:
+        payload["control"], (payload["width"], payload["height"]) = _blockout_payload(
+            session, shot, blockout_attempt_id, blockout_strength, int(frames), fps, preview
+        )
     continuation = _continuation_payload(session, shot)
     if continuation is not None:
         _verify_continuation_payload(session, shot, continuation)
@@ -1317,6 +1361,7 @@ def queue_render(
     seed = body.seed if body is not None else None
     render_profile = body.render_profile if body is not None else None
     audio_start_s = body.audio_start_s if body is not None else None
+    blockout_attempt_id = body.blockout_attempt_id if body is not None else None
 
     key: str | None = None
     if idempotency_key is not None:
@@ -1348,6 +1393,14 @@ def queue_render(
                     status_code=409,
                     detail={"error": "idempotency_key_conflict", "field": "render_profile"},
                 )
+            existing_control = existing_payload.get("control") or {}
+            if blockout_attempt_id is not None and existing_control.get(
+                "blockout_attempt_id"
+            ) != str(blockout_attempt_id):
+                raise HTTPException(
+                    status_code=409,
+                    detail={"error": "idempotency_key_conflict", "field": "blockout_attempt_id"},
+                )
             return _queued_out(existing, shot)
 
     active = session.scalar(
@@ -1370,6 +1423,8 @@ def queue_render(
         preview=preview,
         render_profile=render_profile,
         audio_start_s=audio_start_s,
+        blockout_attempt_id=blockout_attempt_id,
+        blockout_strength=body.blockout_strength if body is not None else 1.0,
     )
     job = Job(
         kind="render_video",

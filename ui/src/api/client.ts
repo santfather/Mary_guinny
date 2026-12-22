@@ -1,3 +1,4 @@
+import type { Blockout, BlockoutList, BlockoutScene } from "../blockout";
 import { sessionRefreshDelayMs, sessionRefreshDue } from "../sessionRefresh";
 import type {
   Attempt,
@@ -874,13 +875,29 @@ export const api = {
     preview = false,
     seed: number | null = null,
     audioStartS: number | null = null,
+    blockoutAttemptId: string | null = null,
   ) =>
     send<RenderQueued>(`/api/shots/${shotId}/render`, "POST", {
       preview,
       ...(seed === null ? {} : { seed }),
       // §4.36: a2v — видео под звук проекта с этой секунды.
       ...(audioStartS === null ? {} : { audio_start_s: audioStartS }),
+      // §4.37: движение по глубине черновика из Blender.
+      ...(blockoutAttemptId === null ? {} : { blockout_attempt_id: blockoutAttemptId }),
     }),
+
+  blockouts: (shotId: string) => request<BlockoutList>(`/api/shots/${shotId}/blockouts`),
+
+  createBlockout: (shotId: string, scene: BlockoutScene) =>
+    send<Blockout>(`/api/shots/${shotId}/blockouts`, "POST", scene, LONG_REQUEST_TIMEOUT_MS),
+
+  openBlockout: (shotId: string, attemptId: string) =>
+    request<void>(`/api/shots/${shotId}/blockouts/${attemptId}/open`, { method: "POST" }),
+
+  rerenderBlockout: (shotId: string, attemptId: string) =>
+    send<Blockout>(
+      `/api/shots/${shotId}/blockouts/${attemptId}/rerender`, "POST", {}, LONG_REQUEST_TIMEOUT_MS,
+    ),
 
   seriesRuns: (projectId: string) =>
     request<SeriesRunSummary[]>(`/api/projects/${projectId}/series/runs`),

@@ -772,6 +772,7 @@
 .shot-page[data-active-tab="render"] [data-shot-tab="render"],
 .shot-page[data-active-tab="refs"] [data-shot-tab="refs"],
 .shot-page[data-active-tab="takes"] [data-shot-tab="takes"],
+.shot-page[data-active-tab="draft"] [data-shot-tab="draft"],
 .shot-page[data-active-tab="lab"] [data-shot-tab="lab"] {
   display: block;
 }
@@ -1886,4 +1887,67 @@
     position: static;
     width: 100%;
   }
+}
+
+/* §4.37: черновик 3D */
+.blockout__plan {
+  display: block;
+  width: 100%;
+  max-width: 420px;
+  aspect-ratio: 1;
+  margin: var(--s-3) auto;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-md);
+  background: var(--c-surface-1);
+  touch-action: none;
+}
+.blockout__room {
+  fill: var(--c-surface-2);
+  stroke: var(--c-line-strong);
+  stroke-width: 0.06;
+}
+.blockout__object {
+  cursor: grab;
+  fill: var(--c-muted);
+  stroke: var(--c-text-2);
+  stroke-width: 0.04;
+}
+.blockout__object.is-selected {
+  fill: var(--c-accent);
+}
+.blockout__hit {
+  fill: transparent;
+  stroke: none;
+}
+.blockout__sight {
+  stroke: var(--c-info);
+  stroke-width: 0.03;
+  stroke-dasharray: 0.12 0.08;
+  pointer-events: none;
+}
+.blockout__camera,
+.blockout__look {
+  cursor: grab;
+  fill: var(--c-info);
+}
+.blockout__look {
+  fill: var(--c-surface-1);
+  stroke: var(--c-info);
+  stroke-width: 0.05;
+}
+.blockout__bar,
+.blockout__fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--s-3);
+  margin-top: var(--s-3);
+}
+.blockout__fields .field {
+  flex: 1 1 110px;
+  min-width: 0;
+}
+.blockout__video {
+  width: 100%;
+  border-radius: var(--r-md);
 }

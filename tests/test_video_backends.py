@@ -86,3 +86,17 @@ def test_ltx23mlx_rejects_unknown_mode(monkeypatch, tmp_path):
         video_backends.selected_backend("ltx23mlx").build_command(
             image=tmp_path / "s.png", prompt="p", width=8, height=8, frames=9, fps=24, seed=1, output=tmp_path / "o.mp4",
         )
+
+
+def test_control_backend_follows_depth_in_one_stage(tmp_path):
+    backend = video_backends.control_backend(tmp_path / "depth.mp4", 0.8)
+    command = backend.build_command(
+        image=tmp_path / "start.png", prompt="p", width=832, height=448,
+        frames=97, fps=24, seed=7, output=tmp_path / "o.mp4",
+    )
+    assert command[2] == "ic-lora"
+    at = command.index("--video-conditioning")
+    assert command[at + 1:at + 3] == [str(tmp_path / "depth.mp4"), "0.8"]
+    assert command[command.index("--lora") + 1] == video_backends.UNION_CONTROL_LORA
+    # Во второй стадии контроль не действует, поэтому рендер одностадийный.
+    assert "--single-stage" in command and "--low-ram" in command

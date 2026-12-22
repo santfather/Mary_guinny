@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
+import { BLOCKOUT_WORKFLOW, matchesShot, type BlockoutList } from "../blockout";
 import { attemptMeta, isPreviewAttempt } from "../attemptMeta";
 import type {
   Composition,
@@ -10,6 +11,7 @@ import type {
   RenderQueued,
   ShotDetail,
 } from "../api/types";
+import { BlockoutPanel } from "../components/BlockoutPanel";
 import { CompositionEditor } from "../components/CompositionEditor";
 import { CompositionPreview } from "../components/CompositionPreview";
 import { ContinuationPanel } from "../components/ContinuationPanel";
@@ -64,7 +66,7 @@ export function ShotDetailPage({ shotId, initialTab }: { shotId: string; initial
     }
     return <StateView kind="loading" title="Загрузка шота" />;
   }
-  return <ShotDetailBody shot={shot} onReload={detail.reload} initialTab={initialTab} />;
+  return <ShotDetailBody key={shot.id} shot={shot} onReload={detail.reload} initialTab={initialTab} />;
 }
 
 function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onReload: () => void; initialTab?: string }) {
@@ -76,6 +78,15 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
     () => api.scenes(shot.project_id),
     [shot.project_id],
   );
+  const blockouts = useAsync(() => api.blockouts(shot.id), [shot.id]);
+  // Снимок списка: панель не размонтируется на время перезагрузки и не теряет расстановку.
+  const [blockoutList, setBlockoutList] = useState<BlockoutList | null>(null);
+  useEffect(() => {
+    if (blockouts.state.status === "ready") setBlockoutList(blockouts.state.data);
+  }, [blockouts.state]);
+  const blockoutItems = blockoutList?.items ?? [];
+  // §4.37: рендер по черновику; пусто — обычный I2V.
+  const [blockoutId, setBlockoutId] = useState("");
   const assets = references.state.status === "ready" ? references.state.data : [];
   const imageAssets = assets.filter(
     (asset) => asset.mime_type === null || asset.mime_type.startsWith("image/"),
@@ -130,7 +141,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
     setFpsText(shot.timeline_fps === null ? "" : String(shot.timeline_fps));
   }, [shot.target_duration_frames, shot.timeline_fps]);
   const latestJobId =
-    queuedJobId ?? shot.attempts.find((attempt) => attempt.job_id !== null)?.job_id ?? null;
+    queuedJobId ?? shot.attempts.find((attempt) => attempt.job_id !== null && attempt.workflow_version !== BLOCKOUT_WORKFLOW)?.job_id ?? null;
 
   const approvedRevision =
     shot.composition_revisions.find(
@@ -267,7 +278,11 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
       setError("Старт звука — число секунд ≥ 0 или пусто.");
       return;
     }
-    void run("queue", () => api.renderShot(shot.id, preview, seed, audioStart), (result) => {
+    if (audioStart !== null && blockoutId !== "") {
+      setError("Черновик и звук проекта вместе не работают: оставь что-то одно.");
+      return;
+    }
+    void run("queue", () => api.renderShot(shot.id, preview, seed, audioStart, blockoutId || null), (result) => {
       const queued = result as RenderQueued;
       setQueuedJobId(queued.job_id);
       const parts = [
@@ -351,6 +366,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
     "4": () => openTab("refs"),
     "5": () => openTab("takes"),
     "6": () => openTab("lab"),
+    "7": () => openTab("draft"),
     "j": () => goShot(-1),
     "k": () => goShot(1),
     " ": toggleStage,
@@ -549,6 +565,19 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
           <span>Под звук проекта (a2v): старт в треке, с</span>
           <input type="text" inputMode="decimal" placeholder="без звука" value={audioStartText} onChange={(event) => setAudioStartText(event.target.value)} />
         </label>
+        {blockoutItems.length > 0 && (
+          <label className="field">
+            <span>Движение по черновику 3D</span>
+            <select value={blockoutId} onChange={(event) => setBlockoutId(event.target.value)}>
+              <option value="">без черновика</option>
+              {blockoutItems.map((item) => (
+                <option key={item.attempt_id} value={item.attempt_id} disabled={!matchesShot(item, shot)}>
+                  {new Date(item.created_at).toLocaleString()}{matchesShot(item, shot) ? "" : " — устарел"}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <p className="muted">Seed применяется к новой попытке; a2v берёт звук проекта с указанной секунды.</p>
       </section>
 
@@ -569,6 +598,22 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
           onChanged={references.reload}
         />
       </div>
+
+      {visited.has("draft") && (blockoutList !== null || blockouts.state.status === "error") && (
+        <div className="shot-tab-panel" data-shot-tab="draft">
+          {blockoutList !== null ? (
+            <BlockoutPanel
+              shot={shot}
+              list={blockoutList}
+              onRendered={blockouts.reload}
+              onReferencesChanged={references.reload}
+              onChanged={onReload}
+            />
+          ) : (
+            <StateView kind="error" title="Не удалось загрузить черновики" onRetry={blockouts.reload} />
+          )}
+        </div>
+      )}
 
       {visited.has("lab") && <div className="shot-tab-panel" data-shot-tab="lab"><MouthAnimationPanel shot={shot} onChanged={onReload} /></div>}
 
@@ -688,13 +733,14 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
             {shot.attempts.map((attempt) => {
               const meta = attemptMeta(attempt);
               const isVideo = attempt.kind === "video";
+              const isBlockout = attempt.workflow_version === BLOCKOUT_WORKFLOW;
               const preview = isPreviewAttempt(attempt);
               const reviewable = isVideo && attempt.status === "completed";
               const approved = shot.approved_attempt_id === attempt.id;
               return (
                 <li key={attempt.id} className="list__item list__item--attempt">
                   {attempt.artifact_content_url !== null &&
-                    (isVideo ? (
+                    (isVideo || isBlockout ? (
                       <video
                         className="attempt-video"
                         controls
@@ -710,7 +756,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
                     ))}
                   <div className="list__main">
                     <div className="list__meta">
-                      <strong>{attempt.kind}</strong>
+                      <strong>{isBlockout ? "черновик 3D" : attempt.kind}</strong>
                       <StatusBadge status={attempt.status} />
                       {preview && <span className="badge">preview</span>}
                       {approved && <span className="badge badge--ok">утверждённый дубль</span>}

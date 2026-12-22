@@ -139,6 +139,47 @@ class Ltx23MlxBackend(CliBackend):
         return command
 
 
+UNION_CONTROL_LORA = "Lightricks/LTX-2.3-22b-IC-LoRA-Union-Control"
+
+
+@dataclass(frozen=True)
+class Ltx23ControlBackend(Ltx23MlxBackend):
+    """LTX-2.3 с управляющим видео (глубина черновика Blender), DECISIONS §4.37.
+
+    Выбирается не env-ом, а самой job. Одна стадия в полном размере: во второй стадии
+    обычного пайплайна контроль не действует, и картинка от черновика отходит.
+    """
+
+    control_video: Path = Path()
+    strength: float = 1.0
+
+    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output):
+        return [
+            str(self.python), str(Path(__file__).resolve().parent / "mlx_direct_cli.py"), "ic-lora",
+            "--model", self.model,
+            "--lora", UNION_CONTROL_LORA, "1.0",
+            "--video-conditioning", str(self.control_video), str(self.strength),
+            "--image", str(image), "0", "1.0",
+            "-W", str(width), "-H", str(height),
+            "-f", str(frames), "--frame-rate", str(fps),
+            "--seed", str(seed),
+            "--prompt", prompt,
+            "-o", str(output),
+            "--single-stage", "--low-ram",
+        ]
+
+
+def control_backend(control_video: Path, strength: float) -> Ltx23ControlBackend:
+    return Ltx23ControlBackend(
+        name="ltx23control",
+        model=os.environ.get("MARY_MLX_MODEL", "dgrauet/ltx-2.3-mlx-q4"),
+        workflow_version="ltx23-mlx-union-control-v1",
+        quantization=os.environ.get("MARY_MLX_QUANT", "int4-g64"),
+        control_video=control_video,
+        strength=strength,
+    )
+
+
 _QUOTED = re.compile(r"[\"«]([^\"»]+)[\"»]")
 
 

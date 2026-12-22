@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     # WP-VOICE-06: Rhubarb Lip Sync проверяется локально, скачивание не выполняется.
     rhubarb_binary: Path = Path.home() / ".mary-studio" / "tools" / "rhubarb-1.14.0" / "rhubarb"
     rhubarb_sha256: str = ""
+    # §4.37: черновик шота в Blender; рабочие копии .blend для ручной правки.
+    blender_binary: Path = Path("/Applications/Blender.app/Contents/MacOS/Blender")
+    blender_timeout_s: float = 600.0
+    blockout_edit_dir: Path = Path.home() / ".mary-studio" / "blockouts"
     # WP-05A: планировщик сцены. Vision — только советующий источник.
     ollama_base_url: str = "http://127.0.0.1:11434"
     planner_model: str = "gemma3:4b"
