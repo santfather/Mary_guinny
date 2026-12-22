@@ -116,7 +116,7 @@ class BlockoutScene(_Strict):
     width: int = Field(default=832, ge=256, le=832)
     height: int = Field(default=448, ge=256, le=832)
     room: BlockoutRoom | None = None
-    objects: list[BlockoutObject] = Field(min_length=1, max_length=40)
+    objects: list[BlockoutObject] = Field(min_length=1, max_length=64)
     camera: BlockoutCamera
     light: BlockoutLight = Field(default_factory=BlockoutLight)
 
