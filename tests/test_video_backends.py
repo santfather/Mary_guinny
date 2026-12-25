@@ -130,3 +130,25 @@ def test_control_backend_follows_depth_in_one_stage(tmp_path):
     assert command[command.index("--lora") + 1] == video_backends.UNION_CONTROL_LORA
     # Во второй стадии контроль не действует, поэтому рендер одностадийный.
     assert "--single-stage" in command and "--low-ram" in command
+
+
+def test_default_is_ltx25_when_weights_present(monkeypatch, tmp_path):
+    """2026-12-25: LTX-2.5 по умолчанию, если его веса на месте; иначе ComfyUI 2.3."""
+
+    assert video_backends.selected_backend() is None
+    monkeypatch.setattr(video_backends, "ltx25_available", lambda: True)
+    assert video_backends.selected_backend().name == "ltx25"
+    assert video_backends.anchored_backend().name == "ltx25"
+    control = video_backends.control_backend(tmp_path / "depth.mp4", 1.0)
+    assert control.name == "ltx25control" and control.model.endswith("ltx25-q8")
+    monkeypatch.setenv("MARY_VIDEO_BACKEND", "ltx23")
+    assert video_backends.selected_backend() is None
+    assert video_backends.control_backend(tmp_path / "depth.mp4", 1.0).name == "ltx23control"
+
+
+def test_ltx25_available_checks_transformer(monkeypatch, tmp_path):
+    monkeypatch.setenv("MARY_LTX25_MODEL", str(tmp_path))
+    check = video_backends.__dict__["_ltx25_files_present"]
+    assert check() is False
+    (tmp_path / "transformer-distilled.safetensors").write_bytes(b"")
+    assert check() is True

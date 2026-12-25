@@ -1,8 +1,8 @@
-"""Переключаемые видео-бэкенды: бенчмарк моделей и прямой LTX-2.3 MLX без ComfyUI (`ltx23mlx`).
+"""Переключаемые видео-бэкенды: LTX-2.5/2.3 через прямой MLX CLI или LTX-2.3 через ComfyUI.
 
-По умолчанию воркер рендерит LTX-2.3 через ComfyUI (`ltx23`). Переменная
-`MARY_VIDEO_BACKEND` переключает i2v-рендер на CLI другой модели, установленной в
-`runtime/bench/` (отдельные venv, чтобы не трогать окружение ComfyUI):
+С 2026-12-25 (Vlad: «давай заменим версию 2.3 на 2.5») по умолчанию воркер рендерит LTX-2.5
+через `mlx_direct_cli.py`, если веса 2.5 лежат на месте; иначе — LTX-2.3 через ComfyUI, как раньше.
+`MARY_VIDEO_BACKEND` выбирает явно (`ltx23` — ComfyUI, `ltx23mlx`, `ltx25`, `k6lite`):
 
 - `ltx25`  — LTX-2.5 тем же `ltx_pipelines_mlx` 0.18 (пак mlx-community: int8 DiT + компоненты,
   `runtime/bench/weights/ltx25-q8`, `MARY_LTX25_MODEL`);
@@ -22,7 +22,27 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 BENCH_ROOT = REPO_ROOT / "runtime" / "bench"
-DEFAULT_BACKEND = "ltx23"
+DEFAULT_BACKEND = "ltx23"  # LTX-2.3 через ComfyUI: `selected_backend()` отдаёт для него None
+LTX23_MODEL = "dgrauet/ltx-2.3-mlx-q4"
+LTX25_MODEL_DIR = BENCH_ROOT / "weights" / "ltx25-q8"
+
+
+def ltx25_model() -> str:
+    return os.environ.get("MARY_LTX25_MODEL", str(LTX25_MODEL_DIR))
+
+
+def _ltx25_files_present() -> bool:
+    return (Path(ltx25_model()) / "transformer-distilled.safetensors").is_file()
+
+
+def ltx25_available() -> bool:
+    return _ltx25_files_present()
+
+
+def default_backend_name() -> str:
+    """Бэкенд без `MARY_VIDEO_BACKEND`: LTX-2.5, если его веса на месте, иначе LTX-2.3/ComfyUI."""
+
+    return "ltx25" if ltx25_available() else DEFAULT_BACKEND
 
 
 @dataclass(frozen=True)
@@ -194,9 +214,28 @@ class Ltx23ControlBackend(Ltx23MlxBackend):
 
 
 def control_backend(control_video: Path, strength: float) -> Ltx23ControlBackend:
+    """Рендер по глубине черновика. На LTX-2.5 — та же LoRA Union Control от 2.3.
+
+    Своей Union Control у 2.5 нет; проверка 2026-12-25 на шоте 7 «Няньки» (шаг, ведро, падение):
+    2.5 с LoRA от 2.3 идёт по глубине так же, как 2.3 (`runtime/spikes/nanny_milk/ctl/`).
+    """
+
+    try:
+        default = selected_backend()
+    except ValueError:
+        default = None
+    if default is not None and default.name == "ltx25":
+        return Ltx23ControlBackend(
+            name="ltx25control",
+            model=ltx25_model(),
+            workflow_version="ltx25-mlx-union-control-v1",
+            quantization="int8-g64",
+            control_video=control_video,
+            strength=strength,
+        )
     return Ltx23ControlBackend(
         name="ltx23control",
-        model=os.environ.get("MARY_MLX_MODEL", "dgrauet/ltx-2.3-mlx-q4"),
+        model=os.environ.get("MARY_MLX_MODEL", LTX23_MODEL),
         workflow_version="ltx23-mlx-union-control-v1",
         quantization=os.environ.get("MARY_MLX_QUANT", "int4-g64"),
         control_video=control_video,
@@ -270,7 +309,7 @@ BACKENDS: dict[str, CliBackend] = {
     # путь, что ltx23mlx (патчи Mary, --low-ram); форк MrMofer больше не нужен.
     "ltx25": Ltx23MlxBackend(
         name="ltx25",
-        model=os.environ.get("MARY_LTX25_MODEL", str(BENCH_ROOT / "weights" / "ltx25-q8")),
+        model=ltx25_model(),
         workflow_version="ltx25-mlx-direct-cli-v1",
         quantization="int8-g64",
     ),
@@ -295,10 +334,12 @@ def anchored_backend() -> CliBackend:
 
 
 def selected_backend(value: str | None = None) -> CliBackend | None:
-    """`None` — штатный путь LTX-2.3/ComfyUI."""
+    """`None` — путь LTX-2.3/ComfyUI (явный `ltx23` или нет весов 2.5)."""
 
     name = (value if value is not None else os.environ.get("MARY_VIDEO_BACKEND", "")).strip().lower()
-    if not name or name == DEFAULT_BACKEND:
+    if not name:
+        name = default_backend_name()
+    if name == DEFAULT_BACKEND:
         return None
     try:
         return BACKENDS[name]

@@ -1062,6 +1062,20 @@ def test_preclaim_denies_unknown_queue(tmp_path) -> None:
     ) == (False, "comfy_unknown")
 
 
+def test_preclaim_allows_comfy_off_when_ltx25_is_default(tmp_path, monkeypatch) -> None:
+    """LTX-2.5 по умолчанию рендерит без ComfyUI: выключенный ComfyUI не блокирует claim."""
+
+    import video_backends
+
+    monkeypatch.setattr(video_backends, "ltx25_available", lambda: True)
+    settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
+    assert ltx_worker._preclaim_allowed(
+        settings, comfy=_QueueComfy(error=ValueError("down"))
+    ) == (True, "comfy_off")
+    busy = _QueueComfy({"queue_running": [[1, "p"]], "queue_pending": []})
+    assert ltx_worker._preclaim_allowed(settings, comfy=busy) == (False, "comfy_busy")
+
+
 def test_preclaim_denies_malformed_queue(tmp_path) -> None:
     settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
     assert ltx_worker._preclaim_allowed(

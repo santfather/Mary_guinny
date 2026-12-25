@@ -336,6 +336,9 @@ def _preclaim_allowed(
             client.get_queue(timeout=settings.comfy_queue_timeout_s)
         )
     except (httpx.HTTPError, OSError, TimeoutError, ValueError, RuntimeError, AttributeError):
+        # LTX-2.5 по умолчанию рендерит без ComfyUI: выключенный ComfyUI GPU не занимает.
+        if _cli_default():
+            return True, "comfy_off"
         return False, "comfy_unknown"
     if not isinstance(queue, dict):
         return False, "comfy_unknown"
@@ -803,6 +806,13 @@ def _render_size_override() -> tuple[int, int] | None:
     if width % 32 or height % 32 or not (256 <= width <= 1280 and 256 <= height <= 1920):
         raise RenderError("invalid_render_size", f"MARY_RENDER_SIZE={raw!r}: кратно 32, 256..1280×256..1920")
     return width, height
+
+
+def _cli_default() -> bool:
+    try:
+        return video_backends.selected_backend() is not None
+    except ValueError:
+        return False
 
 
 def _video_backend() -> video_backends.CliBackend | None:
