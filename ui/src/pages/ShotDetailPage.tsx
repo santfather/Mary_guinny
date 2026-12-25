@@ -21,6 +21,7 @@ import { ReferencePicker } from "../components/ReferencePicker";
 import { ScenePlanPanel } from "../components/ScenePlanPanel";
 import { ShotReferences } from "../components/ShotReferences";
 import { RefKeyframePanel } from "../components/RefKeyframePanel";
+import { endKeyframes, isEndKeyframe } from "../refKeyframe";
 import { StateView } from "../components/StateView";
 import { StatusBadge } from "../components/StatusBadge";
 import { Button } from "../ui/Button";
@@ -87,6 +88,11 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
   const blockoutItems = blockoutList?.items ?? [];
   // §4.37: рендер по черновику; пусто — обычный I2V.
   const [blockoutId, setBlockoutId] = useState("");
+  // §4.38: второй якорь рендера. "auto" — свежий конечный кадр (стандарт для шотов с лицами).
+  const endFrames = endKeyframes(shot.attempts);
+  const [endChoice, setEndChoice] = useState<string>("auto");
+  const endKeyframeId =
+    endChoice === "auto" ? (endFrames[0]?.id ?? null) : endChoice === "" ? null : endChoice;
   const assets = references.state.status === "ready" ? references.state.data : [];
   const imageAssets = assets.filter(
     (asset) => asset.mime_type === null || asset.mime_type.startsWith("image/"),
@@ -282,7 +288,9 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
       setError("Черновик и звук проекта вместе не работают: оставь что-то одно.");
       return;
     }
-    void run("queue", () => api.renderShot(shot.id, preview, seed, audioStart, blockoutId || null), (result) => {
+    // a2v не берёт конечный кадр: под звук рендерим без него.
+    const endId = audioStart === null && !preview ? endKeyframeId : null;
+    void run("queue", () => api.renderShot(shot.id, preview, seed, audioStart, blockoutId || null, endId), (result) => {
       const queued = result as RenderQueued;
       setQueuedJobId(queued.job_id);
       const parts = [
@@ -578,7 +586,24 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
             </select>
           </label>
         )}
-        <p className="muted">Seed применяется к новой попытке; a2v берёт звук проекта с указанной секунды.</p>
+        {endFrames.length > 0 && (
+          <label className="field">
+            <span>Конечный кадр (держит лица до конца шота)</span>
+            <select value={endChoice} onChange={(event) => setEndChoice(event.target.value)}>
+              <option value="auto">свежий: {new Date(endFrames[0].created_at).toLocaleString()}</option>
+              {endFrames.slice(1).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {new Date(item.created_at).toLocaleString()}
+                </option>
+              ))}
+              <option value="">без конечного кадра</option>
+            </select>
+          </label>
+        )}
+        <p className="muted">
+          Seed применяется к новой попытке; a2v берёт звук проекта с указанной секунды. Конечный
+          кадр не идёт в preview и в рендер под звук.
+        </p>
       </section>
 
       {latestJobId !== null && (
@@ -756,7 +781,9 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
                     ))}
                   <div className="list__main">
                     <div className="list__meta">
-                      <strong>{isBlockout ? "черновик 3D" : attempt.kind}</strong>
+                      <strong>
+                        {isBlockout ? "черновик 3D" : isEndKeyframe(attempt) ? "конечный кадр" : attempt.kind}
+                      </strong>
                       <StatusBadge status={attempt.status} />
                       {preview && <span className="badge">preview</span>}
                       {approved && <span className="badge badge--ok">утверждённый дубль</span>}
@@ -804,7 +831,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
                       </Button>
                     </div>
                   )}
-                  {attempt.kind === "keyframe" && attempt.status === "completed" && (
+                  {attempt.kind === "keyframe" && attempt.status === "completed" && !isEndKeyframe(attempt) && (
                     <Button
                       type="button"
                       variant="secondary" size="sm"

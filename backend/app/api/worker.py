@@ -258,6 +258,9 @@ def _job_input_artifact_ids(job: Job) -> set[str]:
     control = payload.get("control")
     if isinstance(control, dict) and control.get("artifact_id"):
         allowed.add(str(control["artifact_id"]))
+    end = payload.get("end_keyframe")
+    if isinstance(end, dict) and end.get("artifact_id"):
+        allowed.add(str(end["artifact_id"]))
     return allowed
 
 
@@ -350,7 +353,16 @@ def _job_inputs(session: Session, job: Job) -> dict[str, object]:
             **control,
             "content_url": worker_input_url(job.id, uuid.UUID(str(control["artifact_id"]))),
         }
+    end = payload.get("end_keyframe")
+    if isinstance(end, dict) and end.get("artifact_id"):
+        # §4.38: конечный кадр — второй якорь LTX на последнем кадре.
+        inputs["end_image"] = {
+            **end,
+            "content_url": worker_input_url(job.id, uuid.UUID(str(end["artifact_id"]))),
+        }
     if job.kind == "ref_keyframe":
+        if payload.get("keyframe_role"):
+            inputs["keyframe_role"] = payload["keyframe_role"]
         references = []
         for item in payload.get("references") or []:
             if not isinstance(item, dict) or not item.get("reference_asset_id"):
@@ -582,6 +594,11 @@ def claim(
             attempt_parameters["control_type"] = control.get("type")
             attempt_parameters["control_strength"] = control.get("strength")
             attempt_parameters["blockout_attempt_id"] = control.get("blockout_attempt_id")
+        end_input = job_payload.get("end_keyframe")
+        if isinstance(end_input, dict) and end_input.get("artifact_id"):
+            input_ids.append(str(end_input["artifact_id"]))
+            attempt_parameters["end_keyframe_attempt_id"] = end_input.get("attempt_id")
+            attempt_parameters["end_keyframe_strength"] = end_input.get("strength")
         continuation = job_payload.get("continuation")
         if isinstance(continuation, dict) and continuation.get("source_artifact_id"):
             input_ids.append(str(continuation["source_artifact_id"]))
@@ -595,7 +612,9 @@ def claim(
     if job.kind == "ref_keyframe":
         attempt_parameters["source"] = "ref_keyframe"
         attempt_parameters["reference_asset_ids"] = _job_reference_ids(job)
-        for key in ("video_width", "video_height", "image_width", "image_height", "steps"):
+        for key in (
+            "video_width", "video_height", "image_width", "image_height", "steps", "keyframe_role",
+        ):
             if job_payload.get(key) is not None:
                 attempt_parameters[key] = job_payload[key]
     attempt = RenderAttempt(

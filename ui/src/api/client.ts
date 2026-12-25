@@ -876,6 +876,7 @@ export const api = {
     seed: number | null = null,
     audioStartS: number | null = null,
     blockoutAttemptId: string | null = null,
+    endKeyframeAttemptId: string | null = null,
   ) =>
     send<RenderQueued>(`/api/shots/${shotId}/render`, "POST", {
       preview,
@@ -884,6 +885,8 @@ export const api = {
       ...(audioStartS === null ? {} : { audio_start_s: audioStartS }),
       // §4.37: движение по глубине черновика из Blender.
       ...(blockoutAttemptId === null ? {} : { blockout_attempt_id: blockoutAttemptId }),
+      // §4.38: конечный кадр — второй якорь на последнем кадре видео.
+      ...(endKeyframeAttemptId === null ? {} : { end_keyframe_attempt_id: endKeyframeAttemptId }),
     }),
 
   blockouts: (shotId: string) => request<BlockoutList>(`/api/shots/${shotId}/blockouts`),

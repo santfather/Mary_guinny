@@ -411,6 +411,8 @@ spawn_service() {
                 export MARY_PROMPT_CACHE="${MARY_PROMPT_CACHE-1}"
                 export MARY_GEMMA_STREAM="${MARY_GEMMA_STREAM-1}"
                 export MARY_VAE_TEMPORAL_TILE_FRAMES="${MARY_VAE_TEMPORAL_TILE_FRAMES-16}"
+                # §4.38: бюджет декодера VAE 3 ГБ — пик рендера ~8 → ~5,2 ГБ.
+                export LTX2_VAE_DECODE_BUDGET_GB="${LTX2_VAE_DECODE_BUDGET_GB-3}"
                 exec_detached "$COMFY_DIR/.venv/bin/python" "$COMFY_DIR/main.py" --listen 127.0.0.1 --port 8188 --disable-auto-launch
                 ;;
             *)
@@ -1065,6 +1067,7 @@ cmd_doctor() {
     info "  MARY_PROMPT_CACHE=${MARY_PROMPT_CACHE-1}"
     info "  MARY_GEMMA_STREAM=${MARY_GEMMA_STREAM-1}"
     info "  MARY_VAE_TEMPORAL_TILE_FRAMES=${MARY_VAE_TEMPORAL_TILE_FRAMES-16}"
+    info "  LTX2_VAE_DECODE_BUDGET_GB=${LTX2_VAE_DECODE_BUDGET_GB-3}"
 
     info ""
     info "Python-окружения (каждое проверяется своим интерпретатором):"

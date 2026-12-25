@@ -363,6 +363,12 @@ RENDER_PARAMETER_KEYS = (
     "recovered",
     "preset",
     "preset_source",
+    # §4.38: конечный кадр — его роль, размер будущего видео и якорь рендера.
+    "keyframe_role",
+    "video_width",
+    "video_height",
+    "end_keyframe_attempt_id",
+    "end_keyframe_strength",
 )
 
 
@@ -436,11 +442,16 @@ class ShotRenderRequest(BaseModel):
     # §4.37: движение и камера по глубине черновика из Blender.
     blockout_attempt_id: uuid.UUID | None = None
     blockout_strength: float = Field(default=1.0, gt=0, le=1)
+    # §4.38: конечный кадр как второй якорь (keyframe-попытка с ролью end).
+    end_keyframe_attempt_id: uuid.UUID | None = None
+    end_keyframe_strength: float = Field(default=0.9, gt=0, le=1)
 
     @model_validator(mode="after")
     def _one_driver(self) -> ShotRenderRequest:
         if self.blockout_attempt_id is not None and self.audio_start_s is not None:
             raise ValueError("рендер по черновику и под звук проекта вместе не поддержаны")
+        if self.end_keyframe_attempt_id is not None and self.audio_start_s is not None:
+            raise ValueError("конечный кадр и рендер под звук проекта вместе не поддержаны")
         return self
 
 

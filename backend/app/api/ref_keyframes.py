@@ -10,6 +10,11 @@
 - произвольные пути и workflow от клиента не принимаются;
 - стартовый кадр шота здесь не меняется (S9): его пишет только `promote-keyframe`;
 - на шот — не больше одной активной `ref_keyframe` job.
+
+§4.38: `role="end"` собирает конечный кадр шота из его стартового кадра (image 1) и
+необязательных референсов (image 2…). Такой кадр не становится стартовым, а идёт в
+рендер вторым якорем (`end_keyframe_attempt_id`). Число шагов по умолчанию выбирает
+воркер под свою модель FLUX.
 """
 
 from __future__ import annotations
@@ -17,15 +22,16 @@ from __future__ import annotations
 import secrets
 import uuid
 from datetime import datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_session, get_store
 from app.api.shots import require_shot, shot_project_id
-from app.models import ACTIVE_JOB_STATUSES, Job, ReferenceAsset
+from app.models import ACTIVE_JOB_STATUSES, Artifact, Job, ReferenceAsset
 from app.storage import BlobStore, sha256_file
 
 router = APIRouter(prefix="/api", tags=["ref-keyframes"])
@@ -40,13 +46,25 @@ IMAGE_SCALE = 1.5
 
 
 class RefKeyframeRequest(BaseModel):
-    reference_asset_ids: list[uuid.UUID] = Field(min_length=1, max_length=MAX_REFERENCES)
+    # Для конечного кадра (role="end") image 1 — стартовый кадр шота, поэтому
+    # референсов может не быть и их не больше четырёх.
+    reference_asset_ids: list[uuid.UUID] = Field(default_factory=list, max_length=MAX_REFERENCES)
     prompt: str = Field(min_length=1, max_length=4000)
     # Размер будущего видео; кадр FLUX — тех же пропорций, в 1,5 раза больше.
     video_width: int = Field(default=640, ge=256, le=1280)
     video_height: int = Field(default=384, ge=256, le=1280)
     seed: int | None = Field(default=None, ge=0, le=2**31 - 1)
-    steps: int = Field(default=4, ge=1, le=12)
+    # None — число шагов под модель воркера (FLUX.2 klein — 4, FLUX 3 Klein — 16).
+    steps: int | None = Field(default=None, ge=1, le=24)
+    role: Literal["start", "end"] = "start"
+
+    @model_validator(mode="after")
+    def _references_for_role(self) -> "RefKeyframeRequest":
+        if self.role == "start" and not self.reference_asset_ids:
+            raise ValueError("start keyframe needs at least one reference")
+        if self.role == "end" and len(self.reference_asset_ids) > MAX_REFERENCES - 1:
+            raise ValueError("end keyframe takes at most 4 references besides the start frame")
+        return self
 
     @field_validator("reference_asset_ids")
     @classmethod
@@ -158,6 +176,19 @@ def queue_ref_keyframe(
             detail={"error": "ref_keyframe_already_active", "job_id": str(active.id)},
         )
 
+    start: Artifact | None = None
+    if body.role == "end":
+        start = (
+            session.get(Artifact, shot.start_keyframe_artifact_id)
+            if shot.start_keyframe_artifact_id is not None
+            else None
+        )
+        if start is None:
+            raise HTTPException(
+                status_code=409,
+                detail={"error": "missing_start_frame", "message": "у шота нет стартового кадра"},
+            )
+
     seed = body.seed if body.seed is not None else secrets.randbelow(2**31)
     image_width, image_height = _image_size(body.video_width, body.video_height)
     payload: dict[str, object] = {
@@ -172,10 +203,16 @@ def queue_ref_keyframe(
         "video_width": body.video_width,
         "video_height": body.video_height,
         "seed": seed,
-        "steps": body.steps,
         "queued_at": datetime.now(timezone.utc).isoformat(),
         "provenance": "ref_keyframe_v1",
     }
+    if body.steps is not None:
+        payload["steps"] = body.steps
+    if start is not None:
+        # Стартовый кадр уходит воркеру как вход job (§4.34): image 1 для FLUX.
+        payload["keyframe_role"] = "end"
+        payload["start_keyframe_artifact_id"] = str(start.id)
+        payload["start_image_sha256"] = start.sha256
     job = Job(kind=REF_KEYFRAME_KIND, shot_id=shot.id, status="pending", payload=payload)
     session.add(job)
     session.commit()

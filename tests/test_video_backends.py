@@ -21,14 +21,44 @@ def test_unknown_backend_rejected():
         video_backends.selected_backend("nope")
 
 
-def test_ltx25_command(tmp_path):
+def test_ltx25_uses_direct_mlx_with_open_pack(monkeypatch, tmp_path):
+    monkeypatch.delenv("MARY_MLX_MODE", raising=False)
     backend = video_backends.selected_backend("ltx25")
     cmd = backend.build_command(
         image=tmp_path / "s.png", prompt="p", width=576, height=1024,
         frames=97, fps=24, seed=42, output=tmp_path / "o.mp4",
     )
-    assert cmd[1:5] == ["-m", "ltx_pipelines_mlx", "generate", "--distilled"]
+    assert cmd[1].endswith("mlx_direct_cli.py") and cmd[2:4] == ["generate", "--distilled"]
+    assert cmd[cmd.index("--model") + 1].endswith("ltx25-q8")
     assert "--low-ram" in cmd and cmd[cmd.index("-f") + 1] == "97"
+
+
+def test_end_anchor_goes_after_start_frame(monkeypatch, tmp_path):
+    monkeypatch.delenv("MARY_MLX_MODE", raising=False)
+    monkeypatch.delenv("MARY_MLX_CRF", raising=False)
+    anchor = video_backends.Anchor(tmp_path / "end.png", 72, 0.9)
+    for backend in (
+        video_backends.selected_backend("ltx23mlx"),
+        video_backends.control_backend(tmp_path / "depth.mp4", 1.0),
+    ):
+        cmd = backend.build_command(
+            image=tmp_path / "s.png", prompt="p", width=448, height=832,
+            frames=73, fps=24, seed=42, output=tmp_path / "o.mp4", anchors=(anchor,),
+        )
+        images = [i for i, part in enumerate(cmd) if part == "--image"]
+        assert len(images) == 2
+        assert cmd[images[0] + 1:images[0] + 4] == [str(tmp_path / "s.png"), "0", "1.0"]
+        assert cmd[images[1] + 1:images[1] + 4] == [str(tmp_path / "end.png"), "72", "0.9"]
+
+
+def test_anchored_backend_defaults_to_direct_mlx(monkeypatch):
+    monkeypatch.delenv("MARY_VIDEO_BACKEND", raising=False)
+    assert video_backends.anchored_backend().name == "ltx23mlx"
+    monkeypatch.setenv("MARY_VIDEO_BACKEND", "ltx25")
+    assert video_backends.anchored_backend().name == "ltx25"
+    monkeypatch.setenv("MARY_VIDEO_BACKEND", "k6lite")
+    with pytest.raises(ValueError):
+        video_backends.anchored_backend()
 
 
 def test_k6_size_and_audio_caption(tmp_path):

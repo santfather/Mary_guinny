@@ -921,6 +921,8 @@ export interface RefKeyframeRequest {
   video_width: number;
   video_height: number;
   seed: number | null;
+  /** §4.38: "end" — конечный кадр из стартового кадра шота (image 1). */
+  role?: "start" | "end";
 }
 
 export interface RefKeyframeQueued {

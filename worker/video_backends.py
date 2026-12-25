@@ -4,7 +4,8 @@
 `MARY_VIDEO_BACKEND` переключает i2v-рендер на CLI другой модели, установленной в
 `runtime/bench/` (отдельные venv, чтобы не трогать окружение ComfyUI):
 
-- `ltx25`  — LTX-2.5 через `ltx_pipelines_mlx generate --distilled` (dgrauet/ltx-2-mlx);
+- `ltx25`  — LTX-2.5 тем же `ltx_pipelines_mlx` 0.18 (пак mlx-community: int8 DiT + компоненты,
+  `runtime/bench/weights/ltx25-q8`, `MARY_LTX25_MODEL`);
 - `k6lite` — Kandinsky 6.0 Lite-distill 5s через `kandinsky6-mlx/scripts/generate.py`.
 
 Дальше общий путь воркера: ffprobe → upload → complete, так что результат
@@ -25,11 +26,28 @@ DEFAULT_BACKEND = "ltx23"
 
 
 @dataclass(frozen=True)
+class Anchor:
+    """Дополнительный якорь LTX (§4.38): кадр `frame` видео тянется к картинке `path`."""
+
+    path: Path
+    frame: int
+    strength: float
+
+
+def anchor_args(anchors: tuple[Anchor, ...] | list[Anchor]) -> list[str]:
+    args: list[str] = []
+    for anchor in anchors:
+        args += ["--image", str(anchor.path), str(int(anchor.frame)), f"{float(anchor.strength):g}"]
+    return args
+
+
+@dataclass(frozen=True)
 class CliBackend:
     name: str
     model: str
     workflow_version: str
     quantization: str
+    supports_anchors = False
 
     def build_command(
         self,
@@ -42,6 +60,7 @@ class CliBackend:
         fps: int,
         seed: int,
         output: Path,
+        anchors: tuple[Anchor, ...] = (),
     ) -> list[str]:
         raise NotImplementedError
 
@@ -57,12 +76,14 @@ class Ltx25Backend(CliBackend):
         "MARY_LTX25_PYTHON", BENCH_ROOT / "src" / "ltx-2-mlx-mrmofer" / ".venv" / "bin" / "python"
     ))
     low_ram: bool = True
+    supports_anchors = True
 
-    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output):
+    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output, anchors=()):
         command = [
             str(self.python), "-m", "ltx_pipelines_mlx", "generate", "--distilled",
             "--model", self.model,
             "--image", str(image), "0", "1.0",
+            *anchor_args(anchors),
             "-W", str(width), "-H", str(height),
             "-f", str(frames), "--frame-rate", str(fps),
             "--seed", str(seed),
@@ -95,6 +116,7 @@ class Ltx23MlxBackend(CliBackend):
     python: Path = Path(os.environ.get(
         "MARY_MLX_PYTHON", REPO_ROOT / "runtime" / "ComfyUI" / ".venv" / "bin" / "python"
     ))
+    supports_anchors = True
 
     @staticmethod
     def mode() -> str:
@@ -103,7 +125,7 @@ class Ltx23MlxBackend(CliBackend):
             raise ValueError(f"MARY_MLX_MODE={mode!r}; ожидается одно из {LTX23_MLX_MODES}")
         return mode
 
-    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output):
+    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output, anchors=()):
         mode = self.mode()
         image_arg = [str(image), "0", "1.0"]
         crf = (os.environ.get("MARY_MLX_CRF") or "").strip()
@@ -113,6 +135,7 @@ class Ltx23MlxBackend(CliBackend):
             str(self.python), str(Path(__file__).resolve().parent / "mlx_direct_cli.py"), "generate", f"--{mode}",
             "--model", self.model,
             "--image", *image_arg,
+            *anchor_args(anchors),
             "-W", str(width), "-H", str(height),
             "-f", str(frames), "--frame-rate", str(fps),
             "--seed", str(seed),
@@ -153,13 +176,14 @@ class Ltx23ControlBackend(Ltx23MlxBackend):
     control_video: Path = Path()
     strength: float = 1.0
 
-    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output):
+    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output, anchors=()):
         return [
             str(self.python), str(Path(__file__).resolve().parent / "mlx_direct_cli.py"), "ic-lora",
             "--model", self.model,
             "--lora", UNION_CONTROL_LORA, "1.0",
             "--video-conditioning", str(self.control_video), str(self.strength),
             "--image", str(image), "0", "1.0",
+            *anchor_args(anchors),
             "-W", str(width), "-H", str(height),
             "-f", str(frames), "--frame-rate", str(fps),
             "--seed", str(seed),
@@ -215,7 +239,9 @@ class Kandinsky6Backend(CliBackend):
         scale = self.long_side / max(width, height)
         return (max(16, round(width * scale / 16) * 16), max(16, round(height * scale / 16) * 16))
 
-    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output):
+    def build_command(self, *, image, prompt, width, height, frames, fps, seed, output, anchors=()):
+        if anchors:
+            raise ValueError("Kandinsky 6 не принимает дополнительные якоря")
         return [
             str(self.root / ".venv" / "bin" / "python"),
             str(self.root / "scripts" / "generate.py"),
@@ -240,11 +266,13 @@ BACKENDS: dict[str, CliBackend] = {
         workflow_version="ltx23-mlx-direct-cli-v1",
         quantization=os.environ.get("MARY_MLX_QUANT", "int4-g64"),
     ),
-    "ltx25": Ltx25Backend(
+    # 2026-12-25: открытый пак mlx-community читается штатной ltx_pipelines_mlx 0.18 — тот же
+    # путь, что ltx23mlx (патчи Mary, --low-ram); форк MrMofer больше не нужен.
+    "ltx25": Ltx23MlxBackend(
         name="ltx25",
-        model=os.environ.get("MARY_LTX25_MODEL", str(BENCH_ROOT / "weights" / "ltx25-mrmofer-q8")),
-        workflow_version="bench-ltx25-mlx-distilled-cli-v1",
-        quantization="q8",
+        model=os.environ.get("MARY_LTX25_MODEL", str(BENCH_ROOT / "weights" / "ltx25-q8")),
+        workflow_version="ltx25-mlx-direct-cli-v1",
+        quantization="int8-g64",
     ),
     "k6lite": Kandinsky6Backend(
         name="k6lite",
@@ -253,6 +281,17 @@ BACKENDS: dict[str, CliBackend] = {
         quantization="bf16",
     ),
 }
+
+
+def anchored_backend() -> CliBackend:
+    """Бэкенд для рендера с конечным кадром (§4.38): ComfyUI-нода берёт один кадр."""
+
+    backend = selected_backend()
+    if backend is None:
+        return BACKENDS["ltx23mlx"]
+    if not backend.supports_anchors:
+        raise ValueError(f"MARY_VIDEO_BACKEND={backend.name} не принимает конечный кадр")
+    return backend
 
 
 def selected_backend(value: str | None = None) -> CliBackend | None:

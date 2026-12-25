@@ -1275,3 +1275,28 @@ def test_render_size_override(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MARY_RENDER_SIZE", bad)
         with pytest.raises(ltx_worker.RenderError):
             ltx_worker._render_size_override()
+
+
+def test_end_anchor_downloads_and_checks_sha(tmp_path) -> None:
+    """§4.38: конечный кадр job скачивается и становится якорем последнего кадра."""
+
+    import hashlib as _hashlib
+
+    import ltx_worker as _w
+
+    class _Api:
+        def download(self, url, destination):
+            destination.write_bytes(b"end")
+            return _hashlib.sha256(b"end").hexdigest()
+
+    sha = _hashlib.sha256(b"end").hexdigest()
+    anchors = _w._end_anchors(
+        _Api(), {"end_image": {"content_url": "/e", "sha256": sha, "strength": 0.8}}, tmp_path, 73
+    )
+    assert len(anchors) == 1 and anchors[0].frame == 72 and anchors[0].strength == 0.8
+    assert _w._end_anchors(_Api(), {}, tmp_path, 73) == ()
+    import pytest as _pytest
+
+    with _pytest.raises(_w.RenderError) as error:
+        _w._end_anchors(_Api(), {"end_image": {"content_url": "/e", "sha256": "0" * 64}}, tmp_path, 73)
+    assert error.value.error_code == "end_image_sha256_mismatch"
