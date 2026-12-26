@@ -635,7 +635,7 @@ class ThermalGate:
         if alert.level >= 3 or self.memory_monitor.max_level >= 3:
             memory_cooldown = self.memory_policy.critical_cooldown_s
         elif alert.level >= 2:
-            memory_cooldown = 600.0
+            memory_cooldown = self.memory_policy.high_cooldown_s
         if memory_cooldown:
             cooldown = max(cooldown, memory_cooldown)
 

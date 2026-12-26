@@ -10,14 +10,17 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.api.artifacts import router as artifacts_router
 from app.api.attempts import router as attempts_router
+from app.api.blockouts import router as blockouts_router
 from app.api.characters import router as characters_router
 from app.api.compositions import router as compositions_router
 from app.api.continuation import router as continuation_router
 from app.api.ref_keyframes import router as ref_keyframes_router
 from app.api.exports import router as exports_router
+from app.api.video_imports import router as video_imports_router
 from app.api.jobs import router as jobs_router
 from app.api.library import router as library_router
 from app.api.lipsync import router as lipsync_router
+from app.api.motions import router as motions_router
 from app.api.mouth_animation import router as mouth_animation_router
 from app.api.mouth_calibrations import router as mouth_calibrations_router
 from app.api.presets import router as presets_router
@@ -44,6 +47,7 @@ from app.auth import SecurityMiddleware, parse_csv
 from app.config import Settings
 from app.db import build_engine
 from app.lifecycle import reaper_loop
+from app.motion_notes import sync_quietly
 from app.version import build_info, started_at
 
 
@@ -102,9 +106,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     grace_s=resolved.lease_recovery_grace_s,
                 )
             )
+        notes: asyncio.Task[None] | None = None
+        if resolved.motion_notes_dir is not None:
+            notes = asyncio.create_task(
+                asyncio.to_thread(sync_quietly, resolved.motion_notes_dir, resolved.motion_library_root)
+            )
         try:
             yield
         finally:
+            if notes is not None:
+                await notes
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):
@@ -143,6 +154,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(shots_router)
     app.include_router(continuation_router)
     app.include_router(ref_keyframes_router)
+    app.include_router(blockouts_router)
+    app.include_router(motions_router)
     app.include_router(shot_audio_router)
     app.include_router(lipsync_router)
     app.include_router(mouth_calibrations_router)
@@ -152,6 +165,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(compositions_router)
     app.include_router(scene_plans_router)
     app.include_router(exports_router)
+    app.include_router(video_imports_router)
     app.include_router(production_plans_router)
     app.include_router(presets_router)
     app.include_router(quick_generations_router)

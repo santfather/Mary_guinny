@@ -138,7 +138,7 @@ def api_client(conn: Connection, tmp_path) -> Iterator[TestClient]:
 | Параметр | Значение |
 |---|---|
 | Имя | `mary_studio_test` (суффикс `_test`, шаблон `^[a-z][a-z0-9_]*_test$`) |
-| Владелец | `vladislavkovalenko` (как у рабочей), UTF8, 10 007 kB |
+| Владелец | `<local-user>` (как у рабочей), UTF8, 10 007 kB |
 | Существовала до WP | нет (создана этим WP после проверки отсутствия пользовательских данных) |
 | Alembic | `0011_mouth_calibrations` (те же миграции, `command.upgrade(config, "head")`) |
 | Переопределение | `MARY_TEST_DATABASE_URL` (по умолчанию `<рабочая>_test`) |

@@ -1,4 +1,9 @@
-"""Кадр по нескольким референсам: FLUX.2 klein через mflux (DECISIONS §4.35).
+"""Кадр по нескольким референсам: FLUX через mflux (DECISIONS §4.35, §4.38).
+
+§4.38: по умолчанию FLUX 3 Image Klein (сохранённая 4-битная сборка в
+`runtime/models/flux3-klein-q4`, 16 шагов): лучше слушается поз и поворотов.
+Если её нет — FLUX.2 klein, как раньше. Job с `keyframe_role=end` получает
+стартовый кадр шота первым изображением («image 1») — так собирается конечный кадр.
 
 mflux живёт в отдельном окружении (`flux/`, venv в `runtime/flux/.venv`) и
 запускается подпроцессом: веса FLUX (~4,2 ГБ на пике) освобождаются сразу после
@@ -20,11 +25,38 @@ from typing import Callable
 from client import ClaimedJob, WorkerClient, WorkerError
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MFLUX_BIN = REPO_ROOT / "runtime" / "flux" / ".venv" / "bin" / "mflux-generate-flux2-edit"
+MFLUX_BIN_DIR = REPO_ROOT / "runtime" / "flux" / ".venv" / "bin"
+DEFAULT_MFLUX_BIN = MFLUX_BIN_DIR / "mflux-generate-flux2-edit"
 # Готовая 4-битная сборка (≈4,3 ГБ); база — FLUX.2 klein 4B (Apache-2.0).
 DEFAULT_FLUX_MODEL = "Runpod/FLUX.2-klein-4B-mflux-4bit"
 DEFAULT_FLUX_BASE_MODEL = "flux2-klein-4b"
+# FLUX 3 Image Klein (FLUX Kommunity License): `mflux-save --quantize 4` из открытого
+# зеркала ml-resources/flux-3-image-klein, ≈5 ГБ на диске, пик ≈12 ГБ, ≈170 с на кадр.
+FLUX3_MODEL_DIR = REPO_ROOT / "runtime" / "models" / "flux3-klein-q4"
+FLUX3_BASE_MODEL = "flux3-image-klein"
 WORKFLOW_VERSION = "flux2-klein-ref-v1"
+FLUX3_WORKFLOW_VERSION = "flux3-klein-ref-v1"
+
+
+def is_flux3(base_model: str) -> bool:
+    return base_model.strip().lower().startswith("flux3")
+
+
+def default_model() -> tuple[str, str]:
+    """Модель и база mflux по умолчанию: env, иначе FLUX 3 (если скачан), иначе FLUX.2."""
+
+    model = os.environ.get("MARY_FLUX_MODEL")
+    if model:
+        return model, os.environ.get("MARY_FLUX_BASE_MODEL", DEFAULT_FLUX_BASE_MODEL)
+    if (FLUX3_MODEL_DIR / "mflux_model.json").is_file():
+        return str(FLUX3_MODEL_DIR), FLUX3_BASE_MODEL
+    return DEFAULT_FLUX_MODEL, DEFAULT_FLUX_BASE_MODEL
+
+
+def default_steps(base_model: str) -> int:
+    """FLUX 3 Klein дистиллирован на 16 шагов, FLUX.2 klein — на 4."""
+
+    return 16 if is_flux3(base_model) else 4
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 
@@ -33,16 +65,30 @@ class FluxSettings:
     mflux_bin: Path
     model: str = DEFAULT_FLUX_MODEL
     base_model: str = DEFAULT_FLUX_BASE_MODEL
+    steps: int | None = None
     timeout_s: float = 1200.0
     heartbeat_s: float = 10.0
     lease_seconds: int = 300
 
+    @property
+    def default_steps(self) -> int:
+        return self.steps if self.steps is not None else default_steps(self.base_model)
 
-def resolve_mflux_bin(value: str | None) -> Path | None:
+    @property
+    def workflow_version(self) -> str:
+        return FLUX3_WORKFLOW_VERSION if is_flux3(self.base_model) else WORKFLOW_VERSION
+
+
+def resolve_mflux_bin(value: str | None, base_model: str = DEFAULT_FLUX_BASE_MODEL) -> Path | None:
     """Путь к mflux из аргумента/окружения либо из `runtime/flux`; None — FLUX выключен."""
 
     raw = value or os.environ.get("MARY_MFLUX_BIN")
-    path = Path(raw).expanduser() if raw else DEFAULT_MFLUX_BIN
+    if raw:
+        path = Path(raw).expanduser()
+    else:
+        path = MFLUX_BIN_DIR / (
+            "mflux-generate-flux3-edit" if is_flux3(base_model) else "mflux-generate-flux2-edit"
+        )
     return path if path.is_file() and os.access(path, os.X_OK) else None
 
 
@@ -178,11 +224,17 @@ def _render(
     if not prompt:
         raise FluxError("missing_prompt", "у job нет описания кадра")
     references = inputs.get("references")
-    if not isinstance(references, list) or not references:
+    if not isinstance(references, list):
+        references = []
+    end_role = inputs.get("keyframe_role") == "end"
+    start = inputs.get("start_image") if end_role else None
+    if end_role and (not isinstance(start, dict) or not start.get("content_url")):
+        raise FluxError("missing_start_frame", "конечному кадру нужен стартовый кадр шота")
+    if not references and not end_role:
         raise FluxError("missing_references", "у job нет референсов")
     width = _int_input(inputs, "image_width", 960)
     height = _int_input(inputs, "image_height", 576)
-    steps = _int_input(inputs, "steps", 4)
+    steps = _int_input(inputs, "steps", settings.default_steps)
     seed_value = inputs.get("seed")
     seed = seed_value if isinstance(seed_value, int) and not isinstance(seed_value, bool) else 0
 
@@ -190,7 +242,8 @@ def _render(
     with tempfile.TemporaryDirectory(prefix="flux-keyframe-") as directory:
         workdir = Path(directory)
         images: list[Path] = []
-        for index, item in enumerate(references, start=1):
+        sources = ([start] if end_role else []) + list(references)
+        for index, item in enumerate(sources, start=1):
             if not isinstance(item, dict) or not item.get("content_url"):
                 raise FluxError("invalid_reference", f"референс {index} без content_url")
             target = workdir / f"ref_{index}.png"
@@ -221,7 +274,7 @@ def _render(
         def on_tick(elapsed: float) -> None:
             reply = _heartbeat(
                 api, job, worker_name, settings,
-                min(0.9, 0.1 + elapsed / 240.0), "flux",
+                min(0.9, 0.1 + elapsed / (60.0 * steps)), "flux",
             )
             if reply.get("status") == "cancel_requested":
                 raise FluxError("cancelled_by_user", "cancel requested by user")
@@ -249,7 +302,7 @@ def _render(
         result = api.complete(
             job.job_id,
             worker_name,
-            workflow_version=WORKFLOW_VERSION,
+            workflow_version=settings.workflow_version,
             model_hash=settings.model,
             seed=seed,
             parameters={
@@ -260,6 +313,7 @@ def _render(
                 "steps": steps,
                 "reference_count": len(images),
                 "render_seconds": render_seconds,
+                **({"keyframe_role": "end"} if end_role else {}),
             },
         )
     print(

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 
 import { api } from "../api/client";
-import type { ExportResult, ProjectAudio, Timeline } from "../api/types";
+import type { ExportFrame, ExportResult, ProjectAudio, Timeline } from "../api/types";
 import { StateView } from "../components/StateView";
 import { useAsync } from "../hooks/useAsync";
 import { errorMessage } from "../errorMessage";
@@ -67,6 +67,8 @@ export function ExportPage({ projectId }: { projectId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<ExportResult | null>(null);
   const [fpsPolicy, setFpsPolicy] = useState<"24" | "30" | "source">("24");
+  const [frame, setFrame] = useState<ExportFrame>("1080x1920");
+  const [audioStart, setAudioStart] = useState(0);
   const [projectTrack, setProjectTrack] = useState<ProjectAudio | null>(null);
   const [trims, setTrims] = useState<Record<string, { start: number; end: number }>>({});
   const [drag, setDrag] = useState<{ shotId: string; edge: "start" | "end"; x: number; start: number; end: number; duration: number } | null>(null);
@@ -171,6 +173,8 @@ export function ExportPage({ projectId }: { projectId: string }) {
         clips,
         audio_artifact_id: audio?.id,
         fps_policy: fpsPolicy,
+        frame,
+        ...(audio !== null && audioStart > 0 ? { audio_start_s: audioStart } : {}),
       });
       setResult(created);
       toast.push({ tone: "ok", title: "Экспорт готов" });
@@ -214,7 +218,7 @@ export function ExportPage({ projectId }: { projectId: string }) {
         <div>
           <h1>Сборка</h1>
           <p className="muted">
-            Вертикальный MP4 1080×1920 из утверждённых дублей. FPS выбирается явно:
+            MP4 из утверждённых дублей: вертикальный 1080×1920 или горизонтальный 16:9. FPS выбирается явно:
             24, 30 или source (native FPS первого клипа, fallback 24). Исходные ролики
             не изменяются; каждый клип вписывается в кадр без растяжения.
           </p>
@@ -232,6 +236,20 @@ export function ExportPage({ projectId }: { projectId: string }) {
               <option value="source">source (из клипа)</option>
             </select>
           </label>
+          <label className="field field--inline">
+            <span>Кадр</span>
+            <select value={frame} onChange={(event) => setFrame(event.target.value as ExportFrame)}>
+              <option value="1080x1920">9:16 · 1080×1920</option>
+              <option value="1920x1080">16:9 · 1920×1080</option>
+              <option value="1280x720">16:9 · 1280×720</option>
+            </select>
+          </label>
+          {audio !== null && (
+            <label className="field field--inline">
+              <span>Трек с, с</span>
+              <input type="number" min={0} step={0.01} value={audioStart} onChange={(event) => setAudioStart(Math.max(0, Number(event.target.value) || 0))} />
+            </label>
+          )}
           <span className="muted">
             выбрано {ordered.length} из {data.length}
           </span>

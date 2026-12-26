@@ -53,7 +53,13 @@ from worker.render_profiles import (  # noqa: E402
 )
 from pipeline.comfyui.client import ComfyUIClient  # noqa: E402
 from memory import MemoryPolicy  # noqa: E402
-from flux_keyframe import FluxSettings, render_ref_keyframe, resolve_mflux_bin  # noqa: E402
+from flux_keyframe import (  # noqa: E402
+    DEFAULT_FLUX_BASE_MODEL,
+    FluxSettings,
+    render_ref_keyframe,
+    resolve_mflux_bin,
+)
+from flux_keyframe import default_model as flux_default_model  # noqa: E402
 import a2v_render  # noqa: E402
 import video_backends  # noqa: E402
 from thermal import (  # noqa: E402
@@ -330,6 +336,9 @@ def _preclaim_allowed(
             client.get_queue(timeout=settings.comfy_queue_timeout_s)
         )
     except (httpx.HTTPError, OSError, TimeoutError, ValueError, RuntimeError, AttributeError):
+        # LTX-2.5 по умолчанию рендерит без ComfyUI: выключенный ComfyUI GPU не занимает.
+        if _cli_default():
+            return True, "comfy_off"
         return False, "comfy_unknown"
     if not isinstance(queue, dict):
         return False, "comfy_unknown"
@@ -427,7 +436,9 @@ def _render(
     binding_width = raw_width if isinstance(raw_width, int) and not isinstance(raw_width, bool) else None
     binding_height = raw_height if isinstance(raw_height, int) and not isinstance(raw_height, bool) else None
     # Бенчмарк: размер видео поверх размера из кадра FLUX (`MARY_RENDER_SIZE=480x864`).
-    size_override = _render_size_override()
+    control = inputs.get("control")
+    # §4.37: размер рендера по черновику задан самим черновиком.
+    size_override = _render_size_override() if not control else None
     if size_override is not None:
         binding_width, binding_height = size_override
     raw_cfg = inputs.get("cfg_scale")
@@ -549,29 +560,53 @@ def _render(
                 "start_image_sha256_mismatch",
                 f"expected {start['sha256']}, actual {actual_sha}",
             )
+        anchors = _end_anchors(api, inputs, workdir, binding.num_frames)
         _beat(api, job, worker_name, settings, 0.05, "prepare")
 
         audio = inputs.get("audio")
+        if anchors and isinstance(audio, dict) and audio.get("content_url"):
+            raise RenderError("end_keyframe_with_audio", "a2v не принимает конечный кадр")
         if loras and (
-            (isinstance(audio, dict) and audio.get("content_url")) or _video_backend() is not None
+            control
+            or anchors
+            or (isinstance(audio, dict) and audio.get("content_url"))
+            or _video_backend() is not None
         ):
             # a2v CLI и CLI-бэкенды не принимают пользовательские LoRA: молча
             # рендерить без них — неверный провенанс.
             raise RenderError("lora_not_supported", "MARY_LTX_LORAS работает только для i2v через ComfyUI")
         if isinstance(audio, dict) and audio.get("content_url"):
             # §4.36: a2v через CLI, вне ComfyUI; дальше — общий путь probe/upload/complete.
+            try:
+                a2v_settings = a2v_render.select_settings(timeout_s=settings.render_timeout_s)
+            except ValueError as error:
+                raise RenderError("invalid_video_backend", str(error)) from error
             video_path, workflow = _render_a2v(
-                api, job, worker_name, settings, gate, audio, start_path, workdir,
+                api, job, worker_name, settings, gate, audio, start_path, workdir, a2v_settings,
                 prompt=prompt, binding=binding, seed=seed, render_profile=render_profile,
             )
-            workflow_version = a2v_render.WORKFLOW_VERSION
+            workflow_version = a2v_settings.workflow_version
+            if a2v_settings.backend == "ltx25":
+                # §4.39: провенанс — фактическая модель, а не модель шаблона ComfyUI.
+                model_hash = metric_model = a2v_settings.model
+                metric_quant = a2v_settings.quantization
+                parameters["low_ram"] = True
+            parameters["video_backend"] = f"{a2v_settings.backend}a2v"
             parameters["a2v_audio_start_s"] = audio.get("start_s")
-        elif (backend := _video_backend()) is not None:
+        elif (
+            backend := _control_backend(api, control, workdir) if control
+            else _anchored_backend() if anchors
+            else _video_backend()
+        ) is not None:
             # Бенчмарк моделей: i2v через CLI другой модели (worker/video_backends.py).
+            # §4.38: с конечным кадром — всегда CLI MLX (нода ComfyUI берёт один кадр).
             video_path, workflow = _render_cli_backend(
                 api, job, worker_name, settings, gate, backend, start_path, workdir,
-                prompt=prompt, binding=binding, seed=seed,
+                prompt=prompt, binding=binding, seed=seed, anchors=anchors,
             )
+            if anchors:
+                parameters["end_keyframe_frame"] = anchors[0].frame
+                parameters["end_keyframe_strength"] = anchors[0].strength
             workflow_version = backend.workflow_version
             model_hash = backend.model
             metric_model = backend.model
@@ -711,6 +746,7 @@ def _render_a2v(
     audio: dict[str, Any],
     start_path: Path,
     workdir: Path,
+    a2v_settings: a2v_render.A2VSettings,
     *,
     prompt: str,
     binding: Any,
@@ -728,10 +764,6 @@ def _render_a2v(
         raise RenderError("audio_sha256_mismatch", f"expected {audio['sha256']}, actual {actual}")
     raw_start = audio.get("start_s")
     start_s = float(raw_start) if isinstance(raw_start, (int, float)) and not isinstance(raw_start, bool) else 0.0
-    a2v_settings = a2v_render.A2VSettings(
-        python=a2v_render.resolve_ltx_python(),
-        timeout_s=settings.render_timeout_s,
-    )
     video_path = workdir / "output.mp4"
     command = a2v_render.build_command(
         a2v_settings,
@@ -783,11 +815,62 @@ def _render_size_override() -> tuple[int, int] | None:
     return width, height
 
 
+def _cli_default() -> bool:
+    try:
+        return video_backends.selected_backend() is not None
+    except ValueError:
+        return False
+
+
 def _video_backend() -> video_backends.CliBackend | None:
     try:
         return video_backends.selected_backend()
     except ValueError as error:
         raise RenderError("invalid_video_backend", str(error)) from error
+
+
+def _anchored_backend() -> video_backends.CliBackend:
+    try:
+        return video_backends.anchored_backend()
+    except ValueError as error:
+        raise RenderError("invalid_video_backend", str(error)) from error
+
+
+def _end_anchors(
+    api: WorkerClient, inputs: dict[str, Any], workdir: Path, frames: int
+) -> tuple[video_backends.Anchor, ...]:
+    """§4.38: конечный кадр job — якорь LTX на последнем кадре видео."""
+
+    end = inputs.get("end_image")
+    if not isinstance(end, dict) or not end.get("content_url"):
+        return ()
+    target = workdir / "end.png"
+    actual = api.download(str(end["content_url"]), target)
+    if actual != end.get("sha256"):
+        raise RenderError(
+            "end_image_sha256_mismatch", f"expected {end.get('sha256')}, actual {actual}"
+        )
+    raw = end.get("strength")
+    strength = float(raw) if isinstance(raw, (int, float)) and not isinstance(raw, bool) else 0.9
+    if not 0 < strength <= 1:
+        raise RenderError("invalid_end_keyframe", f"strength {strength} вне (0, 1]")
+    return (video_backends.Anchor(target, frames - 1, strength),)
+
+
+def _control_backend(
+    api: WorkerClient, control: object, workdir: Path
+) -> video_backends.CliBackend:
+    """Скачивает глубину черновика и собирает рендер с Union Control (§4.37)."""
+
+    if not isinstance(control, dict) or control.get("type") != "depth" or not control.get("content_url"):
+        raise RenderError("invalid_control", "job просит неизвестное управляющее видео")
+    target = workdir / "control.mp4"
+    actual = api.download(str(control["content_url"]), target)
+    if actual != control.get("sha256"):
+        raise RenderError(
+            "control_sha256_mismatch", f"expected {control.get('sha256')}, actual {actual}"
+        )
+    return video_backends.control_backend(target, float(control.get("strength") or 1.0))
 
 
 def _render_cli_backend(
@@ -803,6 +886,7 @@ def _render_cli_backend(
     prompt: str,
     binding: Any,
     seed: int,
+    anchors: tuple[video_backends.Anchor, ...] = (),
 ) -> tuple[Path, dict[str, Any]]:
     """Бенчмарк: i2v-рендер другой моделью через её CLI (подпроцесс, как a2v)."""
 
@@ -817,6 +901,7 @@ def _render_cli_backend(
         fps=int(binding.frame_rate),
         seed=seed,
         output=video_path,
+        anchors=anchors,
     )
     cli_settings = a2v_render.A2VSettings(timeout_s=settings.render_timeout_s)
     guard = _HeartbeatGuard(settings.lease_seconds)
@@ -1441,6 +1526,7 @@ def _build_thermal_gate(
         high_available_gib=getattr(args, "memory_high_available_gib", 2.5),
         critical_available_gib=getattr(args, "memory_critical_available_gib", 0.7),
         critical_cooldown_s=getattr(args, "memory_critical_cooldown_s", 1800.0),
+        high_cooldown_s=getattr(args, "memory_high_cooldown_s", 600.0),
         high_samples=max(1, getattr(args, "memory_high_samples", 2)),
         critical_samples=max(1, getattr(args, "memory_critical_samples", 3)),
         recovery_samples=max(1, getattr(args, "memory_recovery_samples", 2)),
@@ -1459,13 +1545,19 @@ def _build_thermal_gate(
 
 
 def _flux_settings(args: argparse.Namespace) -> FluxSettings | None:
-    mflux_bin = resolve_mflux_bin(args.flux_bin)
+    # §4.38: без явной модели — FLUX 3 Klein, если он скачан, иначе FLUX.2 klein.
+    model, base_model = flux_default_model()
+    if args.flux_model:
+        model, base_model = args.flux_model, args.flux_base_model or DEFAULT_FLUX_BASE_MODEL
+    elif args.flux_base_model:
+        base_model = args.flux_base_model
+    mflux_bin = resolve_mflux_bin(args.flux_bin, base_model)
     if mflux_bin is None or args.no_flux:
         return None
     return FluxSettings(
         mflux_bin=mflux_bin,
-        model=args.flux_model,
-        base_model=args.flux_base_model,
+        model=model,
+        base_model=base_model,
         lease_seconds=args.lease,
     )
 
@@ -1601,6 +1693,12 @@ def main(argv: list[str] | None = None) -> int:
         default=float(os.environ.get("MARY_MEMORY_CRITICAL_COOLDOWN_S", "1800")),
     )
     parser.add_argument(
+        "--memory-high-cooldown-s",
+        type=float,
+        default=float(os.environ.get("MARY_MEMORY_HIGH_COOLDOWN_S", "600")),
+        help="пауза после job с уровнем памяти high (по умолчанию 600 с)",
+    )
+    parser.add_argument(
         "--memory-high-samples",
         type=int,
         default=int(os.environ.get("MARY_MEMORY_HIGH_SAMPLES", "2")),
@@ -1618,16 +1716,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--flux-bin",
         default=None,
-        help="mflux-generate-flux2-edit для ref_keyframe (иначе MARY_MFLUX_BIN или runtime/flux)",
+        help="mflux-generate-flux{2,3}-edit для ref_keyframe (иначе MARY_MFLUX_BIN или runtime/flux)",
     )
     parser.add_argument(
         "--flux-model",
-        default=os.environ.get("MARY_FLUX_MODEL", "Runpod/FLUX.2-klein-4B-mflux-4bit"),
+        default=None,
+        help="модель mflux (по умолчанию MARY_FLUX_MODEL, иначе runtime/models/flux3-klein-q4, иначе FLUX.2 klein 4B)",
     )
     parser.add_argument(
         "--flux-base-model",
-        default=os.environ.get("MARY_FLUX_BASE_MODEL", "flux2-klein-4b"),
-        help="базовая модель mflux для --flux-model (flux2-klein-4b | flux2-klein-9b)",
+        default=None,
+        help="базовая модель mflux для --flux-model (flux3-image-klein | flux2-klein-4b | flux2-klein-9b)",
     )
     parser.add_argument("--no-flux", action="store_true", help="не брать ref_keyframe")
     args = parser.parse_args(argv)
@@ -1670,7 +1769,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     print(
         "ref_keyframe: "
-        + (f"mflux {settings.flux.mflux_bin}" if settings.flux else "выключен (нет mflux)"),
+        + (f"mflux {settings.flux.mflux_bin} ({settings.flux.model}, {settings.flux.default_steps} шагов)" if settings.flux else "выключен (нет mflux)"),
         file=sys.stderr,
     )
     gate = _build_thermal_gate(args, settings.thermal_profile)

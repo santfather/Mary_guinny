@@ -1,0 +1,131 @@
+{
+  "sources": [
+    {
+      "id": "quaternius_ual1",
+      "title": "Quaternius Universal Animation Library 1 (Standard)",
+      "url": "https://quaternius.com/packs/universalanimationlibrary.html",
+      "license": "CC0 1.0",
+      "attribution": null,
+      "species": ["human"],
+      "folder": "quaternius_ual1",
+      "file": "Animation Library[Standard]/Godot/AnimationLibrary_Godot_Standard.glb",
+      "rig": "quaternius_ual",
+      "note": "Проверена в гейте 11.",
+      "clips": [
+        {"name": "Walk_Loop", "action": "walk", "title": "идёт", "loop": true, "travel": true},
+        {"name": "Walk_Formal_Loop", "action": "walk", "title": "идёт чинно", "loop": true, "travel": true},
+        {"name": "Jog_Fwd_Loop", "action": "run", "title": "бежит трусцой", "loop": true, "travel": true},
+        {"name": "Sprint_Loop", "action": "run", "title": "бежит быстро", "loop": true, "travel": true},
+        {"name": "Crouch_Fwd_Loop", "action": "sneak", "title": "крадётся", "loop": true, "travel": true},
+        {"name": "Crouch_Idle_Loop", "action": "crouch", "title": "сидит на корточках", "loop": true},
+        {"name": "Idle_Loop", "action": "idle", "title": "стоит", "loop": true},
+        {"name": "Idle_Talking_Loop", "action": "talk", "title": "стоит и говорит", "loop": true},
+        {"name": "Sitting_Idle_Loop", "action": "sit", "title": "сидит", "loop": true},
+        {"name": "Sitting_Talking_Loop", "action": "sit_talk", "title": "сидит и говорит", "loop": true},
+        {"name": "Sitting_Enter", "action": "sit_down", "title": "садится", "loop": false},
+        {"name": "Sitting_Exit", "action": "stand_up", "title": "встаёт", "loop": false},
+        {"name": "Dance_Loop", "action": "dance", "title": "танцует", "loop": true},
+        {"name": "Push_Loop", "action": "push", "title": "толкает", "loop": true},
+        {"name": "PickUp_Table", "action": "pick_up", "title": "берёт со стола", "loop": false},
+        {"name": "Interact", "action": "interact", "title": "тянется и трогает", "loop": false},
+        {"name": "Punch_Jab", "action": "punch", "title": "бьёт кулаком", "loop": false},
+        {"name": "Swim_Fwd_Loop", "action": "swim", "title": "плывёт", "loop": true},
+        {"name": "Death01", "action": "fall", "title": "падает", "loop": false}
+      ]
+    },
+    {
+      "id": "quaternius_ual2",
+      "title": "Quaternius Universal Animation Library 2 (бесплатная часть)",
+      "url": "https://quaternius.com/packs/universalanimationlibrary2.html",
+      "license": "CC0 1.0",
+      "attribution": null,
+      "species": ["human"],
+      "folder": "quaternius_ual2",
+      "clips": []
+    },
+    {
+      "id": "cmu_rancidmilk",
+      "title": "CMU Mocap для Blender (Rancid Milk)",
+      "url": "https://rancidmilk.itch.io/free-character-animations",
+      "license": "бесплатно, перепродавать сами движения нельзя",
+      "attribution": "mocap.cs.cmu.edu",
+      "species": ["human"],
+      "folder": "cmu_rancidmilk",
+      "clips": []
+    },
+    {
+      "id": "style100",
+      "title": "100STYLE: 100 манер ходьбы и бега",
+      "url": "https://www.ianxmason.com/100style/",
+      "license": "CC BY 4.0",
+      "attribution": "Ian Mason et al., 100STYLE",
+      "species": ["human"],
+      "folder": "style100",
+      "clips": []
+    },
+    {
+      "id": "quaternius_animals2",
+      "title": "Quaternius Animal Pack Vol. 2",
+      "url": "https://opengameart.org/content/animated-animales-low-poly",
+      "license": "CC0 1.0",
+      "attribution": null,
+      "species": ["cat", "dog", "wolf", "eagle"],
+      "folder": "quaternius_animals2",
+      "note": "Низкополигональные, анимация ручная. У орла только полёт: его Idle — висящие крылья, сидеть он не умеет.",
+      "models": {
+        "cat": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Cat.blend", "objects": ["CatArmature", "Cat"], "rig": "quaternius_quadruped", "size": 0.25},
+        "dog": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Dog.blend", "objects": ["DogArmature", "Dog"], "rig": "quaternius_quadruped", "size": 0.5},
+        "wolf": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Wolf.blend", "objects": ["WolfArmature", "Wolf"], "rig": "quaternius_quadruped", "size": 0.75},
+        "eagle": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Eagle.blend", "objects": ["EagleArmature", "Eagle"], "rig": "quaternius_eagle", "size": 0.85}
+      },
+      "clips": [
+        {"species": "cat", "name": "Walking", "action": "walk", "title": "идёт", "loop": true, "travel": true},
+        {"species": "cat", "name": "Idle", "action": "idle", "title": "стоит", "loop": true},
+        {"species": "dog", "name": "Walking", "action": "walk", "title": "идёт", "loop": true, "travel": true},
+        {"species": "dog", "name": "Idle", "action": "idle", "title": "стоит", "loop": true},
+        {"species": "wolf", "name": "Walking", "action": "walk", "title": "идёт", "loop": true, "travel": true},
+        {"species": "wolf", "name": "Idle", "action": "idle", "title": "стоит", "loop": true},
+        {"species": "eagle", "name": "Flying", "action": "fly", "title": "летит, машет крыльями", "loop": true}
+      ]
+    },
+    {
+      "id": "quaternius_farm",
+      "title": "Quaternius Farm Animals",
+      "url": "https://opengameart.org/content/lowpoly-animated-farm-animal-pack",
+      "license": "CC0 1.0",
+      "attribution": null,
+      "species": ["cow", "horse", "llama", "pig", "dog", "sheep"],
+      "folder": "quaternius_farm",
+      "note": "Низкополигональные, анимация ручная.",
+      "clips": []
+    },
+    {
+      "id": "pigeon_mujtaba",
+      "title": "Low poly pigeon (mujtaba-io)",
+      "url": "https://opengameart.org/content/low-poly-3d-pigeon-model-rigged-animated-untextured",
+      "license": "CC0 1.0",
+      "attribution": null,
+      "species": ["pigeon"],
+      "folder": "pigeon_mujtaba",
+      "note": "Только полёт: сложенных крыльев у модели нет, сидеть и ходить голубь не умеет.",
+      "models": {
+        "pigeon": {"file": "pigeon.blend", "objects": ["pigeon-armature", "pigeon-model"], "rig": "mujtaba_pigeon", "size": 0.33}
+      },
+      "clips": [
+        {"species": "pigeon", "name": "flap-wings-animation", "action": "fly", "title": "летит, машет крыльями", "loop": true}
+      ]
+    },
+    {
+      "id": "budges355",
+      "title": "Budges355: 355 пролётов попугайчиков",
+      "url": "https://data.mendeley.com/datasets/p5w3t7vw4f/3",
+      "license": "CC BY 4.0",
+      "attribution": "Budges355, Mendeley Data",
+      "species": ["parrot"],
+      "folder": "budges355",
+      "reference_only": true,
+      "note": "Траектории полёта: образец для сверки, не анимация.",
+      "clips": []
+    }
+  ]
+}

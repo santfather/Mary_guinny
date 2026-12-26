@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,21 +23,27 @@ from app.api.deps import get_session, get_store, require_project
 from app.api.scope import artifact_allowed_in_project
 from app.api.shots import shot_project_id
 from app.assembly import (
+    DEFAULT_FRAME,
+    EXPORT_FRAMES,
+    MAX_SFX,
     TARGET_FPS,
     TARGET_HEIGHT,
     TARGET_WIDTH,
     AssemblyError,
     ClipSource,
+    SfxSource,
     assemble_export,
     ffmpeg_version,
     prepare_clip,
+    prepare_sfx,
 )
 from app.models import Artifact, RenderAttempt, Shot
 from app.storage import BlobStore, StorageError
 
 router = APIRouter(tags=["exports"])
 
-MAX_EXPORT_CLIPS = 30
+# Клип на песню (~3 мин) режется в долю: ~60–70 склеек (WP-CLIP-EXPORT-01).
+MAX_EXPORT_CLIPS = 120
 EXPORT_MIME = "video/mp4"
 EXPORT_KIND = "export_video"
 # Один экспорт за раз на процесс backend: повторное нажатие или второй экспорт
@@ -52,12 +58,48 @@ class ExportClipIn(BaseModel):
     trim_end_s: float | None = Field(default=None, gt=0)
 
 
+class ExportSfxIn(BaseModel):
+    """Звуковой эффект поверх итогового звука (G7).
+
+    Источник — либо аудиофайл проекта (`audio_artifact_id`), либо звук
+    видео-дубля (`shot_id` + `attempt_id`: например, LTX сам озвучил петуха).
+    `at_s` — позиция в итоговом ролике (не в песне).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    at_s: float = Field(ge=0, le=3600)
+    audio_artifact_id: uuid.UUID | None = None
+    shot_id: uuid.UUID | None = None
+    attempt_id: uuid.UUID | None = None
+    src_start_s: float = Field(default=0.0, ge=0, le=3600)
+    duration_s: float | None = Field(default=None, gt=0, le=600)
+    gain_db: float = Field(default=0.0, ge=-40, le=12)
+    fade_s: float = Field(default=0.05, ge=0, le=10)
+    label: str | None = Field(default=None, max_length=80)
+
+    @model_validator(mode="after")
+    def _one_source(self) -> "ExportSfxIn":
+        from_clip = self.shot_id is not None or self.attempt_id is not None
+        if from_clip and (self.shot_id is None or self.attempt_id is None):
+            raise ValueError("для звука из дубля нужны и shot_id, и attempt_id")
+        if from_clip == (self.audio_artifact_id is not None):
+            raise ValueError("укажите ровно один источник: audio_artifact_id или дубль")
+        return self
+
+
 class ExportCreate(BaseModel):
     clips: list[ExportClipIn] = Field(min_length=1, max_length=MAX_EXPORT_CLIPS)
     audio_artifact_id: uuid.UUID | None = None
     # STAGE 3: явная политика FPS. `source` берёт native_fps первого клипа;
     # при отсутствии/некорректном значении — безопасный 24.
     fps_policy: Literal["24", "30", "source"] = "24"
+    # WP-CLIP-EXPORT-01: кадр экспорта; по умолчанию прежняя вертикаль 9:16.
+    frame: Literal["1080x1920", "1920x1080", "1280x720"] = DEFAULT_FRAME
+    # Секунда внешней дорожки, с которой начинается ролик (кусок песни для пилота).
+    audio_start_s: float = Field(default=0.0, ge=0, le=3600)
+    # G7: эффекты поверх итогового звука (петух на рассвете, вороны, ветер).
+    sfx: list[ExportSfxIn] = Field(default_factory=list, max_length=MAX_SFX)
 
 
 class ExportOut(BaseModel):
@@ -166,7 +208,7 @@ def create_export(
     session: Session = Depends(get_session),
     store: BlobStore = Depends(get_store),
 ) -> ExportOut:
-    """Собирает 9:16 MP4 из клипов; исходные MP4 не изменяются."""
+    """Собирает MP4 (9:16 или 16:9) из клипов; исходные MP4 не изменяются."""
 
     if not _EXPORT_LOCK.acquire(blocking=False):
         raise HTTPException(
@@ -197,6 +239,23 @@ def _create_export(
         if payload.audio_artifact_id is not None
         else None
     )
+    if payload.audio_start_s > 0 and audio is None:
+        raise HTTPException(
+            status_code=422,
+            detail={
+                "error": "invalid_audio_start",
+                "message": "audio_start_s задаётся только вместе с audio_artifact_id",
+            },
+        )
+    width, height = EXPORT_FRAMES[payload.frame]
+    sfx_artifacts: list[Artifact] = []
+    for effect in payload.sfx:
+        if effect.audio_artifact_id is not None:
+            sfx_artifacts.append(_audio_artifact(session, project_id, effect.audio_artifact_id))
+        else:
+            assert effect.shot_id is not None and effect.attempt_id is not None
+            clip_ref = ExportClipIn(shot_id=effect.shot_id, attempt_id=effect.attempt_id)
+            sfx_artifacts.append(_attempt_artifact(session, project_id, clip_ref)[2])
 
     with tempfile.TemporaryDirectory(prefix="mary-export-") as workdir:
         sources: list[ClipSource] = []
@@ -217,6 +276,34 @@ def _create_export(
                 ) from error
 
         audio_path = _artifact_path(store, audio) if audio is not None else None
+        effects: list[SfxSource] = []
+        for effect, sfx_artifact in zip(payload.sfx, sfx_artifacts):
+            try:
+                effects.append(
+                    prepare_sfx(
+                        _artifact_path(store, sfx_artifact),
+                        at_s=effect.at_s,
+                        src_start_s=effect.src_start_s,
+                        duration_s=effect.duration_s,
+                        gain_db=effect.gain_db,
+                        fade_s=effect.fade_s,
+                    )
+                )
+            except AssemblyError as error:
+                raise HTTPException(
+                    status_code=422,
+                    detail={"error": error.code, "message": str(error)},
+                ) from error
+        total_s = sum(source.trimmed_duration_s for source in sources)
+        late = next((e for e in effects if e.at_s >= total_s), None)
+        if late is not None:
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "error": "sfx_out_of_range",
+                    "message": f"эффект на {late.at_s:.2f} с позже конца ролика ({total_s:.2f} с)",
+                },
+            )
         if payload.fps_policy in ("24", "30"):
             target_fps = int(payload.fps_policy)
             source_fps = None
@@ -230,7 +317,16 @@ def _create_export(
             target_fps = source_fps or TARGET_FPS
         output = Path(workdir) / "export.mp4"
         try:
-            info = assemble_export(sources, audio_path, output, fps=target_fps)
+            info = assemble_export(
+                sources,
+                audio_path,
+                output,
+                fps=target_fps,
+                width=width,
+                height=height,
+                audio_start_s=payload.audio_start_s,
+                sfx=effects,
+            )
         except AssemblyError as error:
             raise HTTPException(
                 status_code=500,
@@ -240,13 +336,28 @@ def _create_export(
 
     metadata: dict[str, object] = {
         "project_id": str(project_id),
-        "width": TARGET_WIDTH,
-        "height": TARGET_HEIGHT,
+        "width": width,
+        "height": height,
+        "frame": payload.frame,
         "fps": target_fps,
         "fps_policy": payload.fps_policy,
         "source_fps": source_fps,
         "duration_s": round(info.duration_s, 3),
         "audio_artifact_id": str(audio.id) if audio is not None else None,
+        "audio_start_s": payload.audio_start_s,
+        "sfx": [
+            {
+                "label": effect.label,
+                "artifact_id": str(sfx_artifact.id),
+                "sha256": sfx_artifact.sha256,
+                "at_s": source.at_s,
+                "src_start_s": source.src_start_s,
+                "duration_s": source.duration_s,
+                "gain_db": source.gain_db,
+                "fade_s": source.fade_s,
+            }
+            for effect, sfx_artifact, source in zip(payload.sfx, sfx_artifacts, effects)
+        ],
         "ffmpeg_version": ffmpeg_version(),
         "clips": [
             {

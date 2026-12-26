@@ -56,3 +56,32 @@ def test_unknown_or_partial_upstream_fails_closed(tmp_path: Path) -> None:
 
 def test_tracked_workflow_has_runtime_fields() -> None:
     mod._check_workflow()
+
+
+def test_init_hook_is_added_once() -> None:
+    original = "from . import audio, generate, loaders  # noqa: F401\n"
+    patched = mod.patch_init_text(original)
+    assert mod.PROMPT_HOOK_MARKER in patched
+    assert "mlx_decode_tiling" in patched
+    assert mod.patch_init_text(patched) == patched
+    assert mod.is_init_patched(patched)
+
+
+def test_init_hook_keeps_existing_vae_hook() -> None:
+    existing = (
+        "from . import audio, generate, loaders  # noqa: F401\n"
+        "# Mary Studio: mlx_decode_tiling hook\n"
+        "from pipeline.comfyui.mlx_decode_tiling import install as _mary_install\n"
+    )
+    patched = mod.patch_init_text(existing)
+    assert patched.count("from pipeline.comfyui.mlx_decode_tiling import install as _mary_install") == 1
+    assert mod.PROMPT_HOOK_MARKER in patched
+
+
+def test_release_route_clears_prompt_cache() -> None:
+    text = mod.PATCHED_INPUT + mod.PATCHED_SIGNATURE + mod.PATCHED_CALL + "\n\ndef _mary_release():\n" + mod.RELEASE_OLD + "\n"
+    assert not mod.is_patched(text)
+    patched = mod.patch_text(text)
+    assert "_mary_clear_prompt_cache()" in patched
+    assert "def _mary_clear_prompt_cache" in patched
+    assert mod.is_patched(patched)

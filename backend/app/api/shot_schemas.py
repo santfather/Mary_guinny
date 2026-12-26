@@ -5,7 +5,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from app.api.schemas import ReferenceOut
 from app.models import (
@@ -102,10 +102,24 @@ class ShotUpdate(BaseModel):
     timeline_fps: float | None = Field(default=None, gt=0)
 
 
+class PerformanceDirectionIn(BaseModel):
+    character: str = Field(min_length=1, max_length=200)
+    intent: str = Field(min_length=1, max_length=200)
+    subtext: str = Field(default="", max_length=1000)
+    line: str = Field(default="", max_length=2000)
+    duration_s: float = Field(default=0.0, ge=0.0, le=60.0)
+    action_count: int = Field(default=1, ge=0, le=20)
+    pronoun: Literal["he", "she", "they"] = "they"
+
+
 class PromptRevisionCreate(BaseModel):
     prompt: str = Field(min_length=1, max_length=20000)
     negative_prompt: str | None = Field(default=None, max_length=20000)
     parameters: dict[str, object] | None = None
+    # WP-DIRECTION-AND-DEPTH-01: explicit opt-in presets; default off.
+    cartoon_principles: bool = False
+    principle_action: Literal["sharp_gesture", "walk"] | None = None
+    performance_direction: PerformanceDirectionIn | None = None
 
 
 class PromptRevisionOut(BaseModel):
@@ -349,6 +363,12 @@ RENDER_PARAMETER_KEYS = (
     "recovered",
     "preset",
     "preset_source",
+    # §4.38: конечный кадр — его роль, размер будущего видео и якорь рендера.
+    "keyframe_role",
+    "video_width",
+    "video_height",
+    "end_keyframe_attempt_id",
+    "end_keyframe_strength",
 )
 
 
@@ -419,6 +439,20 @@ class ShotRenderRequest(BaseModel):
     render_profile: Literal["baseline", "safe", "bf16", "fast", "quality", "experimental"] | None = None
     # §4.36: a2v — видео под звук проекта, начиная с этой секунды трека.
     audio_start_s: float | None = Field(default=None, ge=0, le=3600)
+    # §4.37: движение и камера по глубине черновика из Blender.
+    blockout_attempt_id: uuid.UUID | None = None
+    blockout_strength: float = Field(default=1.0, gt=0, le=1)
+    # §4.38: конечный кадр как второй якорь (keyframe-попытка с ролью end).
+    end_keyframe_attempt_id: uuid.UUID | None = None
+    end_keyframe_strength: float = Field(default=0.9, gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _one_driver(self) -> ShotRenderRequest:
+        if self.blockout_attempt_id is not None and self.audio_start_s is not None:
+            raise ValueError("рендер по черновику и под звук проекта вместе не поддержаны")
+        if self.end_keyframe_attempt_id is not None and self.audio_start_s is not None:
+            raise ValueError("конечный кадр и рендер под звук проекта вместе не поддержаны")
+        return self
 
 
 class RenderQueuedOut(BaseModel):

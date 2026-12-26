@@ -27,7 +27,7 @@
    `mary_studio_restore_check_20261108_121448`; сверены **25 таблиц, 17 055 строк,
    0 расхождений** по количеству и по `md5(string_agg(t::text))`. Временная БД удалена.
 3. **`Permission denied` на `~/.mary-studio/*` не воспроизводится.** Права корректны
-   (`drwxr-xr-x`, uid 501 `vladislavkovalenko`, gid 20 `staff`, ACL и `uchg` отсутствуют),
+   (`drwxr-xr-x`, uid 501 `<local-user>`, gid 20 `staff`, ACL и `uchg` отсутствуют),
    атомарная запись `.tmp` + `os.replace` и `_write_state()` воркера проходят успешно.
    Причина — ограничение среды запуска длительных процессов (sandbox), а не файловая
    система. **Изменений прав не потребовалось и не вносилось.**
@@ -224,13 +224,13 @@ pg_restore --exit-on-error --no-owner --no-privileges \
 
 | Объект | Владелец | Права | Флаги / ACL | Xattrs |
 |---|---|---|---|---|
-| `~/.mary-studio` | `501:vladislavkovalenko`, `20:staff` | `drwxr-xr-x` (755) | нет ACL, нет `uchg` | `com.apple.provenance` |
+| `~/.mary-studio` | `501:<local-user>`, `20:staff` | `drwxr-xr-x` (755) | нет ACL, нет `uchg` | `com.apple.provenance` |
 | `~/.mary-studio/backups` | 501:staff | `drwx------` (700) | — | `com.apple.provenance` |
 | `~/.mary-studio/ltx-worker-state.json` | 501:staff | `-rw-r--r--`, 2 B, содержимое `{}` | — | `com.apple.provenance` |
 | `~/.mary-studio/thermal-state.json` | **отсутствует** | — | — | — |
 | `~/.mary-studio/thermal-events.jsonl` | **отсутствует** | — | — | — |
 
-Текущий процесс: `uid=501(vladislavkovalenko) gid=20(staff)`. Владелец каталога —
+Текущий процесс: `uid=501(<local-user>) gid=20(staff)`. Владелец каталога —
 тот же uid/gid, `os.access(dir, W_OK|X_OK) = True`.
 
 ### 6.3 Пробы записи (фактические)

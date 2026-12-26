@@ -21,6 +21,8 @@ STOP_TIMEOUT="${MARY_STOP_TIMEOUT:-10}"
 MARY_HOME="${MARY_HOME:-$HOME/.mary-studio}"
 API_TOKEN_FILE="${MARY_API_TOKEN_FILE:-$MARY_HOME/api-token}"
 WORKER_TOKEN_FILE="${MARY_WORKER_TOKEN_FILE:-$MARY_HOME/worker-token}"
+# Одна строка: папка заметок Obsidian с каталогом движений (DECISIONS §4.41). Нет файла — не ведём.
+MOTION_NOTES_FILE="$MARY_HOME/motion-notes-dir"
 
 info() { printf '%s\n' "$*"; }
 warn() { printf 'Внимание: %s\n' "$*" >&2; }
@@ -70,6 +72,13 @@ load_tokens() {
     export MARY_API_TOKEN MARY_WORKER_TOKEN
     export MARY_API_TOKEN_FILE="$API_TOKEN_FILE"
     return 0
+}
+
+load_motion_notes_dir() {
+    if [ -z "${MARY_MOTION_NOTES_DIR:-}" ] && [ -s "$MOTION_NOTES_FILE" ]; then
+        MARY_MOTION_NOTES_DIR="$(head -n 1 "$MOTION_NOTES_FILE")"
+        export MARY_MOTION_NOTES_DIR
+    fi
 }
 
 # --- Описание сервисов -------------------------------------------------------
@@ -406,6 +415,13 @@ spawn_service() {
             comfyui)
                 # DECISIONS §4.33: BF16 по умолчанию; FP32 — LTX2_COMPUTE_DTYPE=float32.
                 export LTX2_COMPUTE_DTYPE="${LTX2_COMPUTE_DTYPE-bfloat16}"
+                # WP-LTX-PROMPT-CACHE-01 (docs/REPORTS/WP_LTX_PROMPT_CACHE_01.md):
+                # по умолчанию кэш эмбеддингов и послойная Gemma включены; =0 отключает.
+                export MARY_PROMPT_CACHE="${MARY_PROMPT_CACHE-1}"
+                export MARY_GEMMA_STREAM="${MARY_GEMMA_STREAM-1}"
+                export MARY_VAE_TEMPORAL_TILE_FRAMES="${MARY_VAE_TEMPORAL_TILE_FRAMES-16}"
+                # §4.38: бюджет декодера VAE 3 ГБ — пик рендера ~8 → ~5,2 ГБ.
+                export LTX2_VAE_DECODE_BUDGET_GB="${LTX2_VAE_DECODE_BUDGET_GB-3}"
                 exec_detached "$COMFY_DIR/.venv/bin/python" "$COMFY_DIR/main.py" --listen 127.0.0.1 --port 8188 --disable-auto-launch
                 ;;
             *)
@@ -454,6 +470,7 @@ start_one() {
     case "$svc" in
         backend | frontend) load_tokens || return 1 ;;
     esac
+    [ "$svc" = "backend" ] && load_motion_notes_dir
     svc_load "$svc" || {
         err "неизвестный сервис: $svc"
         return 1
@@ -1053,6 +1070,14 @@ cmd_doctor() {
     else
         bad "нет comfyui-workflows/ltx23_mlx_q4_i2v.api.json"
     fi
+
+    info ""
+    info "LTX-флаги ComfyUI (значения по умолчанию; =0 отключает):"
+    info "  LTX2_COMPUTE_DTYPE=${LTX2_COMPUTE_DTYPE-bfloat16}"
+    info "  MARY_PROMPT_CACHE=${MARY_PROMPT_CACHE-1}"
+    info "  MARY_GEMMA_STREAM=${MARY_GEMMA_STREAM-1}"
+    info "  MARY_VAE_TEMPORAL_TILE_FRAMES=${MARY_VAE_TEMPORAL_TILE_FRAMES-16}"
+    info "  LTX2_VAE_DECODE_BUDGET_GB=${LTX2_VAE_DECODE_BUDGET_GB-3}"
 
     info ""
     info "Python-окружения (каждое проверяется своим интерпретатором):"

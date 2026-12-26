@@ -1062,6 +1062,20 @@ def test_preclaim_denies_unknown_queue(tmp_path) -> None:
     ) == (False, "comfy_unknown")
 
 
+def test_preclaim_allows_comfy_off_when_ltx25_is_default(tmp_path, monkeypatch) -> None:
+    """LTX-2.5 по умолчанию рендерит без ComfyUI: выключенный ComfyUI не блокирует claim."""
+
+    import video_backends
+
+    monkeypatch.setattr(video_backends, "ltx25_available", lambda: True)
+    settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
+    assert ltx_worker._preclaim_allowed(
+        settings, comfy=_QueueComfy(error=ValueError("down"))
+    ) == (True, "comfy_off")
+    busy = _QueueComfy({"queue_running": [[1, "p"]], "queue_pending": []})
+    assert ltx_worker._preclaim_allowed(settings, comfy=busy) == (False, "comfy_busy")
+
+
 def test_preclaim_denies_malformed_queue(tmp_path) -> None:
     settings = ltx_worker.RenderSettings(state_path=tmp_path / "state.json")
     assert ltx_worker._preclaim_allowed(
@@ -1266,6 +1280,53 @@ def test_process_one_a2v_uses_cli_and_skips_comfy(tmp_path, monkeypatch) -> None
     assert "a2v_cli" in complete["parameters"]["workflow_snapshot"]
 
 
+def test_process_one_a2v_on_ltx25(tmp_path, monkeypatch) -> None:
+    """§4.39: при LTX-2.5 по умолчанию a2v идёт на ней через mlx_direct_cli.py с --low-ram."""
+
+    import stat
+    import sys as _sys
+
+    import video_backends
+
+    fake = tmp_path / "python"
+    fake.write_text(
+        f"#!{_sys.executable}\n"
+        "import sys\n"
+        "args = sys.argv[1:]\n"
+        "assert args[0].endswith('mlx_direct_cli.py') and args[1:3] == ['a2v', '--distilled']\n"
+        "assert args[args.index('--model') + 1].endswith('ltx25-q8') and '--low-ram' in args\n"
+        "open(args[args.index('-o') + 1], 'wb').write(b'mp4')\n"
+    )
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("MARY_LTX_PYTHON", str(fake))
+    monkeypatch.delenv("MARY_LTX25_MODEL", raising=False)
+    monkeypatch.setattr(video_backends, "ltx25_available", lambda: True)
+
+    audio = {"content_url": "/api/worker/jobs/job-1/inputs/audio/content", "sha256": None, "start_s": 0}
+    api = StubApi()
+    result = ltx_worker.process_one(api, _job(frames=121, audio=audio), "ltx-1", comfy=FakeComfy())
+    assert result["status"] == "completed"
+    complete = [call for call in api.calls if call[0] == "complete"][0][1]
+    assert complete["workflow_version"] == "ltx25-mlx-q8-a2v-distilled-cli-v1"
+    assert complete["model_hash"].endswith("ltx25-q8")
+    assert complete["parameters"]["video_backend"] == "ltx25a2v"
+
+
+def test_a2v_backend_override(monkeypatch) -> None:
+    import a2v_render
+    import video_backends
+
+    monkeypatch.setattr(video_backends, "ltx25_available", lambda: True)
+    assert a2v_render.select_settings(timeout_s=1).backend == "ltx25"
+    monkeypatch.setenv("MARY_VIDEO_BACKEND", "ltx23")
+    assert a2v_render.select_settings(timeout_s=1).backend == "ltx23"
+    monkeypatch.setenv("MARY_A2V_BACKEND", "ltx25")
+    assert a2v_render.select_settings(timeout_s=1).backend == "ltx25"
+    monkeypatch.setenv("MARY_A2V_BACKEND", "nope")
+    with pytest.raises(ValueError):
+        a2v_render.select_settings(timeout_s=1)
+
+
 def test_render_size_override(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("MARY_RENDER_SIZE", raising=False)
     assert ltx_worker._render_size_override() is None
@@ -1275,3 +1336,28 @@ def test_render_size_override(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv("MARY_RENDER_SIZE", bad)
         with pytest.raises(ltx_worker.RenderError):
             ltx_worker._render_size_override()
+
+
+def test_end_anchor_downloads_and_checks_sha(tmp_path) -> None:
+    """§4.38: конечный кадр job скачивается и становится якорем последнего кадра."""
+
+    import hashlib as _hashlib
+
+    import ltx_worker as _w
+
+    class _Api:
+        def download(self, url, destination):
+            destination.write_bytes(b"end")
+            return _hashlib.sha256(b"end").hexdigest()
+
+    sha = _hashlib.sha256(b"end").hexdigest()
+    anchors = _w._end_anchors(
+        _Api(), {"end_image": {"content_url": "/e", "sha256": sha, "strength": 0.8}}, tmp_path, 73
+    )
+    assert len(anchors) == 1 and anchors[0].frame == 72 and anchors[0].strength == 0.8
+    assert _w._end_anchors(_Api(), {}, tmp_path, 73) == ()
+    import pytest as _pytest
+
+    with _pytest.raises(_w.RenderError) as error:
+        _w._end_anchors(_Api(), {"end_image": {"content_url": "/e", "sha256": "0" * 64}}, tmp_path, 73)
+    assert error.value.error_code == "end_image_sha256_mismatch"
