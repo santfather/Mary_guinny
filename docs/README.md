@@ -17,7 +17,8 @@
 |---|---|
 | [ROADMAP_MARY_STUDIO.md](ROADMAP_MARY_STUDIO.md) | Пакеты WP-00…WP-11, WP-N*; §6 — статус на 2026-11-04 (устарел, см. сводку) |
 | [WP_MARY_STUDIO_MASTER_REMEDIATION_PLAN_05.md](WP_MARY_STUDIO_MASTER_REMEDIATION_PLAN_05.md) | План Stage 1–3; Stage 1–3 выполнены (отчёты STAGE_1/2/3) |
-| [UNIFICATION_PLAN.md](UNIFICATION_PLAN.md) | Черновик Mary × VOICE_SYNTEZ, ждёт Gate S0; см. фактчек ниже |
+| [UNIFICATION_PLAN.md](UNIFICATION_PLAN.md) | v1.1, черновик Mary × VOICE_SYNTEZ, сверен с `main` и VOICE 2026-12-07; ждёт Gate S0 (D-S1, D-S2) |
+| [CODE_HEALTH_PLAN.md](CODE_HEALTH_PLAN.md) | Черновик: пакеты WP-H1…H8 по сопровождаемости кода, ждёт утверждения |
 | [UNIFICATION_FACTCHECK.md](UNIFICATION_FACTCHECK.md) | Сверка §2 плана с текущим кодом (2026-12-07) |
 | [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md) | Открытые вопросы к человеку |
 | [archive/i_will_do_it_later.md](archive/i_will_do_it_later.md) | Личный бэклог на 2026-11-04 (архив) |

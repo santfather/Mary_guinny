@@ -1,8 +1,11 @@
 # UNIFICATION_PLAN — Mary Studio × VOICE_SYNTEZ
 
-**Инструкция для ИИ-агента.** Версия 1.0 · 2026-12-07 · Статус: черновик, требует утверждения человеком (Gate S0).
+**Инструкция для ИИ-агента.** Версия 1.1 · 2026-12-07 · Статус: черновик, требует утверждения человеком (Gate S0).
 
-> **Фактчек 2026-12-07:** часть [ФАКТ] из §2 устарела (план писался по старому `main`). Перед работой прочитать [UNIFICATION_FACTCHECK.md](UNIFICATION_FACTCHECK.md).
+> **v1.1 (2026-12-07):** план сверен с кодом `main` `5a5fcda` и с локальным VOICE_SYNTEZ
+> (`~/Projects/VOICE_SYNTEZ`, `3974886`). Учтены выводы [UNIFICATION_FACTCHECK.md](UNIFICATION_FACTCHECK.md):
+> токен и защита API уже сделаны (Stage 1), LICENSE (MIT) добавлен, сборка эпизода уже есть,
+> всё работает на одном Mac. Изменения против v1.0 помечены **(v1.1)**.
 
 Куда положить в репозитории: `docs/UNIFICATION_PLAN.md` (Mary_guinny). Рядом с `docs/ARCHITECTURE.md` и `docs/ROADMAP_MARY_STUDIO.md`.
 
@@ -28,7 +31,7 @@
 
 ### 0.3 Что автор плана НЕ делал
 
-Код не запускался, тесты не гонялись, сервисы не поднимались. Всё в разделе 2 — результат чтения файлов. Клон Mary был поверхностным (`--depth 1`), история коммитов не просматривалась. Последний коммит Mary в клоне: `2026-10-29 assets: add Nine Lives Band reference and scene source images`. Дата последнего коммита VOICE_SYNTEZ не фиксировалась.
+Код не запускался, тесты не гонялись, сервисы не поднимались. Всё в разделе 2 — результат чтения файлов. v1.0 писалась по поверхностному клону Mary от 2026-10-29. **(v1.1)** Раздел 2 перепроверен по `main` `5a5fcda` (2026-12-07) и по VOICE_SYNTEZ `3974886` (2026-09-23), тоже только чтением.
 
 ### 0.4 Режим работы
 
@@ -63,24 +66,28 @@
 Репозиторий: `github.com/santfather/Mary_guinny`.
 
 - **[ФАКТ]** Backend: FastAPI, SQLAlchemy, Alembic, PostgreSQL (в моделях `JSONB`, частичные индексы PG, триггеры иммутабельности). Каталог `backend/app/`, тесты `backend/tests/` (десятки тестов), плюс `tests/` в корне (пайплайн, ComfyUI, LTX-адаптер и воркер).
-- **[ФАКТ]** Модель очереди: таблица `jobs` с `kind` (текст, без CHECK на значения), `status`, `payload JSONB`, `lease_owner/lease_until/heartbeat_at`, `external_id`, `idempotency_key` (уникальный частичный индекс). Ограничение `ck_jobs_single_target`: задача привязана **либо** к `scene_id`, **либо** к `shot_id`. Индекс `one_active_render_per_shot` касается только `kind = 'render_video'`.
-- **[ФАКТ]** Worker API (pull-модель): `POST /api/worker/claim`, `/jobs/{id}/heartbeat`, `/jobs/{id}/artifacts`, `/jobs/{id}/complete`, `/jobs/{id}/fail`, `/resume`. Защищён токеном (`X-Worker-Token` или `Authorization: Bearer`). Файл `backend/app/api/worker.py`.
+- **[ФАКТ]** Модель очереди: таблица `jobs` с `kind` (текст, без CHECK на значения), `status`, `payload JSONB`, `lease_owner/lease_until/heartbeat_at`, `external_id`, `idempotency_key` (уникальный частичный индекс). Ограничение `ck_jobs_single_target`: задача привязана к `scene_id`, к `shot_id` **или (v1.1)** к `quick_generation_id` при `kind = 'quick_generate'` (миграция 0012, `models.py:256–263`). Индекс `one_active_render_per_shot` касается только `kind = 'render_video'`.
+- **[ФАКТ]** Worker API (pull-модель): `POST /api/worker/claim`, `/jobs/{id}/heartbeat`, `/jobs/{id}/artifacts`, `/jobs/{id}/complete`, `/jobs/{id}/fail`, `/resume`, **(v1.1)** `/jobs/{id}/external` (сохранение `external_id`, `api/worker.py:577`). Защищён токеном (`X-Worker-Token` или `Authorization: Bearer`). Файл `backend/app/api/worker.py`.
 - **[ФАКТ]** В `worker.py` есть словарь `_ATTEMPT_KIND`: `render_video → video`, `postprocess → postprocess`, `tts → postprocess`. То есть задел под `tts` уже есть. `ATTEMPT_KINDS` в `models.py` = `("keyframe", "video", "postprocess")` и защищён CHECK.
-- **[ФАКТ]** Воркеры: `worker/ltx_worker.py` (ComfyUI, LTX-2.3 MLX, режимы `--once` и `--series-run`), `worker/fake_worker.py` (ffmpeg), общий клиент `worker/client.py`.
+- **[ФАКТ]** Воркеры: `worker/ltx_worker.py` (ComfyUI, LTX-2.3 MLX, режимы `--once` и `--series-run`), `worker/fake_worker.py` (ffmpeg), общий клиент `worker/client.py`. **(v1.1)** Плюс admission-слой: `worker/memory.py` (swap/memory), `worker/thermal.py`, `render_profiles.py` (профиль по умолчанию `safe`, DECISIONS §4.31), `render_metrics.py`.
 - **[ФАКТ]** Публичный API: проекты, персонажи (+bible, референсы), локации, props, шоты, сцены, scene plans, композиции, артефакты (`/api/artifacts/{id}/content`), джобы, series import/preflight/runs.
 - **[ФАКТ]** Документация: `docs/ARCHITECTURE.md` (v1.3, с разделом §14 для ИИ-агентов), `docs/DECISIONS.md`, `docs/ROADMAP_MARY_STUDIO.md` (WP-N1…N4 выполнены 2026-10-28). Решение D9: интеграция чужих проектов **только через адаптеры, без импорта чужого кода**. Пункты P5 (интеграция TTS) и P7 (монтаж) отложены на post-MVP.
 - **[ФАКТ]** Python 3.13 по README.
 - **[ФАКТ]** Legacy CLI (`main.py`, `pipeline/`): этапы `voices`, `lipsync`, `music`, `assembly` лишь проверяют наличие файлов на диске. Реально работают `character_refs`, `script`, `scene_draft`.
-- **[ФАКТ]** `backend/app/config.py:33`: `worker_token: str = "change-me"` (дефолт). Пустой токен отключает worker API (503), но дефолт `change-me` оставляет его включённым с известным паролем.
-- **[ФАКТ]** В публичных роутерах, кроме `worker.py`, проверки доступа не найдено (`grep` по `Depends` с auth/token).
-- **[ФАКТ]** `.env.example`: `COMFYUI_ROOT` содержит абсолютный путь с локальным именем пользователя.
-- **[ФАКТ]** В репозитории нет LICENSE и нет видео (в git лежат только 14 PNG в `docs/cats/`).
-- **[ФАКТ]** README в основном описывает старый CLI-пайплайн; Mary Studio упомянут в разделе про локальный запуск.
+- **[ФАКТ] (v1.1, закрыто)** Дефолта `change-me` больше нет: `config.py` — `worker_token = ""`, `main.py` отвергает `change-me` и токены короче 16 символов, пустой токен → 503. Тест SEC-1 уже есть (`backend/tests/test_queue.py`).
+- **[ФАКТ] (v1.1, закрыто)** Публичный API защищён глобальным `SecurityMiddleware` (`app/auth.py`): токен `X-Mary-Token`/cookie, allowed hosts/origins; без токена — только `/api/health`, `/api/version`, `/docs` (DECISIONS §4.25).
+- **[ФАКТ] (v1.1, закрыто)** `.env.example`: `COMFYUI_ROOT=/path/to/ComfyUI`.
+- **[ФАКТ] (v1.1)** `LICENSE` (MIT) есть. Видео в git нет. CI на GitHub Actions (`.github/workflows/ci.yml`, только CPU-проверки). `docs/LICENSES_MODELS.md` **нет**.
+- **[ФАКТ]** README в основном описывает старый CLI-пайплайн; сверху баннер о Mary Studio (2026-12-07).
 - **[ФАКТ]** Своих ComfyUI custom nodes нет (LTX-нода сторонняя, лежит в `runtime/ComfyUI/custom_nodes/`). LoRA в коде нет, упоминается только в реестре лицензий в `ARCHITECTURE.md` §7.6.
+- **[ФАКТ] (v1.1)** Сборка эпизода **уже есть**: `backend/app/assembly.py` (`assemble_export`: вертикальный MP4 1080×1920, 24 fps, одна внешняя аудиодорожка, `ffprobe`-проверка результата) + `api/exports.py` (DECISIONS §4.8). Исполняется в процессе backend, не воркером.
+- **[ФАКТ] (v1.1)** Аудио уже частично есть: аудио шота (`shot_audio.py`, §4.19), голосовой образец персонажа (`api/voice.py`, `reference_assets(role='voice')`, §4.13), mouth animation / viseme blend (`mouth_animation.py`, `viseme_blend.py`, §4.21), lip sync-адаптер без движка (§4.15).
+- **[ФАКТ] (v1.1)** **Текста реплик в БД нет.** В `Scene`, `Shot`, `PromptRevision` и в `series_manifest.py` нет полей диалога/спикера (есть только `audio_master_duration_seconds`). Значит WP-S4 начинается с предложения по модели данных (**[РЕШЕНИЕ D-S9]**).
+- **[ФАКТ] (v1.1)** Топология: `mary.sh` поднимает backend (`127.0.0.1:8000`), UI, PostgreSQL и ComfyUI **на одном Mac**. Linux-контроллер из ARCHITECTURE v1.3 сейчас не используется.
 
 ### 2.2 voice-syntez-local (VOICE_SYNTEZ)
 
-Репозиторий: `github.com/santfather/voice-syntez-local`.
+Репозиторий: `github.com/santfather/voice-syntez-local`, локальная копия `~/Projects/VOICE_SYNTEZ`. **(v1.1)** Пункты ниже сверены по HEAD `3974886` (2026-09-23): README, `docs/api.md`, `docs/install.md`, `run.sh`.
 
 - **[ФАКТ]** FastAPI-сервис, Python 3.11, macOS Apple Silicon (MPS), SQLite. Движки на уровне голоса: `f5`, `xtts`, `xtts-banana`, `qwen3-tts`, `kokoro-ru`. Есть режим «Сам себе звукорежиссер» (запись реплик с микрофона).
 - **[ФАКТ]** API (`docs/api.md`), нужное для интеграции:
@@ -92,13 +99,14 @@
   - `GET /api/projects/{id}/timeline` (для каждой реплики `start_sec`, `end_sec`, `duration_sec`, `has_audio`, `status`);
   - экспорт: `/export/audio?format=wav|mp3`, `/export/transcript`, `/export/subtitles?format=srt|vtt`, `/export/stems`, `/export/replicas`;
   - `GET /healthz`, `GET /api/status` (поле `memory_state`: NORMAL/WARNING/CRITICAL).
+  - **(v1.1)** `GET /api/voices` — список голосов (закрывает [ПРОВЕРИТЬ] из §4.5.1); `POST /api/engines/{id}/unload` и `/load` — выгрузка/подъём движка без перезапуска (закрывает [ПРОВЕРИТЬ] из §4.3); тело `analyze` необязательное: `chunk_strategy?`, `parse?`, `indexes?`, `auto_accent?`; коды `error_type` у задачи: `WORKER_CRASH`, `WORKER_TIMEOUT`, `TTS_ERROR`, `AUDIO_ERROR`, `CANCELLED`, `WATCHDOG`, `INTERRUPTED`.
 - **[ФАКТ]** Порт по умолчанию 8000 (`run.sh`: `PORT_BASE="${PORT:-8000}"`; если занят, берёт следующий свободный). Mary backend тоже на :8000 → **конфликт**.
-- **[ФАКТ]** Лицензии весов (из README/`docs/install.md` VOICE_SYNTEZ): F5-TTS Russian — CC-BY-NC-4.0, XTTS v2 — Coqui Public Model License (некоммерческая), русский файнтюн `xttsv2_banana` без лицензии в карточке; коммерческое использование результата запрещено без согласования с правообладателями. Лицензии Qwen3-TTS и Kokoro-ru — **[ПРОВЕРИТЬ]**.
+- **[ФАКТ]** Лицензии весов (из README/`docs/install.md` VOICE_SYNTEZ): F5-TTS Russian — CC-BY-NC-4.0, XTTS v2 — Coqui Public Model License (некоммерческая), русский файнтюн `xttsv2_banana` без лицензии в карточке; коммерческое использование результата запрещено без согласования с правообладателями. **(v1.1)** Qwen3-TTS — Apache-2.0 (веса и код), Kokoro-ru — OpenRAIL (разрешительная с ограничениями на использование); по README VOICE.
 - **[ФАКТ]** В репозитории нет аудиопримеров (ни wav, ни mp3) и нет LICENSE. Тесты многочисленные, включая `tests/test_api_security.py`.
 
 ### 2.3 Вывод
 
-Задача «объединить» уже архитектурно предусмотрена в Mary (P5 + P7, решение D9). Не хватает реализации: адаптера, `tts`-джобы, привязки тайминга к шотам, сборки, плюс гигиена репозитория.
+Задача «объединить» уже архитектурно предусмотрена в Mary (P5 + P7, решение D9). **(v1.1)** Гигиена репозитория в основном закрыта, сборка эпизода есть. Не хватает: хранения реплик, адаптера VOICE, `tts`-джобы, привязки тайминга к шотам и расширения существующей сборки (несколько аудиосегментов, субтитры, A/V-проверка).
 
 ---
 
@@ -112,7 +120,7 @@
 
 **[РЕШЕНИЕ D-S1]** Утвердить вариант B (по умолчанию) и место submodule: `vendor/voice-syntez-local`. Агент не добавляет submodule без «ок».
 
-**Важное следствие архитектуры.** VOICE требует Apple Silicon (MPS) и слушает только `127.0.0.1` на Mac (правило §14.1 п.10). Значит **контроллер (Linux) не должен обращаться к VOICE напрямую**. Адаптер живёт в воркере на Mac: воркер забирает `tts`-задачу, вызывает VOICE локально и загружает результаты через worker API.
+**Важное следствие архитектуры.** VOICE требует Apple Silicon (MPS) и слушает только `127.0.0.1` на Mac (правило §14.1 п.10). Адаптер живёт в воркере на Mac: воркер забирает `tts`-задачу, вызывает VOICE локально и загружает результаты через worker API. **(v1.1)** Сейчас backend тоже на этом Mac, но правило сохраняем: backend к VOICE напрямую не ходит, чтобы перенос контроллера на Linux позже ничего не ломал.
 
 ---
 
@@ -120,8 +128,10 @@
 
 ### 4.1 Схема
 
+**(v1.1)** Фактическое состояние: **всё на одном Mac** (backend, PostgreSQL, UI, ComfyUI, воркер, VOICE). Схема ниже — целевая для варианта с отдельным контроллером; логические границы (pull через `/api/worker/*`, VOICE только из воркера) одинаковы в обоих случаях.
+
 ```text
-Linux (контроллер)                         MacBook M3 (worker host, всё на 127.0.0.1)
+Linux или тот же Mac (контроллер)                         MacBook M3 (worker host, всё на 127.0.0.1)
 ┌──────────────────────────┐               ┌────────────────────────────────────────┐
 │ Mary backend  :8000      │   pull        │ Mac worker (один процесс, последователь-│
 │  FastAPI + PostgreSQL    │◄──────────────┤  ный цикл по видам задач)              │
@@ -146,19 +156,20 @@ Linux (контроллер)                         MacBook M3 (worker host, в
 ### 4.3 Политика ресурсов (Mac 18 ГБ)
 
 - **[РЕШЕНИЕ D-S2]** Топология воркера. Рекомендация: **один процесс воркера** с последовательным циклом по видам задач (естественная блокировка: два тяжёлых движка одновременно не работают). Альтернатива: отдельные процессы с общим файловым lock. Агент реализует выбранное.
-- Перед `tts`-задачей воркер: (1) просит ComfyUI освободить модели (`POST /free`, **[ПРОВЕРИТЬ]** на используемой версии); (2) читает `GET /api/status` VOICE и не стартует при `memory_state = CRITICAL` (ждёт и пишет heartbeat).
-- После `tts`: не держать модели VOICE дольше нужного (механизм выгрузки из `docs/operations.md` VOICE, **[ПРОВЕРИТЬ]**).
+- **(v1.1)** На одном Mac взаимное исключение `tts` и `render_video` **обязательно**: backend, PostgreSQL и UI уже занимают часть из 18 ГБ. Решение строится на существующей admission-логике (`worker/memory.py`, `worker/thermal.py`, DECISIONS §4.26), а не рядом с ней.
+- Перед `tts`-задачей воркер: (1) просит ComfyUI освободить модели (`POST /free`, **[ПРОВЕРИТЬ]** на используемой версии ComfyUI); (2) читает `GET /api/status` VOICE и не стартует при `memory_state = CRITICAL` (ждёт и пишет heartbeat); (3) проходит общий memory admission.
+- После `tts`: выгрузить движок VOICE через `POST /api/engines/{id}/unload` (v1.1: эндпоинт подтверждён; 409, пока движок занят).
 - Приоритет: пока идёт `render_video`, `tts` не стартует (и наоборот).
 
 ### 4.4 Сквозной поток данных
 
 1. Серия импортируется в Mary (`series/import`, существующий механизм).
-2. Реплики берутся из данных сцены/шота **[ПРОВЕРИТЬ: где хранится текст реплик; смотреть `Shot`, `Scene`, `PromptRevision` с типом `script`, `series_manifest.py`]**.
+2. Реплики берутся из данных сцены/шота. **(v1.1)** Проверено: сейчас текст реплик в БД не хранится (§2.1). Источник реплик определяется решением **D-S9** (WP-S4).
 3. Backend создаёт `tts`-задачу на **сцену** (`scene_id`), payload по контракту §4.5.1.
 4. Mac worker забирает задачу, создаёт проект в VOICE, назначает голоса, `analyze` → `render`, опрашивает `GET /api/jobs/{id}` (в это время шлёт heartbeat), затем выгружает аудио, транскрипт, субтитры, таймлайн.
 5. Воркер загружает файлы как артефакты задачи и завершает её.
 6. Backend сопоставляет реплики с шотами и строит **отчёт о подгонке** (§4.5.3). Решение по `target_duration` шотов принимает человек (правило C19 из `ARCHITECTURE.md`: тайминг TTS не определяет границы шотов автоматически).
-7. После утверждения шотов и аудио создаётся `assemble`-задача (§4.5.2). Результат: `episode.mp4` + `episode.srt` в `exports/`.
+7. После утверждения шотов и аудио запускается сборка (§4.5.2) — **(v1.1)** через существующий путь `assembly.py`/`api/exports.py`, расширенный под несколько аудиосегментов и субтитры. Результат: `episode.mp4` + `episode.srt` в `exports/`.
 
 ### 4.5 Контракты (черновик; фиксировать через `docs/PROPOSALS/`)
 
@@ -184,6 +195,8 @@ Linux (контроллер)                         MacBook M3 (worker host, в
 Результат (артефакты задачи): `audio_wav`, `transcript_json` (из `/export/transcript`), `subtitles_srt` (из `/export/subtitles?format=srt`), `timeline_json` (из `/timeline`). Опционально `stems_zip`. **[ПРОВЕРИТЬ]** ограничения на значения `Artifact.kind` в `models.py`.
 
 #### 4.5.2 Задача `assemble`
+
+> **(v1.1)** Это контракт расширения существующего экспорта (`assembly.py` уже собирает 1080×1920/24 fps с одной аудиодорожкой). Отдельный вид задачи `assemble` нужен, только если сборка уходит из процесса backend в воркер (D-S6).
 
 ```json
 {
@@ -233,20 +246,20 @@ Linux (контроллер)                         MacBook M3 (worker host, в
 
 **Цель.** Подтвердить раздел 2 и закрыть то, что нельзя показывать публично.
 
-**Шаги.**
-1. Пройти по каждому пункту **[ФАКТ]** из §2, отметить подтверждено/расходится (с командой или путём). Результат: `docs/UNIFICATION_FACTCHECK.md`.
-2. `backend/app/config.py`: убрать дефолт `change-me`. Пустой токен → worker API выключен (503, как сейчас). Добавить тест.
-3. Публичный API: либо добавить проверку доступа (минимально — общий токен для записи), либо явно ограничить привязку к `127.0.0.1` и записать это в README и `docs/DECISIONS.md`. Если выбор неочевиден — **[РЕШЕНИЕ D-S3]**, вариантов два, оформить в `docs/PROPOSALS/`.
-4. `.env.example`: заменить абсолютный путь с именем пользователя на плейсхолдер (`COMFYUI_ROOT=/path/to/ComfyUI`). Проверить, что в git нет `.env`, токенов, ключей (`git ls-files | grep -i -E "\.env|secret|token|key"`; `git log -p` по `.env` не выводить в отчёт, только факт найдено/не найдено).
-5. Добавить `LICENSE` в оба репозитория (в VOICE — только в предложении/PR-файле, правки в чужом репо агент не делает; см. §14.1 п.7). **[РЕШЕНИЕ D-S4]** тип лицензии кода (MIT / Apache-2.0 / AGPL-3.0 / другая).
+**Шаги.** **(v1.1)** Шаги 1–3 выполнены, шаги 4–5 выполнены для Mary; осталось 4 (поиск секретов), 5 (VOICE), 6, 7.
+1. ~~Фактчек §2~~ — `docs/UNIFICATION_FACTCHECK.md`, плюс сверка v1.1.
+2. ~~Убрать дефолт `change-me`~~ — сделано в Stage 1, тест SEC-1 есть.
+3. ~~Защита публичного API~~ — сделано в Stage 1 (`SecurityMiddleware`, DECISIONS §4.25); D-S3 закрыт.
+4. ~~`.env.example`~~ — плейсхолдер стоит. Осталось: проверить, что в git нет `.env`, токенов, ключей (`git ls-files | grep -i -E "\.env|secret|token|key"`; `git log -p` по `.env` не выводить в отчёт, только факт найдено/не найдено).
+5. ~~LICENSE в Mary~~ — MIT, D-S4 закрыт. Для VOICE — только файл-предложение (правки в чужом репо агент не делает; §14.1 п.7).
 6. Создать `docs/LICENSES_MODELS.md` — реестр: компонент, версия/hash, источник, лицензия, коммерческое использование (да/нет/неизвестно), можно ли публиковать результат. Заполнить из фактов §2.2 и из `workflow_config.json` (checkpoint, ControlNet, IP-Adapter, LTX и т. д.). Неизвестное помечать **[ПРОВЕРИТЬ]**, не угадывать.
 7. Если репозиторий публичный, а в истории git найдены секреты: **остановиться и сообщить человеку** (ротация ключей, чистка истории — только с разрешения).
 
 **Не делать.** Чистку истории git, `force push`, правки в VOICE_SYNTEZ.
 
-**Готово когда.** Фактчек готов; дефолтного токена нет; тесты проходят; LICENSE и реестр лицензий созданы; в отчёте приложен вывод тестов.
+**Готово когда.** Реестр лицензий создан; поиск секретов выполнен; `make verify` зелёный; в отчёте приложен вывод тестов.
 
-**Gate S0.** Человек утверждает D-S1…D-S4 и результаты фактчека.
+**Gate S0.** Человек утверждает D-S1, D-S2 и результаты фактчека (D-S3, D-S4 закрыты).
 
 ---
 
@@ -303,7 +316,8 @@ Linux (контроллер)                         MacBook M3 (worker host, в
 **Цель.** Из данных серии получить `lines` для `tts.v1` и сопоставить персонажей с голосами.
 
 **Шаги.**
-1. Найти, где в модели данных хранятся реплики (**[ПРОВЕРИТЬ]**), и написать функцию `extract_lines(scene)`. Результат детерминирован и покрыт тестами на данных импортированной серии NLB (если файлы доступны) и на синтетике.
+0. **(v1.1)** Реплик в БД нет. Сначала `docs/PROPOSALS/dialogue-lines.md` с вариантами **[РЕШЕНИЕ D-S9]**: (а) файл `episodes/<id>/dialogue.json` или поле серии в манифесте импорта, без миграции; (б) таблица `dialogue_lines` (scene_id, shot_id?, index, speaker, text) — миграция. Рекомендация: (а) для MVP. Реализация — после «ок».
+1. Написать функцию `extract_lines(scene)` по выбранному источнику. Результат детерминирован и покрыт тестами на данных импортированной серии NLB (если файлы доступны) и на синтетике.
 2. `config/voice_map.json`: `voice_key` → имя голоса в VOICE. Хранит только имена, **не** аудио-референсы и **не** `voice_id`.
 3. Согласие на клонирование голоса реального человека (требование `ARCHITECTURE.md` §7.6): рядом с `voice_map.json` — `config/voice_consent.md` со списком голосов и источником согласия (текстом, без личных данных).
 4. Если нужна постоянная привязка голоса к `Character` в БД — **предложение в `docs/PROPOSALS/`** (например, таблица `character_voices`), не миграция.
@@ -350,11 +364,11 @@ Linux (контроллер)                         MacBook M3 (worker host, в
 
 ### WP-S7 — Сборка эпизода (`assemble`)
 
-**Цель.** Заменить ручной DaVinci-шаг автоматической сборкой черновика.
+**Цель.** Заменить ручной DaVinci-шаг автоматической сборкой черновика. **(v1.1)** Базовая сборка уже есть (`assembly.py`, `api/exports.py`); пакет её **расширяет**, а не дублирует.
 
 **Шаги.**
-1. Предложение `docs/PROPOSALS/assemble-job.md` (по образцу WP-S5; **[РЕШЕНИЕ D-S6]** где исполняется: на Linux-контроллере (рекомендуется, снимает нагрузку с Mac) или на Mac).
-2. `worker/assemble_worker.py`: реализация §4.5.2 на ffmpeg + ffprobe; клиент `worker/client.py` переиспользовать.
+1. Предложение `docs/PROPOSALS/assemble-v2.md`: что добавляется к существующему экспорту (несколько аудиосегментов по `offset_ms`, `loudnorm`, субтитры, A/V-проверка). **[РЕШЕНИЕ D-S6]** где исполняется: в процессе backend, как сейчас (рекомендуется, пока всё на одном Mac), или отдельный вид задачи в воркере.
+2. Расширить `backend/app/assembly.py` (`build_command`, `assemble_export`) под §4.5.2; существующие тесты экспорта не ослаблять. `worker/assemble_worker.py` — только если D-S6 выбрал воркер.
 3. Формат таймлайна: собственный версионируемый JSON (как в payload). Экспорт в OpenTimelineIO — post-MVP, только отдельным WP.
 4. Проверка A/V sync (S-4), код отказа `AV_SYNC`.
 5. Тесты: на коротких синтетических клипах и тоне (генерируются ffmpeg), без реальных моделей.
@@ -373,6 +387,7 @@ Linux (контроллер)                         MacBook M3 (worker host, в
 
 **Шаги.**
 1. В `pipeline/stages/voices.py` и `assembly.py` добавить явную пометку `deprecated` и ссылку на новый путь; не удалять (удаление только по решению человека).
+1a. **(v1.1)** Корневой `requirements.txt` (httpx, litellm, pytest…) относится к legacy CLI; пометить это в нём и в README или предложить удаление отдельным решением человека.
 2. Убедиться, что тесты `tests/test_pipeline.py` проходят без изменений поведения.
 3. В README раздел «Legacy CLI» остаётся в конце.
 
@@ -487,8 +502,8 @@ WP-S0 ──► Gate S0 (D-S1…D-S4)
 | E2E-2 | Два шота (синтетика) + аудио (тон) → `assemble` | Linux, ffmpeg | mp4 открывается; расхождение длительностей видео/аудио ≤ порога S-4 |
 | E2E-3 | Отказы из §4.6 (VOICE недоступен, 409, нет take, cancel, lease expired) | Linux, автотесты | Поведение по таблице |
 | E2E-4 | Реальный `tts` одной сцены на реальном VOICE | Mac, вручную (**[ПРОВЕРИТЬ]**) | Аудио слышно, тайминг совпадает с таймлайном VOICE |
-| E2E-5 | Сквозной прогон одной сцены NLB: шоты → озвучка → сборка | Mac+Linux, вручную | Эпизод `.mp4` + `.srt`; отчёт подгонки без критичных флагов или с решением человека по ним |
-| SEC-1 | Запуск без `MARY_WORKER_TOKEN` | Linux | Worker API отвечает 503, дефолтного пароля нет |
+| E2E-5 | Сквозной прогон одной сцены NLB: шоты → озвучка → сборка | Mac, вручную | Эпизод `.mp4` + `.srt`; отчёт подгонки без критичных флагов или с решением человека по ним |
+| SEC-1 | Запуск без `MARY_WORKER_TOKEN` | Linux | Worker API отвечает 503, дефолтного пароля нет. **(v1.1)** Уже покрыт `backend/tests/test_queue.py` |
 | SEC-2 | Поиск секретов и личных путей в отслеживаемых файлах | Linux | Не найдено |
 
 Правила: тесты не ослаблять и не удалять (§14.1 п.4); в отчёте — фактический вывод; E2E-4 и E2E-5 агент не заявляет «пройдено», а даёт человеку команды.
@@ -501,11 +516,12 @@ WP-S0 ──► Gate S0 (D-S1…D-S4)
 |---|---|---|
 | D-S1 | Вариант объединения (A/B/C) и submodule | B, `vendor/voice-syntez-local` |
 | D-S2 | Топология Mac-воркера | Один процесс, последовательный цикл |
-| D-S3 | Защита публичного API | Минимум: привязка к 127.0.0.1 + документ; лучше: токен для записи |
-| D-S4 | Лицензия кода | Выбрать из MIT / Apache-2.0 / AGPL-3.0 (влияет на повторное использование) |
+| D-S3 | Защита публичного API | **Закрыто (v1.1):** токен + allowed hosts, Stage 1, DECISIONS §4.25 |
+| D-S4 | Лицензия кода | **Закрыто (v1.1):** MIT |
 | D-S5 | Вид попытки для `tts` | Оставить `postprocess` или добавить `audio` |
-| D-S6 | Где исполняется `assemble` | Linux-контроллер |
+| D-S6 | Где исполняется сборка | **(v1.1)** В процессе backend, как сейчас (один Mac); воркер — только если сборка начнёт мешать API |
 | D-S7 | Пороги автопроверок | После первых реальных прогонов |
+| D-S9 | **(v1.1)** Где хранить текст реплик | Файл/манифест без миграции для MVP; таблица — позже |
 | D-S8 | Коммерческое использование результата | Определяет, можно ли использовать движки F5/XTTS; без согласования — только озвучка с микрофона или движки с подтверждённо разрешающей лицензией |
 
 Вне этого плана (отдельные будущие WP, только по решению человека): lip sync (облако), музыка, переходы и цветокоррекция, экспорт OTIO, RAG и каталог референсов, чат-управление (см. конец `ARCHITECTURE.md` §14.9).
@@ -553,7 +569,7 @@ GET  /healthz
 GET  /api/status                         → memory_state
 POST /api/projects                       {"name": "...", "mode": "dialogue", "source_text": "СПИКЕР: реплика\n..."}
 PATCH /api/projects/{id}                 {"speakers": {"СПИКЕР": {"voice_id": "<id>"}}}
-POST /api/projects/{id}/analyze          (обязательно; тело — [ПРОВЕРИТЬ] по docs/api.md)
+POST /api/projects/{id}/analyze          (обязательно; тело необязательное: chunk_strategy?, parse?, indexes?, auto_accent?)
 POST /api/projects/{id}/render           {"output_format": "wav", "qa": "smart"}  → job_id
 GET  /api/jobs/{job_id}                  (опрос: статус, прогресс, eta_sec, error_type)
 GET  /api/projects/{id}/timeline
@@ -565,18 +581,20 @@ GET  /api/projects/{id}/export/subtitles?format=srt
 ### 10.2 Карта файлов Mary_guinny, которые затронет план
 
 ```text
-backend/app/config.py            WP-S0 (токен)
+backend/app/assembly.py          WP-S7 (расширение, v1.1)
+backend/app/api/exports.py       WP-S7 (v1.1)
 backend/app/api/worker.py        WP-S5 (только после предложения)
 backend/app/models.py            читать; изменения — только через PROPOSALS
 backend/app/preflight.py         WP-S2
 worker/client.py                 переиспользовать
 worker/voice_client.py           WP-S3 (новый)
-worker/assemble_worker.py        WP-S7 (новый)
+worker/memory.py                 WP-S5 (admission для tts, v1.1)
+worker/assemble_worker.py        WP-S7 (только при D-S6 = воркер)
 config/voice_map.json            WP-S4 (новый)
 mary.sh                          WP-S2
-docs/PROPOSALS/                  WP-S5, WP-S7, WP-S4 (при необходимости)
+docs/PROPOSALS/                  WP-S4 (dialogue-lines), WP-S5, WP-S7
 docs/LICENSES_MODELS.md          WP-S0, WP-S11
 docs/UNIFICATION_FACTCHECK.md    WP-S0
-.env.example                     WP-S0, WP-S2
+.env.example                     WP-S2
 README.md                        WP-S1, WP-S12
 ```
