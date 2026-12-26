@@ -13,6 +13,8 @@ from datetime import datetime, timezone
 # значения сюда не попадают.
 os.environ["MARY_API_TOKEN"] = "test-api-token-0123456789"
 os.environ["MARY_WORKER_TOKEN"] = "test-worker-token-0123456789"
+# §4.41: тесты не должны писать в настоящие заметки.
+os.environ.pop("MARY_MOTION_NOTES_DIR", None)
 
 import pytest
 from fastapi.testclient import TestClient

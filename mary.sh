@@ -21,6 +21,8 @@ STOP_TIMEOUT="${MARY_STOP_TIMEOUT:-10}"
 MARY_HOME="${MARY_HOME:-$HOME/.mary-studio}"
 API_TOKEN_FILE="${MARY_API_TOKEN_FILE:-$MARY_HOME/api-token}"
 WORKER_TOKEN_FILE="${MARY_WORKER_TOKEN_FILE:-$MARY_HOME/worker-token}"
+# Одна строка: папка заметок Obsidian с каталогом движений (DECISIONS §4.41). Нет файла — не ведём.
+MOTION_NOTES_FILE="$MARY_HOME/motion-notes-dir"
 
 info() { printf '%s\n' "$*"; }
 warn() { printf 'Внимание: %s\n' "$*" >&2; }
@@ -70,6 +72,13 @@ load_tokens() {
     export MARY_API_TOKEN MARY_WORKER_TOKEN
     export MARY_API_TOKEN_FILE="$API_TOKEN_FILE"
     return 0
+}
+
+load_motion_notes_dir() {
+    if [ -z "${MARY_MOTION_NOTES_DIR:-}" ] && [ -s "$MOTION_NOTES_FILE" ]; then
+        MARY_MOTION_NOTES_DIR="$(head -n 1 "$MOTION_NOTES_FILE")"
+        export MARY_MOTION_NOTES_DIR
+    fi
 }
 
 # --- Описание сервисов -------------------------------------------------------
@@ -461,6 +470,7 @@ start_one() {
     case "$svc" in
         backend | frontend) load_tokens || return 1 ;;
     esac
+    [ "$svc" = "backend" ] && load_motion_notes_dir
     svc_load "$svc" || {
         err "неизвестный сервис: $svc"
         return 1

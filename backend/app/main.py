@@ -47,6 +47,7 @@ from app.auth import SecurityMiddleware, parse_csv
 from app.config import Settings
 from app.db import build_engine
 from app.lifecycle import reaper_loop
+from app.motion_notes import sync_quietly
 from app.version import build_info, started_at
 
 
@@ -105,9 +106,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                     grace_s=resolved.lease_recovery_grace_s,
                 )
             )
+        notes: asyncio.Task[None] | None = None
+        if resolved.motion_notes_dir is not None:
+            notes = asyncio.create_task(
+                asyncio.to_thread(sync_quietly, resolved.motion_notes_dir, resolved.motion_library_root)
+            )
         try:
             yield
         finally:
+            if notes is not None:
+                await notes
             if task is not None:
                 task.cancel()
                 with suppress(asyncio.CancelledError):

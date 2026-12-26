@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     blockout_edit_dir: Path = Path.home() / ".mary-studio" / "blockouts"
     # §4.39: файлы библиотеки движений (вне Git) и помощник Apple Vision для сверки поз.
     motion_library_root: Path = REPO_ROOT / "runtime" / "assets_ext"
+    # §4.41: папка заметок Obsidian с каталогом движений. Пусто — заметки не ведём.
+    motion_notes_dir: Path | None = None
     pose_helper: Path = Path.home() / ".mary-studio" / "bin" / "mary-pose"
     pose_timeout_s: float = 300.0
     # WP-05A: планировщик сцены. Vision — только советующий источник.

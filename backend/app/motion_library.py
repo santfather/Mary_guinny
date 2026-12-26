@@ -120,6 +120,11 @@ def detect(prompt: str) -> list[Subject]:
     return list(found.values())
 
 
+def species_info(species: str) -> tuple[Group, str]:
+    group, title, _ = _SPECIES[species]
+    return group, title
+
+
 @lru_cache(maxsize=1)
 def sources() -> tuple[dict[str, Any], ...]:
     return tuple(json.loads(CATALOG.read_text("utf-8"))["sources"])
