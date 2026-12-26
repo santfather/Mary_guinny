@@ -20,4 +20,5 @@ def _no_real_ltx25(monkeypatch):
     import video_backends
 
     monkeypatch.delenv("MARY_VIDEO_BACKEND", raising=False)
+    monkeypatch.delenv("MARY_A2V_BACKEND", raising=False)
     monkeypatch.setattr(video_backends, "ltx25_available", lambda: False)

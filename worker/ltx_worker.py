@@ -577,11 +577,21 @@ def _render(
             raise RenderError("lora_not_supported", "MARY_LTX_LORAS работает только для i2v через ComfyUI")
         if isinstance(audio, dict) and audio.get("content_url"):
             # §4.36: a2v через CLI, вне ComfyUI; дальше — общий путь probe/upload/complete.
+            try:
+                a2v_settings = a2v_render.select_settings(timeout_s=settings.render_timeout_s)
+            except ValueError as error:
+                raise RenderError("invalid_video_backend", str(error)) from error
             video_path, workflow = _render_a2v(
-                api, job, worker_name, settings, gate, audio, start_path, workdir,
+                api, job, worker_name, settings, gate, audio, start_path, workdir, a2v_settings,
                 prompt=prompt, binding=binding, seed=seed, render_profile=render_profile,
             )
-            workflow_version = a2v_render.WORKFLOW_VERSION
+            workflow_version = a2v_settings.workflow_version
+            if a2v_settings.backend == "ltx25":
+                # §4.39: провенанс — фактическая модель, а не модель шаблона ComfyUI.
+                model_hash = metric_model = a2v_settings.model
+                metric_quant = a2v_settings.quantization
+                parameters["low_ram"] = True
+            parameters["video_backend"] = f"{a2v_settings.backend}a2v"
             parameters["a2v_audio_start_s"] = audio.get("start_s")
         elif (
             backend := _control_backend(api, control, workdir) if control
@@ -736,6 +746,7 @@ def _render_a2v(
     audio: dict[str, Any],
     start_path: Path,
     workdir: Path,
+    a2v_settings: a2v_render.A2VSettings,
     *,
     prompt: str,
     binding: Any,
@@ -753,10 +764,6 @@ def _render_a2v(
         raise RenderError("audio_sha256_mismatch", f"expected {audio['sha256']}, actual {actual}")
     raw_start = audio.get("start_s")
     start_s = float(raw_start) if isinstance(raw_start, (int, float)) and not isinstance(raw_start, bool) else 0.0
-    a2v_settings = a2v_render.A2VSettings(
-        python=a2v_render.resolve_ltx_python(),
-        timeout_s=settings.render_timeout_s,
-    )
     video_path = workdir / "output.mp4"
     command = a2v_render.build_command(
         a2v_settings,

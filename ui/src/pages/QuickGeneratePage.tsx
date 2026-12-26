@@ -281,7 +281,7 @@ export function QuickGeneratePage({ projectId }: { projectId: string | null }) {
           <label className="field field--grow">
             <span>Workflow</span>
             <select value="ltx23_mlx_q4_i2v" disabled>
-              <option value="ltx23_mlx_q4_i2v">LTX-2.3 MLX q4 · image-to-video</option>
+              <option value="ltx23_mlx_q4_i2v">LTX-2.5 MLX · image-to-video (без её весов — 2.3)</option>
             </select>
           </label>
           <label className="field">

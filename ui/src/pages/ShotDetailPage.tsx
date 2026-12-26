@@ -12,6 +12,7 @@ import type {
   ShotDetail,
 } from "../api/types";
 import { BlockoutPanel } from "../components/BlockoutPanel";
+import { PoseCheck } from "../components/PoseCheck";
 import { CompositionEditor } from "../components/CompositionEditor";
 import { CompositionPreview } from "../components/CompositionPreview";
 import { ContinuationPanel } from "../components/ContinuationPanel";
@@ -808,6 +809,7 @@ function ShotDetailBody({ shot, onReload, initialTab }: { shot: ShotDetail; onRe
                         {meta.parameters.join(" · ")}
                       </span>
                     )}
+                    {reviewable && <PoseCheck shotId={shot.id} attemptId={attempt.id} />}
                   </div>
                   {reviewable && (
                     <div className="list__actions">

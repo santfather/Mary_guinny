@@ -20,6 +20,7 @@ from app.api.video_imports import router as video_imports_router
 from app.api.jobs import router as jobs_router
 from app.api.library import router as library_router
 from app.api.lipsync import router as lipsync_router
+from app.api.motions import router as motions_router
 from app.api.mouth_animation import router as mouth_animation_router
 from app.api.mouth_calibrations import router as mouth_calibrations_router
 from app.api.presets import router as presets_router
@@ -146,6 +147,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(continuation_router)
     app.include_router(ref_keyframes_router)
     app.include_router(blockouts_router)
+    app.include_router(motions_router)
     app.include_router(shot_audio_router)
     app.include_router(lipsync_router)
     app.include_router(mouth_calibrations_router)

@@ -34,7 +34,7 @@ router = APIRouter(prefix="/api", tags=["blockouts"])
 BLOCKOUT_JOB_KIND = "blockout"
 BLOCKOUT_FRAME_ROLE = "blockout_frame"
 RUNNING_JOB_STATUSES = ("leased", "running", "cancel_requested")
-_ERROR_STATUS = {"blockout_busy": 409, "blockout_timeout": 504}
+_ERROR_STATUS = {"blockout_busy": 409, "blockout_timeout": 504, "motion_unavailable": 409}
 
 
 class BlockoutOut(BaseModel):
@@ -171,12 +171,15 @@ def _render(
             result = blockout.render(
                 blender, workdir, width=width, height=height, frames=frames, fps=fps,
                 scene=scene, blend=blend, timeout_s=settings.blender_timeout_s,
+                motion_root=settings.motion_library_root,
             )
             blobs = {
                 "gray": store.put_file(result.gray, suffix=".mp4"),
                 "depth": store.put_file(result.depth, suffix=".mp4"),
                 "blend": store.put_file(result.blend, suffix=".blend"),
             }
+            if result.joints is not None:
+                blobs["joints"] = store.put_file(result.joints, suffix=".json")
             reference = _frame_reference(
                 session, store, project_id, shot, result.first_frame, width, height
             )
@@ -218,6 +221,7 @@ def _render(
     gray = artifact("gray", "video/mp4", linked=True)
     depth = artifact("depth", "video/mp4", linked=False)
     saved = artifact("blend", "application/x-blender", linked=False)
+    joints = artifact("joints", "application/json", linked=False) if "joints" in blobs else None
     attempt.parameters = {
         "scene": scene.model_dump(mode="json") if scene is not None else None,
         "edited_in_blender": blend is not None,
@@ -226,6 +230,7 @@ def _render(
         "gray_artifact_id": str(gray.id),
         "depth_artifact_id": str(depth.id),
         "blend_artifact_id": str(saved.id),
+        "joints_artifact_id": str(joints.id) if joints is not None else None,
         "frame_reference_id": str(reference.id),
         **result.info,
     }

@@ -2,7 +2,7 @@
 
 Blender рендерит серую сцену и карту глубины с одинаковой камерой. Серый клип
 смотрит человек, его первый кадр идёт референсом в FLUX, а глубина ведёт
-движение в LTX-2.3 через IC-LoRA Union Control.
+движение в LTX через IC-LoRA Union Control.
 
 Клиент присылает только JSON по схеме ниже; код и пути от него не принимаются.
 """
@@ -23,7 +23,10 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from app import motion_library
+
 SCENE_SCRIPT = Path(__file__).resolve().parents[2] / "pipeline" / "blender" / "blockout_scene.py"
+MOTION_ROOT = Path(__file__).resolve().parents[2] / "runtime" / "assets_ext"
 WORKFLOW_VERSION = "blender-blockout-v1"
 MAX_FRAMES = 241
 # Union Control проверен на 18 ГБ именно при этой площади кадра.
@@ -73,6 +76,14 @@ class Attach(_Strict):
     from_t: Moment = 0.0
 
 
+class LibraryMotion(_Strict):
+    """§4.39: готовое движение из каталога. Клиент называет только id, путь знает каталог."""
+
+    clip: str = Field(min_length=1, max_length=120)
+    # Темп для движений на месте; ходьба и бег идут по пройденному пути, чтобы стопы не скользили.
+    speed: float = Field(default=1.0, ge=0.25, le=3, allow_inf_nan=False)
+
+
 class BlockoutObject(_Strict):
     name: str = Field(min_length=1, max_length=40)
     kind: Literal["figure", "box", "cylinder", "sphere"]
@@ -86,7 +97,18 @@ class BlockoutObject(_Strict):
     gait: Literal["none", "walk", "shuffle"] = "none"
     size: tuple[Size, Size, Size] = (1.0, 1.0, 1.0)
     attach: Attach | None = None
+    motion: LibraryMotion | None = None
     keys: list[ObjectKey] = Field(min_length=1, max_length=32)
+
+    @model_validator(mode="after")
+    def _motion_alone(self) -> BlockoutObject:
+        if self.motion is None:
+            return self
+        if self.kind != "figure":
+            raise ValueError(f"{self.name}: движение из библиотеки есть только у человека")
+        if self.gait != "none" or any(key.limbs for key in self.keys):
+            raise ValueError(f"{self.name}: движение из библиотеки не сочетается с gait и limbs")
+        return self
 
 
 class CameraKey(_Strict):
@@ -146,6 +168,7 @@ class BlockoutResult:
     first_frame: Path
     blend: Path
     info: dict[str, Any]
+    joints: Path | None = None
 
 
 def find_blender(configured: Path) -> Path | None:
@@ -180,6 +203,23 @@ def _run(command: list[str], timeout_s: float, code: str) -> None:
         raise BlockoutError(code, (done.stderr or done.stdout)[-800:])
 
 
+def _scene_json(scene: BlockoutScene, frames: int, fps: int, motion_root: Path) -> tuple[str, list[dict[str, str]]]:
+    """Сцена для Blender с путями к движениям и список использованных наборов."""
+
+    data = scene.model_dump(mode="json")
+    used: dict[str, dict[str, str]] = {}
+    for item in data["objects"]:
+        if item["motion"] is None:
+            continue
+        try:
+            found = motion_library.resolve(item["motion"]["clip"], motion_root)
+        except motion_library.MotionError as error:
+            raise BlockoutError("motion_unavailable", f"{item['name']}: {error}") from error
+        item["motion"] = {**found, "speed": item["motion"]["speed"]}
+        used[found["source"]] = {"source": found["source"], "license": found["license"]}
+    return json.dumps({**data, "frames": frames, "fps": fps}), list(used.values())
+
+
 def render(
     blender: Path,
     workdir: Path,
@@ -191,6 +231,7 @@ def render(
     scene: BlockoutScene | None = None,
     blend: Path | None = None,
     timeout_s: float = 600.0,
+    motion_root: Path = MOTION_ROOT,
 ) -> BlockoutResult:
     """Рендерит JSON-сцену или поправленный человеком .blend в `workdir`."""
 
@@ -201,11 +242,11 @@ def render(
         str(blender), "--background", "--factory-startup", "--disable-autoexec",
         "--python-exit-code", "1", "--python", str(SCENE_SCRIPT), "--", "--out", str(out),
     ]
+    motions: list[dict[str, str]] = []
     if scene is not None:
         source = workdir / "scene.json"
-        source.write_text(
-            json.dumps({**scene.model_dump(mode="json"), "frames": frames, "fps": fps}), "utf-8"
-        )
+        text, motions = _scene_json(scene, frames, fps, motion_root)
+        source.write_text(text, "utf-8")
         command += ["--scene", str(source)]
         saved = out / "scene.blend"
     else:
@@ -231,12 +272,17 @@ def render(
             timeout_s,
             "blockout_encode_failed",
         )
+    info = json.loads((out / "info.json").read_text("utf-8"))
+    if motions:
+        info["motion_sources"] = motions
+    joints = out / "joints.json"
     return BlockoutResult(
         gray=videos["gray"],
         depth=videos["depth"],
         first_frame=out / "gray_0001.png",
         blend=saved,
-        info=json.loads((out / "info.json").read_text("utf-8")),
+        info=info,
+        joints=joints if joints.is_file() else None,
     )
 
 

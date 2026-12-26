@@ -1,4 +1,5 @@
 import type { Blockout, BlockoutList, BlockoutScene } from "../blockout";
+import type { MotionLibrary, MotionMatch, PoseCheckResult } from "../motion";
 import { sessionRefreshDelayMs, sessionRefreshDue } from "../sessionRefresh";
 import type {
   Attempt,
@@ -900,6 +901,15 @@ export const api = {
   rerenderBlockout: (shotId: string, attemptId: string) =>
     send<Blockout>(
       `/api/shots/${shotId}/blockouts/${attemptId}/rerender`, "POST", {}, LONG_REQUEST_TIMEOUT_MS,
+    ),
+
+  motionLibrary: () => request<MotionLibrary>("/api/motion-library"),
+
+  motionMatch: (shotId: string) => request<MotionMatch[]>(`/api/shots/${shotId}/motion-match`),
+
+  poseCheck: (shotId: string, attemptId: string) =>
+    send<PoseCheckResult>(
+      `/api/shots/${shotId}/attempts/${attemptId}/pose-check`, "POST", {}, LONG_REQUEST_TIMEOUT_MS,
     ),
 
   seriesRuns: (projectId: string) =>

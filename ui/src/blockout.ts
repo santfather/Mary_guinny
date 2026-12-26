@@ -5,6 +5,12 @@ export type BlockoutKind = "figure" | "box" | "cylinder" | "sphere";
 export type BlockoutPose = "stand" | "sit" | "reach" | "arms_up" | "zombie";
 export type Moment = "start" | "end";
 
+/** §4.39: готовое движение из библиотеки; `clip` — id из каталога. */
+export interface LibraryMotion {
+  clip: string;
+  speed: number;
+}
+
 export interface BlockoutScene {
   width: number;
   height: number;
@@ -21,6 +27,7 @@ export interface BlockoutScene {
     build?: "average" | "stocky" | "slim" | "female";
     gait?: "none" | "walk" | "shuffle";
     attach?: { to: string; joint: string; from_t: number } | null;
+    motion?: LibraryMotion | null;
     keys: { t: number; position: Vec3; turn: number; tilt?: number; limbs?: Record<string, number> | null }[];
   }[];
   camera: { keys: { t: number; position: Vec3; look_at: Vec3; lens: number }[] };
@@ -58,6 +65,8 @@ export interface DraftObject {
   shade: number;
   height: number;
   size: Vec3;
+  gait?: "none" | "walk" | "shuffle";
+  motion?: LibraryMotion | null;
   start: Placement;
   end: Placement;
 }
@@ -105,6 +114,11 @@ export function newObject(kind: BlockoutKind, index: number): DraftObject {
     size: [1, 0.6, 0.76],
     ...still([0, 0.8, 0]),
   };
+}
+
+/** Движение из библиотеки вместо встроенной походки; пустой id возвращает позу. */
+export function withMotion(object: DraftObject, clip: string): DraftObject {
+  return clip === "" ? { ...object, motion: null } : { ...object, gait: "none", motion: { clip, speed: 1 } };
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

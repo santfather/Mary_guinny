@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import bpy
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Matrix, Vector
 
 DEPTH_MATERIAL = "mary_depth"
@@ -124,12 +125,177 @@ def add_figure(name, parent, mat, height, build="average"):
         add_limb(f"{name}_shin_{side}", knee, mat, (0, 0, 0), (0, 0, -shin), 0.032 * h)
         add_limb(f"{name}_foot_{side}", knee, mat, (0, 0, -shin), (0, -0.09 * h, -shin), 0.026 * h)
         joints[f"foot_{side}"] = pivot(f"{name}_footpoint_{side}", knee, (0, -0.05 * h, -shin))
+        track(leg, f"hip_{side}")
+        track(knee, f"knee_{side}")
+        track(pivot(f"{name}_ankle_{side}", knee, (0, 0, -shin)), f"ankle_{side}")
         arm = joints[f"arm_{side}"] = pivot(f"{name}_shoulder_{side}", spine, (0.115 * h * sign, 0, torso_len * 0.9))
         add_limb(f"{name}_arm_{side}", arm, mat, (0, 0, 0), (0, 0, -upper), 0.029 * h)
         elbow = joints[f"elbow_{side}"] = pivot(f"{name}_elbow_{side}", arm, (0, 0, -upper))
         add_limb(f"{name}_forearm_{side}", elbow, mat, (0, 0, 0), (0, 0, -fore), 0.024 * h)
         joints[f"hand_{side}"] = pivot(f"{name}_hand_{side}", elbow, (0, 0, -fore - 0.03 * h))
+        track(arm, f"shoulder_{side}")
+        track(elbow, f"elbow_{side}")
+        track(pivot(f"{name}_wrist_{side}", elbow, (0, 0, -fore)), f"wrist_{side}")
     return joints
+
+
+def track(node, joint: str) -> None:
+    """Метка сустава: по ней кадр за кадром пишется `joints.json` — образец для сверки поз (§4.39)."""
+    node["mary_joint"] = joint
+
+
+# Кости рига библиотеки → суставы сверки и точки крепления предметов.
+RIGS = {
+    "quaternius_ual": {
+        "feet": ("DEF-toe.L", "DEF-toe.R"),
+        "track": {
+            "shoulder": "DEF-upper_arm", "elbow": "DEF-forearm", "wrist": "DEF-hand",
+            "hip": "DEF-thigh", "knee": "DEF-shin", "ankle": "DEF-foot",
+        },
+        "attach": {
+            "hand_l": "DEF-hand.L", "hand_r": "DEF-hand.R", "foot_l": "DEF-toe.L", "foot_r": "DEF-toe.R",
+            "head": "DEF-head", "pelvis": "DEF-hips",
+        },
+    },
+}
+
+
+def bone_point(name, armature, bone, tail=False):
+    """Пустышка в начале (или конце) кости; едет вместе с ней."""
+    node = pivot(name, armature, (0, 0, 0))
+    node.parent_type, node.parent_bone = "BONE", bone
+    # Начало координат у ребёнка кости — её конец, ось Y вдоль кости.
+    node.location = (0, 0 if tail else -armature.data.bones[bone].length, 0)
+    return node
+
+
+def add_library_figure(name, parent, mat, height, motion):
+    """Человек из библиотеки движений: свой меш и риг, лицом к −Y, рост подгоняется."""
+    objects, actions = set(bpy.data.objects), set(bpy.data.actions)
+    bpy.ops.import_scene.gltf(filepath=motion["file"])
+    added = [obj for obj in bpy.data.objects if obj not in objects]
+    clips = [act for act in bpy.data.actions if act not in actions]
+    armature = next(obj for obj in added if obj.type == "ARMATURE")
+    # Кроме меша, импортёр кладёт фигуры-подсказки для костей: их в кадре быть не должно.
+    meshes = [obj for obj in added if obj.type == "MESH" and obj.find_armature() == armature]
+    for obj in added:
+        if obj.type == "MESH" and obj not in meshes:
+            bpy.data.objects.remove(obj)
+    # Второй такой же импорт получает имена с хвостом .001.
+    clip = next((act for act in clips if act.name.split(".")[0] == motion["action"]), None)
+    if clip is None:
+        raise SystemExit(f"в файле библиотеки нет движения {motion['action']}")
+    data = armature.animation_data or armature.animation_data_create()
+    for nla in list(data.nla_tracks):
+        data.nla_tracks.remove(nla)
+    data.action = None
+    for bone in armature.pose.bones:
+        bone.matrix_basis = Matrix.Identity(4)
+    bpy.context.view_layer.update()
+    corners = [(obj.matrix_world @ Vector(corner)).z for obj in meshes for corner in obj.bound_box]
+    scaled = pivot(f"{name}_scale", parent, (0, 0, 0))
+    scaled.scale = (height / (max(corners) - min(corners)),) * 3
+    root = armature
+    while root.parent is not None:
+        root = root.parent
+    root.parent = scaled
+    for obj in meshes:
+        obj.name = f"{name}_{obj.name}"
+        obj.data.materials.clear()
+        obj.data.materials.append(mat)
+
+    rig = RIGS[motion["rig"]]
+    joints = {key: bone_point(f"{name}_{key}", armature, bone, tail=key.startswith("hand"))
+              for key, bone in rig["attach"].items()}
+    for joint, bone in rig["track"].items():
+        for side in "LR":
+            track(bone_point(f"{name}_{joint}_{side}", armature, f"{bone}.{side}"), f"{joint}_{side.lower()}")
+
+    nla = data.nla_tracks.new()
+    nla.name = "library"
+    first, last = clip.frame_range
+    strip = nla.strips.new(motion["action"], 1, clip)
+    if clip.slots:
+        strip.action_slot = clip.slots[0]
+    strip.extrapolation = "HOLD"
+    strip.use_animated_time = True
+    motion["_strip"], motion["_range"], motion["_armature"] = strip, (first, last), armature
+    return joints
+
+
+def stride_table(scene, motion: dict) -> list[float]:
+    """Путь, который стопы проходят за каждый кадр цикла: по нему шаги не скользят."""
+    strip, (first, last), armature = motion["_strip"], motion["_range"], motion["_armature"]
+    feet = RIGS[motion["rig"]]["feet"]
+    count = int(round(last - first))
+    points = []
+    for step in range(count + 1):
+        strip.strip_time = first + step
+        scene.frame_set(1)
+        points.append([(armature.matrix_world @ armature.pose.bones[bone].head).copy() for bone in feet])
+    path = [0.0]
+    for before, after in zip(points, points[1:]):
+        # Опорная — та, что ниже; фигура стоит в начале координат лицом к −Y, опора едет к +Y.
+        planted = min(range(len(feet)), key=lambda index: before[index].z + after[index].z)
+        path.append(path[-1] + max(after[planted].y - before[planted].y, 1e-5))
+    return path
+
+
+def clip_step(path: list[float], distance: float) -> float:
+    """Кадр цикла, на котором стопы прошли `distance` (дробный)."""
+    rest = distance % path[-1]
+    index = next(i for i in range(1, len(path)) if path[i] >= rest)
+    return index - 1 + (rest - path[index - 1]) / (path[index] - path[index - 1])
+
+
+def bake_library(scene, moving: list, frames: int) -> None:
+    """Время клипа по кадрам: ходьба — по пройденному пути, остальное — по часам."""
+    where = {}
+    for frame in range(1, frames + 1):
+        scene.frame_set(frame)
+        for item, empty, _ in moving:
+            where.setdefault(id(item), []).append(empty.matrix_world.translation.xy.copy())
+    for item, _, path in moving:
+        motion, points = item["motion"], where[id(item)]
+        strip, (first, last) = motion["_strip"], motion["_range"]
+        total = sum((b - a).length for a, b in zip(points, points[1:]))
+        by_distance = path is not None and total > 0.05
+        travelled = 0.0
+        for index in range(frames):
+            if index:
+                travelled += (points[index] - points[index - 1]).length
+            step = clip_step(path, travelled) if by_distance else index * motion["speed"]
+            if not by_distance:
+                step = step % (last - first) if motion["loop"] else min(step, last - first)
+            strip.strip_time = first + step
+            strip.keyframe_insert("strip_time", frame=index + 1)
+        for curve in strip.fcurves:
+            for key in curve.keyframe_points:
+                key.interpolation = "LINEAR"
+
+
+def export_joints(scene, out: Path) -> None:
+    """Экранные точки суставов по кадрам: x, y в долях кадра от левого верхнего угла."""
+    figures: dict[str, dict] = {}
+    nodes = [(obj, obj["mary_joint"]) for obj in scene.objects if "mary_joint" in obj]
+    if not nodes:
+        return
+    owners = {}
+    for obj, _ in nodes:
+        top = obj
+        while top.parent is not None:
+            top = top.parent
+        owners[obj.name] = top.name.split("_", 1)[-1]  # «00_герой» → «герой»
+    for frame in range(scene.frame_start, scene.frame_end + 1):
+        scene.frame_set(frame)
+        for obj, joint in nodes:
+            view = world_to_camera_view(scene, scene.camera, obj.matrix_world.translation)
+            seen = view.z > 0 and 0 <= view.x <= 1 and 0 <= view.y <= 1
+            tracks = figures.setdefault(owners[obj.name], {})
+            tracks.setdefault(joint, []).append([round(view.x, 4), round(1 - view.y, 4)] if seen else None)
+    data = {"width": scene.render.resolution_x, "height": scene.render.resolution_y,
+            "figures": [{"name": name, "joints": joints} for name, joints in figures.items()]}
+    (out / "joints.json").write_text(json.dumps(data), "utf-8")
 
 
 def ease(x: float) -> float:
@@ -215,6 +381,8 @@ def bake_attachments(scene, attached: list, rigs: dict, frames: int) -> None:
 def build(scene_data: dict) -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
+    # До импорта движений: glTF переводит секунды в кадры по FPS сцены.
+    scene.render.fps = scene_data["fps"]
     grey = material("mary_wall", (0.62, 0.62, 0.62))
     room = scene_data.get("room")
     root = bpy.data.objects.new("room", None)
@@ -229,14 +397,18 @@ def build(scene_data: dict) -> None:
     else:
         add_box("floor", root, grey, (200, 200, 0.1), (0, 0, -0.05))
 
-    rigs, figures, attached = {}, [], []
+    rigs, figures, attached, moving = {}, [], [], []
     for index, item in enumerate(scene_data["objects"]):
         name = f"{index:02d}_{item['name']}"
         shade = item["shade"]
         mat = material(f"mary_{name}", tuple(item.get("color") or (shade, shade, shade)))
         empty = bpy.data.objects.new(name, None)
         scene.collection.objects.link(empty)
-        if item["kind"] == "figure":
+        if item["kind"] == "figure" and item.get("motion"):
+            motion = item["motion"]
+            rigs[item["name"]] = add_library_figure(name, empty, mat, item["height"], motion)
+            moving.append((item, empty, stride_table(scene, motion) if motion["travel"] else None))
+        elif item["kind"] == "figure":
             rigs[item["name"]] = add_figure(name, empty, mat, item["height"], item.get("build", "average"))
             figures.append((item, empty, rigs[item["name"]]))
         else:
@@ -263,6 +435,7 @@ def build(scene_data: dict) -> None:
             attached.append((item, empty))
 
     bake_figures(scene, figures, scene_data["frames"])
+    bake_library(scene, moving, scene_data["frames"])
     bake_attachments(scene, attached, rigs, scene_data["frames"])
 
     camera_data = bpy.data.cameras.new("camera")
@@ -386,6 +559,7 @@ def main() -> None:
         if args.frames:
             scene.frame_start, scene.frame_end = 1, args.frames
         render.use_compositing = render.use_sequencer = False
+    export_joints(scene, args.out)
     near, far = depth_range(scene)
     scene.render.engine = "BLENDER_EEVEE"
     scene.eevee.taa_render_samples = 16

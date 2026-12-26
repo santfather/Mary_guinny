@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { api } from "../api/client";
 import type { ShotDetail } from "../api/types";
@@ -11,6 +11,7 @@ import {
   matchesShot,
   newObject,
   toScene,
+  withMotion,
   type BlockoutKind,
   type BlockoutList,
   type BlockoutPose,
@@ -20,6 +21,7 @@ import {
   type Vec3,
 } from "../blockout";
 import { errorMessage } from "../errorMessage";
+import { suggestedClip, type MotionLibrary, type MotionMatch } from "../motion";
 import { Button } from "../ui/Button";
 import { JobProgress } from "./JobProgress";
 
@@ -162,6 +164,31 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
   const [framePrompt, setFramePrompt] = useState("");
   const [frameJobId, setFrameJobId] = useState<string | null>(null);
 
+  // §4.39: движение подбирается по промту шота; у нового черновика — сразу первому герою.
+  const [library, setLibrary] = useState<MotionLibrary | null>(null);
+  const [matches, setMatches] = useState<MotionMatch[]>([]);
+  const fresh = useRef(!list.items.some((item) => item.scene !== null));
+  const promptId = shot.current_prompt?.id ?? null;
+  useEffect(() => {
+    let active = true;
+    Promise.all([api.motionLibrary(), api.motionMatch(shot.id)])
+      .then(([nextLibrary, nextMatches]) => {
+        if (!active) return;
+        setLibrary(nextLibrary);
+        setMatches(nextMatches);
+        const clip = suggestedClip(nextMatches);
+        if (clip === null || !fresh.current) return;
+        fresh.current = false;
+        setDraft((current) => ({
+          ...current,
+          objects: current.objects.map((item, index) =>
+            index === 0 && item.kind === "figure" && !item.motion ? withMotion(item, clip.id) : item),
+        }));
+      })
+      .catch((failure: unknown) => { if (active) setError(errorMessage(failure)); });
+    return () => { active = false; };
+  }, [shot.id, promptId]);
+
   const object = draft.objects[selected] ?? null;
   const camera = draft.camera[moment];
   const looks = shot.references
@@ -239,6 +266,16 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
         лица, свет и стиль берутся из стартового кадра.
       </p>
 
+      {matches.map((item) => (
+        <p key={item.species} className={item.status === "found" ? "muted" : "warn"}>
+          {item.message}
+          {item.status === "found" && `: ${item.clips.map((clip) => clip.title).join(", ")}`}
+          {item.status === "not_installed" && item.sources[0] !== undefined && (
+            <> (<a href={item.sources[0].url} target="_blank" rel="noreferrer">{item.sources[0].license}</a>)</>
+          )}
+        </p>
+      ))}
+
       <div className="blockout__bar">
         <div className="shot-stage-toggle" role="group" aria-label="Момент шота">
           <button type="button" className={moment === "start" ? "is-active" : ""} onClick={() => setMoment("start")}>Начало</button>
@@ -292,6 +329,19 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
                 <span>Поза</span>
                 <select value={object.pose} onChange={(event) => patchObject({ pose: event.target.value as BlockoutPose })}>
                   {POSES.map((pose) => <option key={pose.id} value={pose.id}>{pose.label}</option>)}
+                </select>
+              </label>
+              <label className="field">
+                <span>Готовое движение</span>
+                <select
+                  value={object.motion?.clip ?? ""}
+                  onChange={(event) => patchObject(withMotion(object, event.target.value))}
+                >
+                  <option value="">нет, только поза</option>
+                  {object.motion && !library?.clips.some((clip) => clip.id === object.motion?.clip) && (
+                    <option value={object.motion.clip}>{object.motion.clip}</option>
+                  )}
+                  {library?.clips.map((clip) => <option key={clip.id} value={clip.id}>{clip.title}</option>)}
                 </select>
               </label>
               <NumberField label="Рост, м" value={object.height} step={0.05} onChange={(height) => patchObject({ height })} />

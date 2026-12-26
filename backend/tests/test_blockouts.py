@@ -43,6 +43,8 @@ else:
 for name in ("gray", "depth"):
     for index in range(1, frames + 1):
         Image.new("RGB", (width, height), (shade,) * 3).save(out / f"{{name}}_{{index:04d}}.png")
+(out / "joints.json").write_text(json.dumps({{"width": width, "height": height, "figures": [
+    {{"name": "man", "joints": {{f"j{{i}}": [[0.1 * i, 0.2 * i]] * frames for i in range(1, 5)}}}}]}}))
 (out / "info.json").write_text(json.dumps({{"near_m": 1, "far_m": 5, "blender": "fake"}}))
 """
 
@@ -338,3 +340,55 @@ def test_real_blender_walk_moves_legs(tmp_path: Path) -> None:
     legs = diff.crop((0, 140, 256, 220)).getbbox()
     head = diff.crop((0, 30, 256, 95)).getbbox()  # руки тоже машут, их не берём
     assert legs is not None and head is None
+
+
+@needs_ffmpeg
+@pytest.mark.skipif(REAL_BLENDER is None, reason="Blender не установлен")
+def test_real_blender_library_walk_plants_feet(tmp_path: Path) -> None:
+    """§4.39: шаги из библиотеки идут по пройденному пути — опорная стопа стоит на месте."""
+    from app.blockout import MOTION_ROOT, render
+    from app.motion_library import installed, sources
+
+    ual = next(item for item in sources() if item["id"] == "quaternius_ual1")
+    if not installed(ual, MOTION_ROOT):
+        pytest.skip("набор Quaternius не скачан")
+    scene = BlockoutScene.model_validate({
+        **SCENE,
+        "objects": [
+            {"name": "hero", "kind": "figure", "motion": {"clip": "quaternius_ual1/Walk_Loop"}, "keys": [
+                {"t": 0, "position": [-0.8, 0, 0], "turn": 90}, {"t": 1, "position": [0.8, 0, 0], "turn": 90}]},
+            {"name": "cup", "kind": "cylinder", "size": [0.1, 0.1, 0.2],
+             "attach": {"to": "hero", "joint": "hand_r"}, "keys": [{"position": [0, 0, 1]}]},
+        ],
+        "camera": {"keys": [{"position": [0, -5, 0.9], "look_at": [0, 0, 0.9], "lens": 35}]},
+    })
+    result = render(REAL_BLENDER, tmp_path, width=256, height=256, frames=25, fps=24, scene=scene)
+    assert result.info["motion_sources"] == [{"source": "quaternius_ual1", "license": "CC0 1.0"}]
+    (figure,) = json.loads(result.joints.read_text("utf-8"))["figures"]
+    assert figure["name"] == "hero" and len(figure["joints"]) == 12
+    ankles = [[point[0] for point in figure["joints"][f"ankle_{side}"]] for side in "lr"]
+    hips = [point[0] for point in figure["joints"]["hip_l"]]
+    assert hips[-1] - hips[0] > 0.2
+    # В середине пути корпус едет, а опорная стопа почти стоит.
+    slips = [min(abs(foot[i + 1] - foot[i]) for foot in ankles) for i in range(8, 16)]
+    moves = [abs(hips[i + 1] - hips[i]) for i in range(8, 16)]
+    assert sum(slips) < 0.35 * sum(moves)
+
+
+def test_library_motion_validates() -> None:
+    hero = {"name": "hero", "kind": "figure", "motion": {"clip": "quaternius_ual1/Walk_Loop"},
+            "keys": [{"position": [0, 0, 0]}]}
+    assert BlockoutScene.model_validate({**SCENE, "objects": [hero]}).objects[0].motion.speed == 1.0
+    for patch in ({"gait": "walk"}, {"kind": "box"}, {"keys": [{"position": [0, 0, 0], "limbs": {"head": 5}}]}):
+        with pytest.raises(ValueError):
+            BlockoutScene.model_validate({**SCENE, "objects": [{**hero, **patch}]})
+
+
+def test_missing_motion_is_reported(api_client, conn: Connection, shot_id, fake_blender, tmp_path) -> None:
+    app = api_client.app
+    app.state.settings = app.state.settings.model_copy(update={"motion_library_root": tmp_path / "none"})
+    hero = {"name": "hero", "kind": "figure", "motion": {"clip": "quaternius_ual1/Walk_Loop"},
+            "keys": [{"position": [0, 0, 0]}]}
+    response = api_client.post(f"/api/shots/{shot_id}/blockouts", json={**SCENE, "objects": [hero]})
+    assert response.status_code == 409
+    assert response.json()["detail"]["error"] == "motion_unavailable"
