@@ -7,20 +7,16 @@
 
 - Вся рабочая линия — `307354a`: на 40 коммитов впереди локальной `main` (`5f53b44`), отставания нет.
   Поверх неё обновлена документация в ветке `claude/project-thread-5uoshe`. Линия не запушена.
-- На GitHub `origin/main` ушёл вперёд локальной `main` на 2 коммита: `91e109a` (витрина README и
-  уборка корня) и `12851cd` (слияние PR 4). Там же есть ветка `chore/repo-showcase`.
+- `origin/main` (`12851cd`, витрина README и слияние PR 4) влит в `claude/project-thread-5uoshe`
+  2026-12-26. Сама ветка в `main` ещё не влита и не запушена.
 - Своя работа, которой нет в рабочей линии, осталась в двух ветках: `wp-staged-run-edit-01` и
   `wp-default-480p`.
 
 ## Слияние с GitHub
 
-Пробное слияние `307354a` с `origin/main` (`git merge-tree`, без изменений в репозитории) даёт
-конфликты в пяти файлах: `README.md`, `docs/LEGACY_CLI.md`, `docs/RUNNING.md`,
-`docs/REPORTS/WP_LTX_FAST_01_BENCHMARKS.csv`, `pipeline/comfyui/generator.py`.
-
-Обновлённая документация уже взяла за основу опубликованную структуру (`README.ru.md`,
-`docs/SCENARIO.md`, `docs/archive/AI_Tools_Analysis.md`), поэтому для README и RUNNING при слиянии
-нужна версия из рабочей линии.
+Сделано 2026-12-26 локально. Документы взяты из рабочей линии, таблица
+`WP_LTX_FAST_01_BENCHMARKS.csv` и поиск ComfyUI в `pipeline/comfyui/generator.py` — с GitHub.
+Осталось запушить ветку и влить её в `main`.
 
 ## Worktree
 

@@ -118,10 +118,8 @@ class ComfyUISetupChecker:
     def _resolve_comfyui_root(self) -> Path | None:
         if self.settings.comfyui_root and self.settings.comfyui_root.exists():
             return self.settings.comfyui_root
-        # Фолбэк для локальной раскладки «Projects/»: абсолютный путь с именем
-        # пользователя в репозитории не хранится (H2), COMFYUI_ROOT в .env —
-        # основной способ задать путь (docs/AUDITS/OPEN_RISKS.md:117).
-        candidate = Path("~/Projects/RETRO_LINUX_TERMINAL_GAME/ComfyUI").expanduser()
+        # Фолбэк: локальная копия ComfyUI внутри репозитория (runtime/ComfyUI, вне Git).
+        candidate = Path(__file__).resolve().parents[2] / "runtime" / "ComfyUI"
         return candidate if candidate.exists() else None
 
 
