@@ -375,6 +375,61 @@ def test_real_blender_library_walk_plants_feet(tmp_path: Path) -> None:
     assert sum(slips) < 0.35 * sum(moves)
 
 
+@needs_ffmpeg
+@pytest.mark.skipif(REAL_BLENDER is None, reason="Blender не установлен")
+def test_real_blender_animals_walk_and_fly(tmp_path: Path) -> None:
+    """§4.40: кошка идёт без скольжения лап, голубь летит; суставы для сверки есть только у кошки."""
+    from app.blockout import MOTION_ROOT, render
+    from app.motion_library import MotionError, resolve
+
+    cat, pigeon = "quaternius_animals2/cat/Walking", "pigeon_mujtaba/pigeon/flap-wings-animation"
+    try:
+        resolve(cat, MOTION_ROOT), resolve(pigeon, MOTION_ROOT)
+    except MotionError:
+        pytest.skip("наборы зверей не скачаны")
+    scene = BlockoutScene.model_validate({
+        **SCENE,
+        "objects": [
+            {"name": "cat", "kind": "figure", "height": 0.25, "motion": {"clip": cat}, "keys": [
+                {"t": 0, "position": [-0.3, 0, 0], "turn": 90}, {"t": 1, "position": [0.3, 0, 0], "turn": 90}]},
+            {"name": "pigeon", "kind": "figure", "height": 0.33, "motion": {"clip": pigeon},
+             "keys": [{"position": [0, 0.3, 0.6], "turn": 90}]},
+        ],
+        "camera": {"keys": [{"position": [0, -2, 0.4], "look_at": [0, 0, 0.3], "lens": 35}]},
+    })
+    result = render(REAL_BLENDER, tmp_path, width=256, height=256, frames=25, fps=24, scene=scene)
+    (figure,) = json.loads(result.joints.read_text("utf-8"))["figures"]
+    assert (figure["name"], figure["kind"], len(figure["joints"])) == ("cat", "animal", 12)
+    paws = [track for joint, track in figure["joints"].items() if "paw" in joint]
+    body = [point[0] for point in figure["joints"]["front_elbow_l"]]
+    slips = [min(abs(paw[i + 1][0] - paw[i][0]) for paw in paws) for i in range(24)]
+    assert body[-1] - body[0] > 0.2
+    assert sum(slips) < 0.35 * (body[-1] - body[0])
+    # Кошка идёт мордой вперёд: передние лапы правее задних.
+    front, back = (figure["joints"][f"{end}_elbow_l"][12][0] for end in ("front", "back"))
+    assert front > back
+
+
+def test_hand_props_do_not_fit_animals(tmp_path: Path) -> None:
+    from app.blockout import BlockoutError, _scene_json
+    from app.motion_library import sources
+
+    pack = next(item for item in sources() if item["id"] == "quaternius_animals2")
+    model = tmp_path / pack["folder"] / pack["models"]["cat"]["file"]
+    model.parent.mkdir(parents=True)
+    model.write_bytes(b"blend")
+    cat = {"name": "cat", "kind": "figure", "motion": {"clip": "quaternius_animals2/cat/Idle"},
+           "keys": [{"position": [0, 0, 0]}]}
+
+    def scene(joint: str) -> BlockoutScene:
+        hat = {"name": "hat", "kind": "box", "attach": {"to": "cat", "joint": joint}, "keys": [{"position": [0, 0, 0]}]}
+        return BlockoutScene.model_validate({**SCENE, "objects": [cat, hat]})
+
+    assert "Cat.blend" in _scene_json(scene("head"), 9, 24, tmp_path)[0]
+    with pytest.raises(BlockoutError, match="только на head или body"):
+        _scene_json(scene("hand_r"), 9, 24, tmp_path)
+
+
 def test_library_motion_validates() -> None:
     hero = {"name": "hero", "kind": "figure", "motion": {"clip": "quaternius_ual1/Walk_Loop"},
             "keys": [{"position": [0, 0, 0]}]}

@@ -82,6 +82,32 @@ def _errors(
     ]
 
 
+def _kind(figure: dict[str, Any]) -> str:
+    return figure.get("kind", "human")  # черновики до §4.40 писали только людей
+
+
+def kinds(blockout: dict[str, Any]) -> list[str]:
+    """Каких детекторов просит черновик: люди и звери ищутся в видео по отдельности."""
+
+    return sorted({_kind(figure) for figure in blockout["figures"]}) or ["human"]
+
+
+def compare_all(blockout: dict[str, Any], detected: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    figures = [
+        figure
+        for kind, found in detected.items()
+        for figure in compare(
+            {**blockout, "figures": [item for item in blockout["figures"] if _kind(item) == kind]}, found
+        )["figures"]
+    ]
+    return {"status": _worst(figures), "figures": figures}
+
+
+def _worst(figures: list[dict[str, Any]]) -> str:
+    order = ("not_seen", "differs", "close")
+    return min((figure["status"] for figure in figures), key=order.index, default="no_reference")
+
+
 def compare(blockout: dict[str, Any], detected: dict[str, Any]) -> dict[str, Any]:
     """Сравнивает каждую фигуру черновика с ближайшей к ней позой в видео, кадр за кадром."""
 
@@ -115,9 +141,7 @@ def compare(blockout: dict[str, Any], detected: dict[str, Any]) -> dict[str, Any
             used_poses.add(index)
             rows[name].append((frame, errors))
     figures = [_figure_result(name, rows[name], expected_frames[name]) for name in names if expected_frames[name]]
-    order = ("not_seen", "differs", "close")
-    status = min((figure["status"] for figure in figures), key=order.index, default="no_reference")
-    return {"status": status, "figures": figures}
+    return {"status": _worst(figures), "figures": figures}
 
 
 def _figure_result(name: str, rows: list[tuple[int, list[float]]], expected: int) -> dict[str, Any]:

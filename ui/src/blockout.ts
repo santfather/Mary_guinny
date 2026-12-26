@@ -1,5 +1,7 @@
 /** DECISIONS §4.37: черновик шота в Blender — модель редактора и перевод в сцену API. */
 
+import type { MotionClip } from "./motion";
+
 export type Vec3 = [number, number, number];
 export type BlockoutKind = "figure" | "box" | "cylinder" | "sphere";
 export type BlockoutPose = "stand" | "sit" | "reach" | "arms_up" | "zombie";
@@ -116,9 +118,27 @@ export function newObject(kind: BlockoutKind, index: number): DraftObject {
   };
 }
 
-/** Движение из библиотеки вместо встроенной походки; пустой id возвращает позу. */
-export function withMotion(object: DraftObject, clip: string): DraftObject {
-  return clip === "" ? { ...object, motion: null } : { ...object, gait: "none", motion: { clip, speed: 1 } };
+const FLY_HEIGHT = 1.5;
+/** id без имени движения: чья это фигура. */
+const model = (clip: string | undefined): string => clip?.slice(0, clip.lastIndexOf("/")) ?? "";
+
+/** Движение из библиотеки вместо встроенной походки; null возвращает позу. Новый зверь получает свой размер, птица — высоту. */
+export function withMotion(object: DraftObject, clip: MotionClip | null): DraftObject {
+  const next: DraftObject = clip === null
+    ? { ...object, motion: null }
+    : { ...object, gait: "none", motion: { clip: clip.id, speed: 1 } };
+  if (model(object.motion?.clip) === model(clip?.id)) return next;
+  const lift = (place: Placement): Placement => {
+    const [x, y, z] = place.position;
+    const height = clip?.group === "bird" ? (z === 0 ? FLY_HEIGHT : z) : (z === FLY_HEIGHT ? 0 : z);
+    return { ...place, position: [x, y, height] };
+  };
+  return {
+    ...next,
+    height: clip?.size ?? (object.height < 1 ? 1.75 : object.height),
+    start: lift(object.start),
+    end: lift(object.end),
+  };
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);

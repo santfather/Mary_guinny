@@ -90,7 +90,8 @@ class BlockoutObject(_Strict):
     shade: float = Field(default=0.6, ge=0.05, le=1)
     # Цвет для наглядности серого прохода (глубину не меняет).
     color: tuple[Moment, Moment, Moment] | None = None
-    height: float = Field(default=1.75, ge=0.3, le=5)
+    # У человека — рост, у зверя — высота в холке, у птицы — длина тела.
+    height: float = Field(default=1.75, ge=0.05, le=5)
     pose: Literal["stand", "sit", "reach", "arms_up", "zombie"] = "stand"
     build: Literal["average", "stocky", "slim", "female"] = "average"
     # walk/shuffle: ноги шагают сами, пока фигура перемещается между ключами.
@@ -105,7 +106,7 @@ class BlockoutObject(_Strict):
         if self.motion is None:
             return self
         if self.kind != "figure":
-            raise ValueError(f"{self.name}: движение из библиотеки есть только у человека")
+            raise ValueError(f"{self.name}: движение из библиотеки бывает только у фигуры")
         if self.gait != "none" or any(key.limbs for key in self.keys):
             raise ValueError(f"{self.name}: движение из библиотеки не сочетается с gait и limbs")
         return self
@@ -217,6 +218,11 @@ def _scene_json(scene: BlockoutScene, frames: int, fps: int, motion_root: Path) 
             raise BlockoutError("motion_unavailable", f"{item['name']}: {error}") from error
         item["motion"] = {**found, "speed": item["motion"]["speed"]}
         used[found["source"]] = {"source": found["source"], "license": found["license"]}
+    animals = {item["name"] for item in data["objects"] if item["motion"] and item["motion"]["group"] != "human"}
+    for item in data["objects"]:
+        link = item["attach"]
+        if link and link["to"] in animals and link["joint"] not in ("head", "body"):
+            raise BlockoutError("motion_unavailable", f"{item['name']}: к зверю крепим только на head или body")
     return json.dumps({**data, "frames": frames, "fps": fps}), list(used.values())
 
 

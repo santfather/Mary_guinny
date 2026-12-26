@@ -38,6 +38,9 @@ class MotionClipOut(BaseModel):
     title: str
     action: str
     source: str
+    species: str
+    group: motion_library.Group
+    size: float | None
 
 
 class MotionLibraryOut(BaseModel):
@@ -137,11 +140,13 @@ def check_pose(
 
     joints = _blockout_joints(session, store, shot, attempt)
     species = {item.species for item in motion_library.detect(_prompt(session, shot))}
-    # Черновик умеет только людей, поэтому с ним сверяем людей, без него — кто назван в промте.
-    if joints is not None or not species or "human" in species:
-        kind = "human"
-    elif species & {"cat", "dog"}:
-        kind = "animal"
+    # С черновиком сверяем тех, кто в нём есть, без него — смотрим, виден ли герой промта.
+    if joints is not None:
+        kinds = pose_check.kinds(joints)
+    elif not species or "human" in species:
+        kinds = ["human"]
+    elif species & {"cat", "dog", "wolf"}:
+        kinds = ["animal"]
     else:
         return PoseCheckOut(
             status="unsupported",
@@ -150,15 +155,16 @@ def check_pose(
     _require_idle_gpu(session)
     try:
         helper = pose_check.ensure_helper(settings.pose_helper)
-        detected = pose_check.detect(
-            helper, store.resolve(video.storage_key), kind, timeout_s=settings.pose_timeout_s
-        )
+        detected = {
+            kind: pose_check.detect(helper, store.resolve(video.storage_key), kind, timeout_s=settings.pose_timeout_s)
+            for kind in kinds
+        }
     except pose_check.PoseError as error:
         raise HTTPException(
             status_code=500, detail={"error": "pose_check_failed", "message": str(error)}
         ) from error
-    share = pose_check.coverage(detected)
-    result = pose_check.compare(joints, detected) if joints is not None else {"status": "no_reference", "figures": []}
+    share = min(pose_check.coverage(found) for found in detected.values())
+    result = pose_check.compare_all(joints, detected) if joints is not None else {"status": "no_reference", "figures": []}
     if result["status"] == "no_reference":
         return PoseCheckOut(
             status="no_reference",

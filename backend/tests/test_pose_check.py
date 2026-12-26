@@ -54,6 +54,18 @@ def test_low_confidence_and_offscreen_are_ignored() -> None:
     assert pose_check.compare(hidden, _detected([0.0]))["status"] == "no_reference"
 
 
+def test_animals_are_checked_by_their_own_detector() -> None:
+    draft = _blockout(8, -0.2, 0.2)
+    assert pose_check.kinds(draft) == ["human"]  # черновики до §4.40 вид не писали
+    draft["figures"][1]["kind"] = "animal"
+    assert pose_check.kinds(draft) == ["animal", "human"]
+    result = pose_check.compare_all(draft, {"human": _detected([-0.2]), "animal": _detected([0.2])})
+    assert (result["status"], len(result["figures"])) == ("close", 2)
+    # Человек на месте кошки кошкой не считается.
+    result = pose_check.compare_all(draft, {"human": _detected([-0.2, 0.2]), "animal": _detected([])})
+    assert result["status"] == "not_seen"
+
+
 @pytest.fixture
 def fake_helper(api_client, tmp_path: Path) -> Path:
     """Подставной помощник: отдаёт одну позу и запоминает, кого просили искать."""

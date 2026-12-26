@@ -139,9 +139,13 @@ def add_figure(name, parent, mat, height, build="average"):
     return joints
 
 
-def track(node, joint: str) -> None:
+def scene_fps() -> float:
+    return bpy.context.scene.render.fps
+
+
+def track(node, joint: str, kind: str = "human") -> None:
     """Метка сустава: по ней кадр за кадром пишется `joints.json` — образец для сверки поз (§4.39)."""
-    node["mary_joint"] = joint
+    node["mary_joint"], node["mary_kind"] = joint, kind
 
 
 # Кости рига библиотеки → суставы сверки и точки крепления предметов.
@@ -157,24 +161,42 @@ RIGS = {
             "head": "DEF-head", "pelvis": "DEF-hips",
         },
     },
+    # Морда к +X, у костей нет имён сторон: левая сторона — +Y.
+    "quaternius_quadruped": {
+        "turn": -90, "centre": "Bone.001", "withers": "Bone.002",
+        "feet": ("Bone.016", "Bone.019", "Bone.010", "Bone.013"),
+        # Доля длины кости: Apple Vision ставит локоть и колено зверя не в начало кости, а ниже.
+        "track_exact": {
+            "front_elbow_l": ("Bone.017", 0.26), "front_knee_l": ("Bone.018", 0.21), "front_paw_l": ("Bone.019", 0),
+            "front_elbow_r": ("Bone.014", 0.26), "front_knee_r": ("Bone.015", 0.21), "front_paw_r": ("Bone.016", 0),
+            "back_elbow_l": ("Bone.008", 0.7), "back_knee_l": ("Bone.009", 0.53), "back_paw_l": ("Bone.010", 0),
+            "back_elbow_r": ("Bone.011", 0.7), "back_knee_r": ("Bone.012", 0.53), "back_paw_r": ("Bone.013", 0),
+        },
+        "attach": {"head": "Bone.003", "pelvis": "Bone"},
+    },
+    # Птицы: клюв к +Y, летят, поэтому точка опоры — туловище, а не пол.
+    "quaternius_eagle": {"turn": 180, "centre": "Bone", "attach": {"head": "Bone.003", "pelvis": "Bone"}},
+    "mujtaba_pigeon": {
+        "turn": 180, "centre": "thorax-bone", "attach": {"head": "face-bone", "pelvis": "thorax-bone"},
+    },
 }
+BLEND_FPS = 24  # в .blend наборов время в кадрах 24 fps; glTF импортёр пересчитывает сам
+SKIN = 1.2  # спина зверя выше кости холки
 
 
-def bone_point(name, armature, bone, tail=False):
-    """Пустышка в начале (или конце) кости; едет вместе с ней."""
+def bone_point(name, armature, bone, along=0.0):
+    """Пустышка на кости (0 — начало, 1 — конец); едет вместе с ней."""
     node = pivot(name, armature, (0, 0, 0))
     node.parent_type, node.parent_bone = "BONE", bone
     # Начало координат у ребёнка кости — её конец, ось Y вдоль кости.
-    node.location = (0, 0 if tail else -armature.data.bones[bone].length, 0)
+    node.location = (0, (along - 1) * armature.data.bones[bone].length, 0)
     return node
 
 
-def add_library_figure(name, parent, mat, height, motion):
-    """Человек из библиотеки движений: свой меш и риг, лицом к −Y, рост подгоняется."""
+def load_gltf(motion):
     objects, actions = set(bpy.data.objects), set(bpy.data.actions)
     bpy.ops.import_scene.gltf(filepath=motion["file"])
     added = [obj for obj in bpy.data.objects if obj not in objects]
-    clips = [act for act in bpy.data.actions if act not in actions]
     armature = next(obj for obj in added if obj.type == "ARMATURE")
     # Кроме меша, импортёр кладёт фигуры-подсказки для костей: их в кадре быть не должно.
     meshes = [obj for obj in added if obj.type == "MESH" and obj.find_armature() == armature]
@@ -182,7 +204,63 @@ def add_library_figure(name, parent, mat, height, motion):
         if obj.type == "MESH" and obj not in meshes:
             bpy.data.objects.remove(obj)
     # Второй такой же импорт получает имена с хвостом .001.
-    clip = next((act for act in clips if act.name.split(".")[0] == motion["action"]), None)
+    clips = (act for act in bpy.data.actions if act not in actions)
+    return armature, meshes, next((act for act in clips if act.name.split(".")[0] == motion["action"]), None)
+
+
+def load_blend(motion):
+    """Из чужого .blend берём только скелет, меш и движение, названные в каталоге."""
+    with bpy.data.libraries.load(motion["file"], link=False) as (source, target):
+        target.objects = list(motion["objects"])
+        target.actions = [name for name in source.actions if name == motion["action"]]
+    armature, *meshes = target.objects
+    for obj in (armature, *meshes):
+        bpy.context.scene.collection.objects.link(obj)
+        obj.hide_render = obj.hide_viewport = False
+    return armature, meshes, next(iter(target.actions), None)
+
+
+def surface(meshes):
+    """Точки мешей на текущем кадре, со скелетом и модификаторами."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    points = []
+    for obj in meshes:
+        ready = obj.evaluated_get(graph)
+        points += [ready.matrix_world @ vertex.co for vertex in ready.to_mesh().vertices]
+        ready.to_mesh_clear()
+    return points
+
+
+def fit_animal(scaled, armature, meshes, rig, size) -> None:
+    """Зверь мордой к −Y, серединой над точкой фигуры; размер — холка, у птиц длина тела."""
+    bones = armature.data.bones
+    if "withers" in rig:
+        native = (armature.matrix_world @ bones[rig["withers"]].head_local).z * SKIN
+    else:
+        along = [point.y for point in surface(meshes)]
+        native = max(along) - min(along)
+    centre = armature.matrix_world @ bones[rig["centre"]].head_local
+    armature.location -= Vector((centre.x, centre.y, 0 if "withers" in rig else centre.z))
+    scaled.scale = (size / native,) * 3
+    scaled.rotation_euler = (0, 0, math.radians(rig["turn"]))
+
+
+def stand_on_floor(scene, scaled, meshes, motion) -> None:
+    """Лапы на полу: у наборов они чуть утоплены, берём среднюю нижнюю точку за цикл."""
+    strip, (first, last) = motion["_strip"], motion["_range"]
+    lows = []
+    for step in range(8):
+        strip.strip_time = first + (last - first) * step / 8
+        scene.frame_set(1)
+        lows.append(min(point.z for point in surface(meshes)))
+    scaled.location.z -= sum(lows) / len(lows)
+
+
+def add_library_figure(name, parent, mat, height, motion):
+    """Герой из библиотеки движений: свой меш и риг, лицом к −Y, размер подгоняется."""
+    rig = RIGS[motion["rig"]]
+    animal = "turn" in rig
+    armature, meshes, clip = (load_blend if animal else load_gltf)(motion)
     if clip is None:
         raise SystemExit(f"в файле библиотеки нет движения {motion['action']}")
     data = armature.animation_data or armature.animation_data_create()
@@ -192,9 +270,12 @@ def add_library_figure(name, parent, mat, height, motion):
     for bone in armature.pose.bones:
         bone.matrix_basis = Matrix.Identity(4)
     bpy.context.view_layer.update()
-    corners = [(obj.matrix_world @ Vector(corner)).z for obj in meshes for corner in obj.bound_box]
     scaled = pivot(f"{name}_scale", parent, (0, 0, 0))
-    scaled.scale = (height / (max(corners) - min(corners)),) * 3
+    if animal:
+        fit_animal(scaled, armature, meshes, rig, height)
+    else:
+        corners = [(obj.matrix_world @ Vector(corner)).z for obj in meshes for corner in obj.bound_box]
+        scaled.scale = (height / (max(corners) - min(corners)),) * 3
     root = armature
     while root.parent is not None:
         root = root.parent
@@ -204,12 +285,11 @@ def add_library_figure(name, parent, mat, height, motion):
         obj.data.materials.clear()
         obj.data.materials.append(mat)
 
-    rig = RIGS[motion["rig"]]
-    joints = {key: bone_point(f"{name}_{key}", armature, bone, tail=key.startswith("hand"))
+    joints = {key: bone_point(f"{name}_{key}", armature, bone, along=float(key.startswith("hand")))
               for key, bone in rig["attach"].items()}
-    for joint, bone in rig["track"].items():
-        for side in "LR":
-            track(bone_point(f"{name}_{joint}_{side}", armature, f"{bone}.{side}"), f"{joint}_{side.lower()}")
+    tracked = {f"{joint}_{side.lower()}": (f"{bone}.{side}", 0) for joint, bone in rig.get("track", {}).items() for side in "LR"}
+    for joint, (bone, along) in (tracked | rig.get("track_exact", {})).items():
+        track(bone_point(f"{name}_{joint}", armature, bone, along), joint, motion["group"])
 
     nla = data.nla_tracks.new()
     nla.name = "library"
@@ -220,6 +300,9 @@ def add_library_figure(name, parent, mat, height, motion):
     strip.extrapolation = "HOLD"
     strip.use_animated_time = True
     motion["_strip"], motion["_range"], motion["_armature"] = strip, (first, last), armature
+    motion["_rate"] = BLEND_FPS / scene_fps() if animal else 1.0
+    if "withers" in rig:
+        stand_on_floor(bpy.context.scene, scaled, meshes, motion)
     return joints
 
 
@@ -264,7 +347,7 @@ def bake_library(scene, moving: list, frames: int) -> None:
         for index in range(frames):
             if index:
                 travelled += (points[index] - points[index - 1]).length
-            step = clip_step(path, travelled) if by_distance else index * motion["speed"]
+            step = clip_step(path, travelled) if by_distance else index * motion["speed"] * motion["_rate"]
             if not by_distance:
                 step = step % (last - first) if motion["loop"] else min(step, last - first)
             strip.strip_time = first + step
@@ -280,12 +363,13 @@ def export_joints(scene, out: Path) -> None:
     nodes = [(obj, obj["mary_joint"]) for obj in scene.objects if "mary_joint" in obj]
     if not nodes:
         return
-    owners = {}
+    owners, kinds = {}, {}
     for obj, _ in nodes:
         top = obj
         while top.parent is not None:
             top = top.parent
         owners[obj.name] = top.name.split("_", 1)[-1]  # «00_герой» → «герой»
+        kinds[owners[obj.name]] = obj.get("mary_kind", "human")
     for frame in range(scene.frame_start, scene.frame_end + 1):
         scene.frame_set(frame)
         for obj, joint in nodes:
@@ -294,7 +378,7 @@ def export_joints(scene, out: Path) -> None:
             tracks = figures.setdefault(owners[obj.name], {})
             tracks.setdefault(joint, []).append([round(view.x, 4), round(1 - view.y, 4)] if seen else None)
     data = {"width": scene.render.resolution_x, "height": scene.render.resolution_y,
-            "figures": [{"name": name, "joints": joints} for name, joints in figures.items()]}
+            "figures": [{"name": name, "kind": kinds[name], "joints": joints} for name, joints in figures.items()]}
     (out / "joints.json").write_text(json.dumps(data), "utf-8")
 
 

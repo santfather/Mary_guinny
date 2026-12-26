@@ -5,6 +5,10 @@ export interface MotionClip {
   title: string;
   action: string;
   source: string;
+  species: string;
+  group: "human" | "animal" | "bird";
+  /** Обычный размер зверя, м: холка, у птиц длина тела. У людей null. */
+  size: number | null;
 }
 
 export interface MotionSource {
@@ -49,10 +53,13 @@ export interface PoseCheckResult {
   }[];
 }
 
-/** Движение, которое промт шота просит для человека; для зверей в черновике фигуры нет. */
-export function suggestedClip(matches: MotionMatch[]): MotionClip | null {
-  return matches.find((item) => item.group === "human")?.clips[0] ?? null;
+/** Готовые движения героев промта, по одному на героя, в порядке упоминания. */
+export function suggestedClips(matches: MotionMatch[]): MotionClip[] {
+  return matches.flatMap((item) => item.clips.slice(0, 1));
 }
+
+export const sizeLabel = (clip: MotionClip | undefined): string =>
+  ({ human: "Рост, м", animal: "Высота в холке, м", bird: "Длина тела, м" })[clip?.group ?? "human"];
 
 const percent = (share: number): string => `${Math.round(share * 100)}%`;
 

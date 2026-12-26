@@ -32,6 +32,13 @@ let humanNames: [VNHumanBodyPoseObservation.JointName: String] = [
     .leftAnkle: "ankle_l", .rightAnkle: "ankle_r",
 ]
 
+// «animal_joint_left_front_paw» → «front_paw_l»: так же суставы зовёт черновик. Морда и хвост не нужны.
+func animalName(_ raw: String) -> String? {
+    let parts = raw.split(separator: "_").map(String.init)
+    guard parts.count == 5, ["left", "right"].contains(parts[2]), ["front", "back"].contains(parts[3]) else { return nil }
+    return "\(parts[3])_\(parts[4])_\(parts[2].prefix(1))"
+}
+
 func rounded(_ point: VNRecognizedPoint) -> [Double] {
     [Double(point.location.x), 1 - Double(point.location.y), Double(point.confidence)]
         .map { ($0 * 10000).rounded() / 10000 }
@@ -56,7 +63,7 @@ func poses(_ buffer: CVPixelBuffer) throws -> [[String: [Double]]] {
         for observation in request.results ?? [] {
             var joints: [String: [Double]] = [:]
             for (joint, point) in try observation.recognizedPoints(.all) where point.confidence > 0 {
-                joints[joint.rawValue.rawValue] = rounded(point)
+                if let name = animalName(joint.rawValue.rawValue) { joints[name] = rounded(point) }
             }
             if !joints.isEmpty { result.append(joints) }
         }

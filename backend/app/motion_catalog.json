@@ -71,8 +71,22 @@
       "attribution": null,
       "species": ["cat", "dog", "wolf", "eagle"],
       "folder": "quaternius_animals2",
-      "note": "Низкополигональные, анимация ручная; какие движения внутри, не проверено.",
-      "clips": []
+      "note": "Низкополигональные, анимация ручная. У орла только полёт: его Idle — висящие крылья, сидеть он не умеет.",
+      "models": {
+        "cat": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Cat.blend", "objects": ["CatArmature", "Cat"], "rig": "quaternius_quadruped", "size": 0.25},
+        "dog": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Dog.blend", "objects": ["DogArmature", "Dog"], "rig": "quaternius_quadruped", "size": 0.5},
+        "wolf": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Wolf.blend", "objects": ["WolfArmature", "Wolf"], "rig": "quaternius_quadruped", "size": 0.75},
+        "eagle": {"file": "Animal Pack Vol.2 by @Quaternius/Blends/Eagle.blend", "objects": ["EagleArmature", "Eagle"], "rig": "quaternius_eagle", "size": 0.85}
+      },
+      "clips": [
+        {"species": "cat", "name": "Walking", "action": "walk", "title": "идёт", "loop": true, "travel": true},
+        {"species": "cat", "name": "Idle", "action": "idle", "title": "стоит", "loop": true},
+        {"species": "dog", "name": "Walking", "action": "walk", "title": "идёт", "loop": true, "travel": true},
+        {"species": "dog", "name": "Idle", "action": "idle", "title": "стоит", "loop": true},
+        {"species": "wolf", "name": "Walking", "action": "walk", "title": "идёт", "loop": true, "travel": true},
+        {"species": "wolf", "name": "Idle", "action": "idle", "title": "стоит", "loop": true},
+        {"species": "eagle", "name": "Flying", "action": "fly", "title": "летит, машет крыльями", "loop": true}
+      ]
     },
     {
       "id": "quaternius_farm",
@@ -93,8 +107,13 @@
       "attribution": null,
       "species": ["pigeon"],
       "folder": "pigeon_mujtaba",
-      "note": "Какие движения внутри, не проверено.",
-      "clips": []
+      "note": "Только полёт: сложенных крыльев у модели нет, сидеть и ходить голубь не умеет.",
+      "models": {
+        "pigeon": {"file": "pigeon.blend", "objects": ["pigeon-armature", "pigeon-model"], "rig": "mujtaba_pigeon", "size": 0.33}
+      },
+      "clips": [
+        {"species": "pigeon", "name": "flap-wings-animation", "action": "fly", "title": "летит, машет крыльями", "loop": true}
+      ]
     },
     {
       "id": "budges355",

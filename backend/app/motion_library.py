@@ -125,14 +125,28 @@ def sources() -> tuple[dict[str, Any], ...]:
     return tuple(json.loads(CATALOG.read_text("utf-8"))["sources"])
 
 
-def installed(source: dict[str, Any], root: Path) -> bool:
-    """Набор можно брать: движения описаны в каталоге, а файл лежит на Маке."""
+def _model(source: dict[str, Any], clip: dict[str, Any]) -> dict[str, Any]:
+    """Файл и скелет движения: у набора людей он один, у зверей свой на каждый вид."""
 
-    return bool(source["clips"]) and (root / source["folder"] / source["file"]).is_file()
+    return source["models"][clip["species"]] if "species" in clip else source
+
+
+def _species(source: dict[str, Any], clip: dict[str, Any]) -> str:
+    return clip.get("species") or source["species"][0]
+
+
+def _ready_clips(source: dict[str, Any], root: Path) -> list[dict[str, Any]]:
+    """Движения, которые можно брать: описаны в каталоге, и файл лежит на Маке."""
+
+    return [clip for clip in source["clips"] if (root / source["folder"] / _model(source, clip)["file"]).is_file()]
+
+
+def installed(source: dict[str, Any], root: Path) -> bool:
+    return bool(_ready_clips(source, root))
 
 
 def _clip_id(source: dict[str, Any], clip: dict[str, Any]) -> str:
-    return f"{source['id']}/{clip['name']}"
+    return "/".join([source["id"], *([clip["species"]] if "species" in clip else []), clip["name"]])
 
 
 def resolve(clip_id: str, root: Path) -> dict[str, Any]:
@@ -142,11 +156,14 @@ def resolve(clip_id: str, root: Path) -> dict[str, Any]:
         for clip in source["clips"]:
             if _clip_id(source, clip) != clip_id:
                 continue
-            if not installed(source, root):
+            if clip not in _ready_clips(source, root):
                 raise MotionError(f"набор «{source['title']}» не скачан: {source['url']}")
+            model = _model(source, clip)
             return {
-                "file": str(root / source["folder"] / source["file"]),
-                "rig": source["rig"],
+                "file": str(root / source["folder"] / model["file"]),
+                "objects": model.get("objects"),
+                "rig": model["rig"],
+                "group": _SPECIES[_species(source, clip)][0],
                 "action": clip["name"],
                 "loop": bool(clip.get("loop")),
                 "travel": bool(clip.get("travel")),
@@ -171,7 +188,15 @@ def _source_out(source: dict[str, Any], root: Path) -> dict[str, Any]:
 
 
 def _clip_out(source: dict[str, Any], clip: dict[str, Any]) -> dict[str, Any]:
-    return {"id": _clip_id(source, clip), "title": clip["title"], "action": clip["action"], "source": source["id"]}
+    species = _species(source, clip)
+    group, name, _ = _SPECIES[species]
+    return {
+        "id": _clip_id(source, clip),
+        "title": clip["title"] if species == "human" else f"{name}: {clip['title']}",
+        "action": clip["action"], "source": source["id"], "species": species, "group": group,
+        # Обычный размер зверя в метрах: холка у четвероногих, длина тела у птиц.
+        "size": _model(source, clip).get("size"),
+    }
 
 
 def library(root: Path) -> dict[str, Any]:
@@ -179,27 +204,30 @@ def library(root: Path) -> dict[str, Any]:
         "sources": [_source_out(source, root) for source in sources()],
         "clips": [
             _clip_out(source, clip)
-            for source in sources() if installed(source, root)
-            for clip in source["clips"]
+            for source in sources()
+            for clip in _ready_clips(source, root)
         ],
     }
 
 
-def _covers(source: dict[str, Any], subject: Subject) -> bool:
+def _is(species: str, subject: Subject) -> bool:
     if subject.species == "bird":  # «птица» без вида: подойдёт любая
-        return any(_SPECIES[name][0] == "bird" for name in source["species"])
-    return subject.species in source["species"]
+        return _SPECIES[species][0] == "bird"
+    return species == subject.species
 
 
 def _match_one(subject: Subject, root: Path) -> dict[str, Any]:
-    covering = [source for source in sources() if _covers(source, subject)]
+    covering = [source for source in sources() if any(_is(name, subject) for name in source["species"])]
     moving = [source for source in covering if not source.get("reference_only")]
-    ready = [source for source in moving if installed(source, root)]
+    ready = [
+        (source, clip)
+        for source in moving
+        for clip in _ready_clips(source, root) if _is(_species(source, clip), subject)
+    ]
     clips = [
         _clip_out(source, clip)
         for action in subject.actions
-        for source in ready
-        for clip in source["clips"] if clip["action"] == action
+        for source, clip in ready if clip["action"] == action
     ]
     known = [_ACTIONS[action][0] for action in subject.actions if action in _ACTIONS]
     doing = ", ".join(known)

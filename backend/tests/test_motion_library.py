@@ -58,6 +58,38 @@ def test_never_substitutes_another_species(root: Path) -> None:
     assert bird["status"] == "not_installed"
 
 
+def _install(root: Path, source_id: str, species: str) -> None:
+    source = next(item for item in ml.sources() if item["id"] == source_id)
+    target = root / source["folder"] / source["models"][species]["file"]
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(b"blend")
+
+
+def test_animals_get_only_their_own_clips(root: Path) -> None:
+    _install(root, "quaternius_animals2", "dog")
+    # Собака из того же набора лежит на месте, но кошке её движение не дают.
+    (cat,) = ml.match("кошка идёт", root)
+    assert (cat["status"], cat["clips"]) == ("not_installed", [])
+    _install(root, "quaternius_animals2", "cat")
+    (cat,) = ml.match("кошка идёт", root)
+    assert [clip["id"] for clip in cat["clips"]] == ["quaternius_animals2/cat/Walking"]
+    assert (cat["clips"][0]["title"], cat["clips"][0]["size"]) == ("кошка: идёт", 0.25)
+    motion = ml.resolve("quaternius_animals2/cat/Walking", root)
+    assert motion["group"] == "animal" and motion["file"].endswith("Cat.blend")
+    (running,) = ml.match("кошка бежит", root)
+    assert (running["status"], running["clips"]) == ("no_clip", [])
+    with pytest.raises(ml.MotionError, match="не скачан"):
+        ml.resolve("quaternius_animals2/wolf/Walking", root)
+
+
+def test_any_bird_fits_unnamed_bird(root: Path) -> None:
+    _install(root, "pigeon_mujtaba", "pigeon")
+    (bird,) = ml.match("птица летит", root)
+    assert [clip["species"] for clip in bird["clips"]] == ["pigeon"]
+    (eagle,) = ml.match("орёл летит", root)
+    assert (eagle["status"], eagle["clips"]) == ("not_installed", [])
+
+
 def test_missing_files_and_unknown_clip(tmp_path: Path, root: Path) -> None:
     with pytest.raises(ml.MotionError, match="не скачан"):
         ml.resolve("quaternius_ual1/Walk_Loop", tmp_path / "empty")
@@ -72,7 +104,8 @@ def test_catalog_is_free_and_consistent() -> None:
     for source in ml.sources():
         assert source["license"] and source["url"].startswith("https://")
         assert set(source["species"]) <= set(ml._SPECIES)
-        if source["clips"]:
-            assert source["file"] and source["rig"]
+        assert set(source.get("models", {})) <= set(source["species"])
         for clip in source["clips"]:
+            model = ml._model(source, clip)
+            assert model["file"] and model["rig"]
             assert clip["action"] == "sit_talk" or clip["action"] in ml._ACTIONS or clip["action"] == "interact"

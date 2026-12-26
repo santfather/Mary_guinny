@@ -21,7 +21,7 @@ import {
   type Vec3,
 } from "../blockout";
 import { errorMessage } from "../errorMessage";
-import { suggestedClip, type MotionLibrary, type MotionMatch } from "../motion";
+import { sizeLabel, suggestedClips, type MotionLibrary, type MotionMatch } from "../motion";
 import { Button } from "../ui/Button";
 import { JobProgress } from "./JobProgress";
 
@@ -164,7 +164,7 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
   const [framePrompt, setFramePrompt] = useState("");
   const [frameJobId, setFrameJobId] = useState<string | null>(null);
 
-  // §4.39: движение подбирается по промту шота; у нового черновика — сразу первому герою.
+  // §4.39: движение подбирается по промту шота; у нового черновика — сразу героям по порядку.
   const [library, setLibrary] = useState<MotionLibrary | null>(null);
   const [matches, setMatches] = useState<MotionMatch[]>([]);
   const fresh = useRef(!list.items.some((item) => item.scene !== null));
@@ -176,13 +176,15 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
         if (!active) return;
         setLibrary(nextLibrary);
         setMatches(nextMatches);
-        const clip = suggestedClip(nextMatches);
-        if (clip === null || !fresh.current) return;
+        const clips = suggestedClips(nextMatches);
+        if (clips.length === 0 || !fresh.current) return;
         fresh.current = false;
         setDraft((current) => ({
           ...current,
-          objects: current.objects.map((item, index) =>
-            index === 0 && item.kind === "figure" && !item.motion ? withMotion(item, clip.id) : item),
+          objects: current.objects.map((item, index) => {
+            const clip = clips[index];
+            return clip !== undefined && item.kind === "figure" && !item.motion ? withMotion(item, clip) : item;
+          }),
         }));
       })
       .catch((failure: unknown) => { if (active) setError(errorMessage(failure)); });
@@ -312,7 +314,7 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
               setDraft({ ...draft, objects: [...draft.objects, newObject(kind, draft.objects.length + 1)] });
             }}
           >
-            {{ figure: "+ Человек", box: "+ Коробка", cylinder: "+ Цилиндр", sphere: "+ Шар" }[kind]}
+            {{ figure: "+ Герой", box: "+ Коробка", cylinder: "+ Цилиндр", sphere: "+ Шар" }[kind]}
           </Button>
         ))}
       </div>
@@ -335,7 +337,7 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
                 <span>Готовое движение</span>
                 <select
                   value={object.motion?.clip ?? ""}
-                  onChange={(event) => patchObject(withMotion(object, event.target.value))}
+                  onChange={(event) => patchObject(withMotion(object, library?.clips.find((clip) => clip.id === event.target.value) ?? null))}
                 >
                   <option value="">нет, только поза</option>
                   {object.motion && !library?.clips.some((clip) => clip.id === object.motion?.clip) && (
@@ -344,7 +346,7 @@ export function BlockoutPanel({ shot, list, onRendered, onReferencesChanged, onC
                   {library?.clips.map((clip) => <option key={clip.id} value={clip.id}>{clip.title}</option>)}
                 </select>
               </label>
-              <NumberField label="Рост, м" value={object.height} step={0.05} onChange={(height) => patchObject({ height })} />
+              <NumberField label={sizeLabel(library?.clips.find((clip) => clip.id === object.motion?.clip))} value={object.height} step={0.05} onChange={(height) => patchObject({ height })} />
             </>
           ) : (
             (["Ширина", "Глубина", "Высота"] as const).map((label, axis) => (
