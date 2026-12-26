@@ -1,187 +1,207 @@
 # Mary Studio
 
-Локальная студия AI-видео: очередь заданий с lease и воркерами, библиотека персонажей и референсов, рендер через ComfyUI, ревью попыток и монтаж — на одном Mac, без облака.
+[![CI](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Python 3.13](https://img.shields.io/badge/python-3.13-3776AB?logo=python&logoColor=white)
+![React 19](https://img.shields.io/badge/react-19-61DAFB?logo=react&logoColor=black)
+![Apple Silicon](https://img.shields.io/badge/runs%20on-Apple%20Silicon-black?logo=apple)
 
-[![CI](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml/badge.svg)](https://github.com/santfather/Mary_guinny/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-![Python 3.13](https://img.shields.io/badge/python-3.13-blue)
-![Tests](https://img.shields.io/badge/tests-657%20passed-brightgreen)
+**A local AI video studio for producing short animated series on a single MacBook.**
+Characters, storyboard, 3D drafts, render queue, take review and final edit in one web app.
+Video is generated on-device with LTX-2.5 (MLX). No cloud GPUs are needed.
 
-**Статус: working MVP, только локально.** Работает: библиотека персонажей и
-референсов, стартовый кадр, очередь и воркер LTX, ревью/утверждение попыток,
-сборка ролика, бэкап и восстановление. **Не production:** независимый аудит дал
-NO-GO для регулярного выпуска роликов — [отчёт об аудите](docs/REPORTS/WP_MARY_STUDIO_FULL_AUDIT_04_REPORT.md)
-§16; что закрыто с тех пор — [DECISIONS](docs/DECISIONS.md) §4.25–4.27.
+[Русская версия](README.ru.md)
 
-<details>
-<summary><b>Скриншоты UI</b> (нажмите, чтобы развернуть)</summary>
+The studio was built to produce a show about Guinness, a Burmese cat, and his owner Maria.
+It is used for other series too, such as *The Nine Lives Band*, a cat rock band.
 
-| Обзор проекта | Шоты и ревью попыток |
+**Status (December 2026): a working local MVP for one user, not a production service.** What
+works and what doesn't is listed in [Limitations](#limitations).
+
+![Project overview](docs/REPORTS/ui-redesign/final/overview.png)
+
+| Take review and side-by-side compare | Shot detail |
 |---|---|
-| ![Обзор](docs/REPORTS/ui-redesign/final/overview.png) | ![Шоты](docs/REPORTS/ui-redesign/final/shots.png) |
+| ![Takes](docs/REPORTS/ui-redesign/final/attempts-compare.png) | ![Shot](docs/REPORTS/ui-redesign/final/shot.png) |
+| **Plan from a song** | **Render queue** |
+| ![Plan](docs/REPORTS/ui-redesign/final/plan.png) | ![Jobs](docs/REPORTS/ui-redesign/final/jobs.png) |
 
-| Сравнение двух попыток | Экспорт ролика |
-|---|---|
-| ![Попытки](docs/REPORTS/ui-redesign/final/attempts-compare.png) | ![Экспорт](docs/REPORTS/ui-redesign/final/exports.png) |
+## What it does
 
-</details>
+- **Production pipeline.** Project → characters → storyboard → start frame → render job →
+  takes → review (approve or reject) → final edit and export.
+- **Character library.** Reference images, voices, viseme sets, locations and props, with
+  content-addressed storage and provenance for every artifact.
+- **Keyframes from references.** FLUX 3 Klein (mflux) composes a start frame from 1–5
+  character and location references. It can also draw an end frame, which keeps faces stable
+  until the last frame of the shot.
+- **3D drafts in Blender.** A shot can be blocked out with a camera, people, animals and
+  props. LTX then follows the depth of that draft, so staging and camera moves are explicit.
+- **Motion catalog.** Free, openly licensed animations (people, cat, dog, wolf, eagle, pigeon)
+  are matched to the shot prompt. A species is never replaced with another one.
+- **Motion check.** Apple Vision compares the poses in a finished take with the Blender draft.
+- **Image-to-video and audio-to-video.** LTX-2.5 renders a shot from an approved start frame,
+  or to the project's own audio track (a2v). LTX-2.3 through ComfyUI is kept as a fallback.
+- **Reliable render queue.** A PostgreSQL job queue with leases, heartbeats, a reaper,
+  cancel and retry, plus recovery of a ComfyUI prompt after a worker restart.
+- **Hardware-aware scheduling.** A thermal and memory admission gate reads macOS thermal
+  state, power and swap pressure before each render, so long series runs don't throttle
+  or swap the laptop to death.
+- **Series runs.** Sequential rendering of a whole series with pause, resume,
+  stop-after-current and cancel. Shots that aren't ready are skipped with a reason.
+- **Export.** Vertical or horizontal video, frame-accurate trims, cuts to the beat from an EDL,
+  one audio track over the whole edit, and sound effects.
+- **Quick Generate**, continuation from the last frame, a plan generated from a song, and
+  a live terminal monitor of render progress (`./mary.sh monitor`).
 
-> Демо-GIF появятся в [`docs/demo/`](docs/demo/README.md): скрипт
-> [`scripts/make_demo_gif.sh`](scripts/make_demo_gif.sh) готов (ffmpeg, два прохода
-> палитры, автопроверка лимита 5 МБ), нужны исходные рендеры — их даёт автор.
-> Полные ролики — в GitHub Releases (решение D-2), не в git.
-
-## Быстрый старт
-
-Нужны: macOS на Apple Silicon, PostgreSQL 16+, Python 3.13 (`uv`), Node 20+.
-ComfyUI и веса моделей — только для реального рендера; для проверок не нужны.
-
-```bash
-# 1. зависимости
-cd backend && uv sync && cd ../ui && npm install && cd ..
-
-# 2. запустить сервисы backend :8000, frontend :5173 (ComfyUI :8188 — если установлен)
-./mary.sh start
-
-# 3. посмотреть состояние; полезно: ./mary.sh doctor
-./mary.sh status
-
-# 4. проверки без GPU: компиляция, backend-тесты, корневые тесты, UI-тесты, tsc
-make verify
-```
-
-Проверено агентом 2026-12-09: `./mary.sh help`, `./mary.sh status` (PostgreSQL
-`READY`, сервисы `STOPPED`), `make verify` → **637 проверок, EXIT=0**
-([evidence](docs/evidence/hygiene.md)).
-
-**[ПРОВЕРИТЬ] человеком в чистой папке:** полный запуск пяти команд и реальный
-рендер требуют ComfyUI, весов LTX и Mac — в среде агента это не воспроизводилось.
-Команда для проверки: `./mary.sh start && ./mary.sh monitor --once && ./mary.sh stop`.
-
-## Архитектура
+## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Mac["MacBook M3 · только 127.0.0.1"]
-        UI["React UI<br/>:5173"]
-        API["FastAPI<br/>:8000"]
-        DB[("PostgreSQL<br/>:5432")]
-        ST["storage/<br/>content-addressed"]
-        W["LTX worker<br/>pull-модель"]
-        C["ComfyUI<br/>:8188"]
-    end
-    UI -->|"X-Mary-Token / cookie"| API
-    API --> DB
-    API --> ST
-    W -->|"claim · heartbeat · complete"| API
-    W -->|"/prompt · /history · /view"| C
-    C -->|"MP4"| W
-    W -->|"upload + sha256"| API
+    UI["React 19 + Vite UI"] -->|REST, API token| API["FastAPI backend"]
+    API --> DB[("PostgreSQL<br/>metadata + job queue")]
+    API --> BLOB[("Content-addressed<br/>blob storage")]
+    API -->|"subprocess, no GPU job running"| BL["Blender<br/>draft + depth"]
+    W["Render worker"] -->|"/api/worker/*<br/>claim, heartbeat, upload"| API
+    W --> GATE["Thermal + memory gate"]
+    W -->|"subprocess (default)"| LTX["LTX-2.5 MLX CLI<br/>i2v, depth control, a2v"]
+    W -.->|"fallback: /prompt, /history"| COMFY["ComfyUI<br/>LTX-2.3 MLX"]
+    W -->|subprocess| FLUX["FLUX 3 Klein<br/>(mflux)"]
 ```
 
-- **Очередь в PostgreSQL, а не в Redis.** Захват задания — `FOR UPDATE SKIP LOCKED`
-  с lease и heartbeat; истёкший lease переводит job в `lease_expired`, а не
-  перезапускает вслепую.
-- **Воркер тянет работу сам** (`claim`), входящих портов на Mac нет.
-- **Артефакты content-addressed** (sha256), запись атомарная, в БД только
-  относительные `storage_key`.
-- **Неизменяемость контролируется триггерами БД**: approved-версии референсов и
-  композиций не перезаписываются.
-- **Память Mac защищена**: admission по свободной памяти и swap, проверка очереди
-  ComfyUI перед claim, singleton-лок воркера, thermal-профили.
+The management plane (API, database, UI) is separate from the GPU plane (the MLX models and
+ComfyUI). Only the worker runs the video and image models. It runs one GPU job at a time,
+checks every output with `ffprobe` and records render metrics for each job. All
+contracts are recorded as decisions in [docs/DECISIONS.md](docs/DECISIONS.md).
 
-### Состояния задания
+## Tech stack
 
-```mermaid
-stateDiagram-v2
-    [*] --> pending
-    pending --> leased: claim (SKIP LOCKED)
-    leased --> running: воркер начал рендер
-    running --> completed: артефакт + sha256
-    running --> failed: ошибка / cancelled_by_user
-    running --> cancel_requested: POST cancel
-    cancel_requested --> failed: воркер подтвердил остановку
-    pending --> cancelled: cancel до начала
-    retry_wait --> cancelled: cancel до начала
-    failed --> retry_wait: retry (attempts < max)
-    retry_wait --> pending: run_after истёк
-    leased --> lease_expired: heartbeat пропал
-    running --> lease_expired: воркер замолчал
-    lease_expired --> retry_wait: retry (осиротевшая попытка закрывается)
-    completed --> [*]
-    cancelled --> [*]
-```
-
-Глобальный `/interrupt` ComfyUI при отмене **не** вызывается: текущий prompt
-доигрывает, а новый блокируется проверкой `/queue` перед claim.
-
-## Результаты
-
-Каждое число ниже — со ссылкой на источник.
-
-| Что | Значение | Источник |
-|---|---|---|
-| Автотесты | **657** (429 backend + 194 корневых + 34 UI), `make verify` → EXIT=0 | [evidence/hygiene.md](docs/evidence/hygiene.md), [RESUME_CLAIMS.md](docs/RESUME_CLAIMS.md) |
-| CI | pytest backend и корня на сервисном PostgreSQL, `npm test`, `tsc`, build | [.github/workflows/ci.yml](.github/workflows/ci.yml) |
-| Рендер профиля `safe` | 576×1024, **1062.5 с/шот** (24 шота серии «NLB-single») | [backend/app/presets.py](backend/app/presets.py) |
-| Формат готового шота | 576×1024, 24 fps, 193 кадра, 8.04 с, h264 + aac | [PROJECT_STATUS_SUMMARY](docs/REPORTS/PROJECT_STATUS_SUMMARY.md) |
-| Сравнение видеомоделей (LTX-2.3 / LTX-2.5 / Kandinsky) | **ждёт прогона** — скрипт и рубрика готовы | [docs/evidence/model-comparison.md](docs/evidence/model-comparison.md) |
-
-Чего здесь **нет** и почему: сравнения моделей (LTX-2.3 / LTX-2.5 / Kandinsky) и
-метрик стабильности лица — это пакет WP-POLISH-M3, прогоны делает человек на Mac,
-поэтому выдуманных процентов тут не будет.
-
-## Ограничения и известные проблемы
-
-- **Память.** Полный рендер 1080×1920 на 18 ГБ unified memory останавливался по
-  памяти; рабочее разрешение — 576×1024 ([DECISIONS](docs/DECISIONS.md) §4.5).
-  Один тяжёлый рендер за раз.
-- **Дрейф лиц между шотами** — открытая проблема. Метрики стыка считаются
-  (`backend/app/continuation_metrics.py`), решение архитектуры не принято.
-- **Только локальный запуск.** Мультипользовательского режима, ролей и удалённого
-  доступа нет.
-- **GPU не проверяется в CI.** ComfyUI, LTX и веса в CI не запускаются: зелёный
-  бейдж означает CPU-проверки, а не «рендер работает».
-- **Production: NO-GO.** Не хватает автоматизации бэкапов, 30 fps экспорта и
-  полной приёмки на железе — §16 отчёта об аудите.
-
-## Лицензии
-
-- **Код** — MIT, см. [`LICENSE`](LICENSE).
-- **Веса моделей** (LTX-2.x, FLUX.2 klein, Kandinsky, gemma3:4b, Rhubarb) — свои
-  условия, часть ограничивает коммерческое использование. Реестр с источниками,
-  датой проверки и статусом — [`docs/LICENSES_MODELS.md`](docs/LICENSES_MODELS.md).
-- **Изображения персонажей** в `docs/cats/` — собственные файлы автора, не
-  сторонние датасеты.
-
-## Документация
-
-| Документ | Что внутри |
+| Layer | Technology |
 |---|---|
-| [docs/REPORTS/PROJECT_STATUS_SUMMARY.md](docs/REPORTS/PROJECT_STATUS_SUMMARY.md) | актуальное состояние: что работает, что нет |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | утверждённые решения по схеме, API и поведению |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | исходный baseline v1.3 (+ §14 — правила для агентов) |
-| [docs/evidence/hygiene.md](docs/evidence/hygiene.md) | H1/H2/H3/H10: секреты, личные данные, большие файлы — с командами |
-| [docs/RESUME_CLAIMS.md](docs/RESUME_CLAIMS.md) | сверка утверждений резюме с фактическими числами |
-| [docs/BRANCHES.md](docs/BRANCHES.md) | ветви и worktree: что оставить, что закрыть |
-| [docs/demo/README.md](docs/demo/README.md) | демо-GIF: правила, имена, как собрать и где лежат полные ролики |
-| [AGENTS.md](AGENTS.md) | правила работы в репозитории (один WP за раз, запреты) |
+| Backend | Python 3.13, FastAPI, SQLAlchemy 2, Alembic (12 migrations), Pydantic Settings, uv |
+| Database | PostgreSQL 16, also used as the job queue |
+| Frontend | React 19, TypeScript, Vite 7, Playwright for browser E2E |
+| Video | LTX-2.5 distilled (MLX, Q8), with LTX-2.3 (Q4) in ComfyUI as a fallback; IC-LoRA Union Control for depth; ffmpeg |
+| Images | FLUX 3 Klein (Q4) via mflux, with FLUX.2 klein as a fallback |
+| 3D and motion | Blender 5.3, free motion sets, Apple Vision for pose checks |
+| Platform | macOS on Apple Silicon (developed on an M3 Pro with 18 GB of unified memory) |
+| Quality | GitHub Actions CI with Postgres, 782 automated checks (504 backend, 235 worker and pipeline, 43 UI), strict TS typecheck |
 
-## Legacy: исходный CLI-пайплайн
+## Performance work
 
-До Mary Studio проект был набором CLI-команд: сценарий через Ollama, референсы
-персонажей, черновики сцен через ComfyUI, сборка mp4. Этот слой **не удалён и
-работает**, но актуальным продуктом не является. Полное описание — в
-[`docs/LEGACY_CLI.md`](docs/LEGACY_CLI.md): структура каталогов, этапы пайплайна,
-формат сценария, зависимости, настройка `.env`.
+Fitting a large distilled video model into 18 GB of unified memory was the main engineering
+problem. The work is tracked as a series of benchmark packages (WP-LTX-*), each with a
+report, recommendations and raw CSV data in [docs/REPORTS](docs/REPORTS).
+
+The table below is for LTX-2.3, where the BF16 work was done:
+
+| LTX-2.3 configuration (97 frames, 576×1024) | Time | Outcome |
+|---|---:|---|
+| FP32, low-RAM 8+3 steps (previous default) | ~425 s | Baseline |
+| **BF16 attention and FFN (default since 2026-12-07)** | **~326–361 s** | 15–17% faster, adopted after a human A/B review |
+| FP16 | 578 s, +4.5 GB swap | Rejected |
+| Fast 8+2 steps | 330 s | Rejected on quality |
+
+Typical figures for the current setup, measured on the same laptop at 448×832:
+
+| Step | Time | Peak memory |
+|---|---:|---:|
+| FLUX 3 Klein keyframe | 100–170 s | ~12 GB |
+| LTX-2.5 silent shot, 73 frames | ~3 min | 4.5–6 GB with the 3 GB VAE decode budget (~8 GB without it) |
+| LTX following a Blender draft, up to 121 frames | 5.5–10.5 min | 8–11 GB |
+| Audio-to-video, measured on LTX-2.3 | 2–4.5 min | ~16 GB |
+
+Sources: [DECISIONS §4.38](docs/DECISIONS.md) and the
+[status summary](docs/REPORTS/PROJECT_STATUS_SUMMARY.md).
+
+## Quick start
+
+Requirements: macOS on Apple Silicon, Python 3.13, [uv](https://docs.astral.sh/uv/),
+Node.js, PostgreSQL 16 and ffmpeg. Rendering also needs a local ComfyUI installation with the
+LTX MLX nodes (its Python environment runs LTX-2.5 too) and the model weights. Blender is
+optional and only used for 3D drafts. Weights and motion sets are not part of this repository.
 
 ```bash
-python main.py init                    # структура папок
-python main.py status                  # статус этапов
-python main.py run --phase local       # локальная фаза пайплайна
-python main.py run --stage script      # один этап
+# Backend
+cd backend && uv sync && .venv/bin/python -m alembic upgrade head && cd ..
+
+# UI
+cd ui && npm install && cd ..
+
+# Check the environment, then start the backend (:8000), UI (:5173) and ComfyUI (:8188)
+./mary.sh doctor
+./mary.sh start
+
+# In another terminal: the worker takes one render job at a time
+LTX2_COMPUTE_DTYPE=bfloat16 backend/.venv/bin/python worker/ltx_worker.py \
+  --token "$(cat ~/.mary-studio/worker-token)"
 ```
 
-Команду `python main.py --help` агент проверял: подкоманды `init`, `run`, `status`,
-`stages`, `comfy` есть, `run` принимает `--phase {local,cloud,full}` и
-`--stage {script,…,assembly}`.
+Settings are read from `MARY_*` environment variables (see `backend/app/config.py`). The
+full operations guide, covering models, 3D drafts, the monitor, the worker and series runs, is
+in [docs/RUNNING.md](docs/RUNNING.md).
+
+## Tests
+
+```bash
+make verify   # compile + backend tests + root tests + UI tests + TypeScript typecheck
+```
+
+The checks run on the CPU only: no GPU, ComfyUI or production database is needed. Backend
+tests write only to a separate `mary_studio_test` database, and a guard checks that the
+working database stays untouched. CI runs the same checks on every pull request.
+
+## Limitations
+
+- **Rendering is not covered by CI.** A green badge means the CPU checks passed. LTX-2.5 clips
+  have so far been rendered with the project's MLX command-line script; the app's own render queue
+  has only completed LTX-2.3 jobs. Lip sync to a ready-made voice on LTX-2.5, catalog animals and birds, and 704×1280 combined with a Blender
+  draft have not been rendered yet.
+- **Known quality problems.** Fast paws and legs get doubled, small props in a hand deform, and
+  small faces and fur drift between frames.
+- **18 GB is tight.** Only one heavy job runs at a time, and a full 1080×1920 render does not
+  fit in memory. Shots are rendered smaller and scaled up on export.
+- **Local and single-user.** There are no roles, no remote access and no hosted version.
+- **No repeat audit.** The [November 2026 audit](docs/REPORTS/WP_MARY_STUDIO_FULL_AUDIT_04_REPORT.md)
+  ended with a NO-GO for regular production. Many findings are fixed, but the full audit has not
+  been run again.
+
+## Repository layout
+
+```
+backend/            FastAPI app, Alembic migrations, backend tests
+ui/                 React + TypeScript single-page app, unit and Playwright tests
+worker/             LTX render worker and MLX CLI, FLUX keyframes, a2v, thermal and memory gate
+pipeline/           ComfyUI adapter, Blender draft script, plus the original CLI pipeline
+comfyui-workflows/  ComfyUI graph templates (API format)
+flux/               Isolated mflux environment for FLUX keyframes
+scripts/            Runtime patch for the LTX MLX nodes, macOS helpers (thermal state, poses)
+tests/              Worker and pipeline tests
+docs/               Architecture, decisions, reports, benchmarks
+mary.sh             Service manager: doctor, start, stop, logs, live monitor
+```
+
+Large assets (renders, references, model weights, the ComfyUI runtime) live outside Git in
+`storage/` and `runtime/`.
+
+## Documentation
+
+- [docs/README.md](docs/README.md): map of all documentation (in Russian)
+- [docs/REPORTS/PROJECT_STATUS_SUMMARY.md](docs/REPORTS/PROJECT_STATUS_SUMMARY.md): current status
+- [docs/DECISIONS.md](docs/DECISIONS.md): approved decisions, the source of truth for API and behaviour
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): original architecture baseline
+- [docs/LEGACY_CLI.md](docs/LEGACY_CLI.md): the first version of the project, a CLI pipeline (`main.py`)
+- [AGENTS.md](AGENTS.md): working rules for people and AI agents (one work package at a time, reports, approvals)
+
+The project is developed with AI coding agents under the rules in AGENTS.md: every change
+is a numbered work package with a written report, and every decision that changes
+behaviour is approved by a human and recorded in DECISIONS.md.
+
+## License
+
+The code in this repository is released under the [MIT License](LICENSE).
+
+Model weights and third-party components (ComfyUI, LTX and its MLX ports, FLUX, Blender,
+motion sets, custom nodes, ffmpeg, Rhubarb, Ollama models) are not covered by the MIT License
+and are used under their own licenses. See [docs/LICENSES_MODELS.md](docs/LICENSES_MODELS.md)
+and [docs/THIRD_PARTY.md](docs/THIRD_PARTY.md).

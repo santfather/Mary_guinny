@@ -1,5 +1,7 @@
 # Сторонние идеи, код и лицензии
 
+Лицензии самих моделей — в [LICENSES_MODELS.md](LICENSES_MODELS.md).
+
 ## animation-principles (MIT)
 
 - **Источник:** <https://github.com/dylantarre/animation-principles>
@@ -52,3 +54,20 @@
 - **Что взято:** внешняя программа, запускается отдельным процессом; в репозиторий не входит.
   Скрипт `pipeline/blender/blockout_scene.py` написан здесь и исполняется внутри Blender.
 - **Дата:** 2026-12-22.
+
+## Наборы движений и моделей
+
+Файлы лежат в `runtime/assets_ext/` и в репозиторий не входят. Полный список со ссылками —
+`backend/app/motion_catalog.json`.
+
+| Набор | Лицензия | Что берём |
+|---|---|---|
+| [Quaternius Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html) | CC0 1.0 | люди, 19 движений |
+| [Quaternius, животные](https://opengameart.org/content/animated-animales-low-poly) | CC0 1.0 | кошка, собака, волк, орёл |
+| [Голубь mujtaba-io](https://opengameart.org/content/low-poly-3d-pigeon-model-rigged-animated-untextured) | CC0 1.0 | полёт |
+
+Записаны в каталог, но не скачаны: Quaternius UAL 2 и фермерские животные (CC0), CMU для Blender
+(бесплатно, сами движения перепродавать нельзя), 100STYLE и Budges355 (CC BY 4.0, нужна атрибуция).
+Не берём Truebones Zoo (платный) и MANN (некоммерческая лицензия).
+
+- **Дата:** 2026-12-26.

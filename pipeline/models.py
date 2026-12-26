@@ -25,7 +25,7 @@ class PipelinePhase(str, Enum):
     FULL = "full"
 
 
-# Полный пайплайн (документация scenario.md)
+# Полный пайплайн (документация docs/SCENARIO.md)
 PIPELINE_ORDER: list[PipelineStage] = list(PipelineStage)
 
 # Фаза 1 — локально: персонажи + сценарий + черновик (Ollama + ComfyUI)

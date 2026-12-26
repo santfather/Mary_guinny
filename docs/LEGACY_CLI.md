@@ -1,9 +1,18 @@
-# Legacy CLI — исходный пайплайн Mary_Guiness
+# Legacy CLI (`main.py`, `pipeline/`)
 
-> Этот файл — перенесённый раздел старого README (2026-12-09, WP-POLISH-M2).
-> Mary Studio (backend + UI + worker) описана в основном [`README.md`](../README.md);
-> здесь остаётся CLI `main.py` и `pipeline/` — исторический слой, который не удалён
-> и продолжает работать, но не является актуальным продуктом.
+> Исторический первый слой проекта: CLI-пайплайн эпизода (Ollama + ComfyUI локально,
+> облачные API для финала). Актуальный продукт — Mary Studio ([../README.md](../README.md)).
+> Из `pipeline/` в Mary Studio по-прежнему используется `pipeline/comfyui/ltx_adapter.py`
+> (сборка payload для LTX-воркера). Текст ниже перенесён из корневого README 2026-12-09
+> и описывает состояние на 2026-10-28.
+
+
+Пайплайн для производства коротких анимационных эпизодов с двумя персонажами:
+котом Гиннессом и его хозяйкой Марией. Проект сочетает локальные инструменты
+(Ollama + ComfyUI) для сценария и черновиков с облачными сервисами для финального
+видео, озвучки, lip sync и музыки.
+
+Управление — единый CLI (`main.py`) с асинхронным оркестратором этапов.
 
 ---
 
@@ -62,8 +71,8 @@ Mary_Guiness/
 ├── exports/                        # готовые эпизоды
 ├── tests/                          # pytest-тесты пайплайна и ComfyUI-хелперов
 ├── runtime/ComfyUI/                # локальный клон ComfyUI (рантайм, не код проекта)
-├── scenario.md                     # исходное описание концепции и настройки окружения
-├── AI_Tools_Analysis.md            # база знаний по AI-инструментам
+├── docs/SCENARIO.md                # исходное описание концепции и настройки окружения
+├── docs/archive/AI_Tools_Analysis.md # база знаний по AI-инструментам
 ├── CLAUDE.md / .cursorrules        # соглашения для AI-агентов
 ├── requirements.txt
 ├── pytest.ini
@@ -254,13 +263,6 @@ python main.py run --episode ep01 --stage scene_draft
 python main.py status --episode ep01
 ```
 
----
-
-
----
-
-## Конфигурация, тесты и исторический статус
-
 ## Конфигурация (`.env`)
 
 | Переменная | По умолчанию | Назначение |
@@ -297,7 +299,7 @@ pytest
 
 ---
 
-## Текущее состояние (снимок legacy-раздела на 2026-10-28; актуальное — в сводке выше)
+## Текущее состояние (снимок на 2026-10-28; актуальное — docs/REPORTS/PROJECT_STATUS_SUMMARY.md)
 
 - Mary Studio (backend + UI + очередь) — пакеты WP-00…WP-06 выполнены; git инициализирован,
   ветки пакетов не мержатся без отдельного разрешения.
@@ -315,10 +317,9 @@ pytest
 
 ## Связанные документы
 
-- [docs/PROPOSALS/MARY_STUDIO_INTEGRATION.md](docs/PROPOSALS/MARY_STUDIO_INTEGRATION.md) — предложение по интеграции с Mary Studio / Video Orchestrator.
-- [docs/ROADMAP_MARY_STUDIO.md](docs/ROADMAP_MARY_STUDIO.md) — план работ по пакетам.
-- [scenario.md](scenario.md) — концепция шоу, настройка ComfyUI/Ollama, состав облачного стека и бюджет.
-- [characters/guinness/character_bible.txt](characters/guinness/character_bible.txt) — описание кота.
-- [characters/marija/character_bible.txt](characters/marija/character_bible.txt) — описание Марии.
-- [AI_Tools_Analysis.md](AI_Tools_Analysis.md) — база знаний по AI-инструментам.
-
+- [PROPOSALS/MARY_STUDIO_INTEGRATION.md](PROPOSALS/MARY_STUDIO_INTEGRATION.md) — предложение по интеграции с Mary Studio / Video Orchestrator.
+- [ROADMAP_MARY_STUDIO.md](ROADMAP_MARY_STUDIO.md) — план работ по пакетам.
+- [SCENARIO.md](SCENARIO.md) — концепция шоу, настройка ComfyUI/Ollama, состав облачного стека и бюджет.
+- [characters/guinness/character_bible.txt](../characters/guinness/character_bible.txt) — описание кота.
+- [characters/marija/character_bible.txt](../characters/marija/character_bible.txt) — описание Марии.
+- [archive/AI_Tools_Analysis.md](archive/AI_Tools_Analysis.md) — база знаний по AI-инструментам.

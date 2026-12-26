@@ -75,7 +75,7 @@ class ComfyUISetupChecker:
 
         missing_models = self._missing_models(workflow_cfg)
         if missing_nodes:
-            notes.append("Установите custom nodes через ComfyUI Manager (см. scenario.md).")
+            notes.append("Установите custom nodes через ComfyUI Manager (см. docs/SCENARIO.md).")
         if missing_models:
             notes.append("Скачайте модели в ComfyUI/models/ (см. workflow_config.json).")
 
